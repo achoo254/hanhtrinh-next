@@ -8,7 +8,7 @@ import * as schema from './schema';
  * forever, and `set null` would leave orphaned rows behind.
  */
 describe('foreign keys to accounts', () => {
-  const tables: PgTable[] = Object.values(schema).filter((value: unknown) => value instanceof PgTable);
+  const tables: PgTable[] = Object.values<unknown>(schema).filter((value): value is PgTable => value instanceof PgTable);
   const referencing = tables.flatMap((table) => {
     const config = getTableConfig(table);
     return config.foreignKeys

@@ -1,13 +1,17 @@
 /**
  * Income years and salary changes: every amount is encrypted with the account's money subkey before it reaches the
  * database and decrypted after it leaves, bound to its table, column and row (the year, or the salary change's id).
+ *
+ * An amount that cannot be decrypted (a corrupt value, a key dropped from MONEY_KEYS) does not fail the request: the
+ * field comes back null and its item carries `unreadable: true`, so the rest of a list still shows. The failure is
+ * logged with table, column, row and key id, never the value.
  */
 import { randomUUID } from 'node:crypto';
-import type { MoneyField } from '@hanhtrinh/crypto';
+import { ciphertextKeyId, MoneyCipherError, type MoneyField } from '@hanhtrinh/crypto';
 import { incomeYears, salaryChanges } from '@hanhtrinh/db';
 import { and, asc, eq } from 'drizzle-orm';
 import { HttpError } from '../http-error';
-import { ownedRow, type CareerCollection, type CareerContext } from './career-context';
+import { ensureRoomFor, ownedRow, RECORD_CAP, type CareerCollection, type CareerContext } from './career-context';
 import { ownsPosition } from './positions-repository';
 import type { IncomeYearUpsert, SalaryChangeCreate, SalaryChangePatch } from './schemas';
 
@@ -25,14 +29,20 @@ export const INCOME_AMOUNTS = {
 type IncomeAmountKey = keyof typeof INCOME_AMOUNTS;
 const INCOME_AMOUNT_KEYS = Object.keys(INCOME_AMOUNTS) as IncomeAmountKey[];
 
+/** Present, and true, only on an item with an amount that could not be decrypted (that amount is null). */
+interface MaybeUnreadable {
+  readonly unreadable?: true;
+}
+
 export type IncomeYear = { readonly year: number; readonly estimated: boolean; readonly updatedAt: Date } & {
   readonly [K in IncomeAmountKey]: number | null;
-};
+} & MaybeUnreadable;
 
-export interface SalaryChange {
+export interface SalaryChange extends MaybeUnreadable {
   readonly id: string;
   readonly effectiveOn: string;
-  readonly monthlySalary: number;
+  /** Null only when unreadable. */
+  readonly monthlySalary: number | null;
   readonly reason: string;
   readonly note: string | null;
   readonly positionId: string | null;
@@ -47,27 +57,46 @@ const salaryField = (id: string): MoneyField => ({ table: 'salary_changes', colu
 type IncomeRow = typeof incomeYears.$inferSelect;
 type SalaryRow = typeof salaryChanges.$inferSelect;
 
-function openIncome({ cipher, accountId }: CareerContext, row: IncomeRow): IncomeYear {
+/** A decrypted amount, or `unreadable` when the stored value does not open (logged without the value). */
+type Opened = { readonly amount: number } | 'unreadable';
+
+function openAmount({ cipher, accountId }: CareerContext, field: MoneyField, sealed: string): Opened {
+  try {
+    return { amount: cipher.decrypt(accountId, field, sealed) };
+  } catch (error) {
+    if (!(error instanceof MoneyCipherError)) throw error;
+    console.warn('money amount unreadable', { table: field.table, column: field.column, row: field.row, kid: ciphertextKeyId(sealed), reason: error.message });
+    return 'unreadable';
+  }
+}
+
+function openIncome(ctx: CareerContext, row: IncomeRow): IncomeYear {
+  let unreadable = false;
   const amounts = Object.fromEntries(
     INCOME_AMOUNT_KEYS.map((key) => {
       const sealed = row[key];
-      return [key, sealed === null ? null : cipher.decrypt(accountId, incomeField(key, row.year), sealed)];
+      if (sealed === null) return [key, null];
+      const opened = openAmount(ctx, incomeField(key, row.year), sealed);
+      if (opened === 'unreadable') unreadable = true;
+      return [key, opened === 'unreadable' ? null : opened.amount];
     }),
   ) as Record<IncomeAmountKey, number | null>;
-  return { year: row.year, ...amounts, estimated: row.estimated, updatedAt: row.updatedAt };
+  return { year: row.year, ...amounts, estimated: row.estimated, updatedAt: row.updatedAt, ...(unreadable ? { unreadable: true } : {}) };
 }
 
-function openSalary({ cipher, accountId }: CareerContext, row: SalaryRow): SalaryChange {
+function openSalary(ctx: CareerContext, row: SalaryRow): SalaryChange {
+  const opened = openAmount(ctx, salaryField(row.id), row.monthlySalary);
   return {
     id: row.id,
     effectiveOn: row.effectiveOn,
-    monthlySalary: cipher.decrypt(accountId, salaryField(row.id), row.monthlySalary),
+    monthlySalary: opened === 'unreadable' ? null : opened.amount,
     reason: row.reason,
     note: row.note,
     positionId: row.positionId,
     estimated: row.estimated,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+    ...(opened === 'unreadable' ? { unreadable: true } : {}),
   };
 }
 
@@ -132,6 +161,7 @@ export const salaryChangesRepository: CareerCollection<SalaryChangeCreate, Salar
 
   async create(ctx, input) {
     await checkPosition(ctx, input.positionId);
+    await ensureRoomFor(ctx, salaryChanges, RECORD_CAP);
     // The id is made here: the ciphertext is bound to it.
     const id = randomUUID();
     const now = new Date();

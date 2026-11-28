@@ -1,7 +1,7 @@
 /** Skills, certifications and journal entries: plain records of one account, no money in them. */
 import { certifications, journalEntries, skills } from '@hanhtrinh/db';
 import { asc, desc, eq, getTableColumns, sql } from 'drizzle-orm';
-import { ownedRow, type CareerCollection } from './career-context';
+import { ensureRoomFor, JOURNAL_RECORD_CAP, ownedRow, RECORD_CAP, type CareerCollection } from './career-context';
 import type { CertificationCreate, CertificationPatch, JournalCreate, JournalPatch, SkillCreate, SkillPatch } from './schemas';
 
 const { accountId: _skillOwner, ...skillColumns } = getTableColumns(skills);
@@ -22,6 +22,7 @@ export const skillsRepository: CareerCollection<SkillCreate, SkillPatch, Skill> 
     return row ?? null;
   },
   async create(ctx, input) {
+    await ensureRoomFor(ctx, skills, RECORD_CAP);
     const now = new Date();
     const [row] = await ctx.db
       .insert(skills)
@@ -54,6 +55,7 @@ export const certificationsRepository: CareerCollection<CertificationCreate, Cer
     return row ?? null;
   },
   async create(ctx, input) {
+    await ensureRoomFor(ctx, certifications, RECORD_CAP);
     const now = new Date();
     const [row] = await ctx.db
       .insert(certifications)
@@ -90,6 +92,7 @@ export const journalRepository: CareerCollection<JournalCreate, JournalPatch, Jo
     return row ?? null;
   },
   async create(ctx, input) {
+    await ensureRoomFor(ctx, journalEntries, JOURNAL_RECORD_CAP);
     const now = new Date();
     const [row] = await ctx.db
       .insert(journalEntries)

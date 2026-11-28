@@ -4,13 +4,19 @@
  * field and an omitted field stays as it is. No schema has defaults: the repositories fill them on create, so a patch
  * never resets a field it did not name. Unknown keys are refused, so a typo is an error rather than a silent no-op.
  */
+import { ACHIEVEMENT_KINDS, SALARY_CHANGE_REASONS, SKILL_LEVEL_MAX, SKILL_LEVEL_MIN } from '@hanhtrinh/db';
 import { z } from 'zod';
+
+export { ACHIEVEMENT_KINDS, SALARY_CHANGE_REASONS };
 
 /** Whole VND, kept exact by JavaScript numbers. */
 export const moneyAmount = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 /** Calendar year of career data. */
 export const careerYear = z.number().int().min(1950).max(2100);
-export const isoDate = z.iso.date();
+/** Earliest and latest date of career data; YYYY-MM-DD strings compare in date order. */
+export const DATE_MIN = '1900-01-01';
+export const DATE_MAX = '2100-12-31';
+export const isoDate = z.iso.date().refine((value) => value >= DATE_MIN && value <= DATE_MAX, { message: 'date-out-of-range' });
 
 const requiredText = (max: number) => z.string().trim().min(1).max(max);
 /** Free text that may be cleared: blank becomes null. */
@@ -69,7 +75,6 @@ export const PositionPatch = positionFields.partial();
 export type PositionCreate = z.infer<typeof PositionCreate>;
 export type PositionPatch = z.infer<typeof PositionPatch>;
 
-export const ACHIEVEMENT_KINDS = ['project', 'achievement'] as const;
 const achievementFields = z.strictObject({
   kind: z.enum(ACHIEVEMENT_KINDS),
   title: requiredText(300),
@@ -100,7 +105,6 @@ export const IncomeYearUpsert = z
   .partial();
 export type IncomeYearUpsert = z.infer<typeof IncomeYearUpsert>;
 
-export const SALARY_CHANGE_REASONS = ['joined', 'raise', 'promotion', 'other'] as const;
 const salaryChangeFields = z.strictObject({
   effectiveOn: isoDate,
   monthlySalary: moneyAmount,
@@ -120,7 +124,7 @@ export type SalaryChangePatch = z.infer<typeof SalaryChangePatch>;
 const skillFields = z.strictObject({
   name: requiredText(100),
   startedYear: careerYear.nullable(),
-  level: z.number().int().min(1).max(5),
+  level: z.number().int().min(SKILL_LEVEL_MIN).max(SKILL_LEVEL_MAX),
 });
 export const SkillCreate = skillFields.partial().required({ name: true, level: true });
 export const SkillPatch = skillFields.partial();

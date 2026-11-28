@@ -6,19 +6,27 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:cr
  * HKDF-SHA256(master, salt = account id, info = HKDF_INFO), and the associated data binds a ciphertext to the account,
  * table, column and row it was written for: a value copied into another row, column or account fails to decrypt.
  *
- * Stored form: `kid.iv.tag.ciphertext`, each part base64url. The plaintext is the amount in whole VND as a decimal
- * string. A database dump or backup alone therefore reveals no amount; the server, which holds the keyring, can still
- * decrypt (the privacy page says so).
+ * Stored form: `v2.kid.iv.tag.ciphertext`, the format version then base64url parts. The version leads so that a later
+ * format can be read next to this one (decrypt picks the format by it); it is also in the HKDF info and the associated
+ * data. The plaintext is the amount in whole VND as exactly 16 decimal digits, zero-padded (Number.MAX_SAFE_INTEGER
+ * has 16), so every ciphertext has the same length and its size reveals nothing about the amount. A database dump or
+ * backup alone therefore reveals no amount; the server, which holds the keyring, can still decrypt (the privacy page
+ * says so).
  */
 
 const ALGORITHM = 'aes-256-gcm';
 const KEY_BYTES = 32;
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
-const HKDF_INFO = 'hanhtrinh money v1';
+/** Format version: the first part of every stored ciphertext. */
+export const MONEY_CIPHER_VERSION = 'v2';
+const HKDF_INFO = `hanhtrinh money ${MONEY_CIPHER_VERSION}`;
+/** Digits of the fixed-length plaintext: enough for Number.MAX_SAFE_INTEGER. */
+const PLAINTEXT_DIGITS = 16;
+/** Exactly PLAINTEXT_DIGITS digits. */
+const PLAINTEXT_PATTERN = /^\d{16}$/;
 const KID_PATTERN = /^[A-Za-z0-9_-]{1,32}$/;
 const BASE64_PATTERN = /^[A-Za-z0-9+/_-]+={0,2}$/;
-const AMOUNT_PATTERN = /^(0|[1-9][0-9]*)$/;
 /** Subkeys kept in memory; the cache is dropped whole when full (a few hundred accounts at most use it at once). */
 const SUBKEY_CACHE_MAX = 1000;
 
@@ -82,6 +90,15 @@ function associatedData(accountId: string, field: MoneyField): Buffer {
   return Buffer.from(JSON.stringify([HKDF_INFO, accountId, field.table, field.column, field.row]), 'utf8');
 }
 
+/**
+ * The key id a stored ciphertext names, for logs when it cannot be read; null when the text is not of this format.
+ * Never returns any other part of it.
+ */
+export function ciphertextKeyId(sealed: string): string | null {
+  const [version, kid] = sealed.split('.', 2);
+  return version === MONEY_CIPHER_VERSION && kid !== undefined && KID_PATTERN.test(kid) ? kid : null;
+}
+
 export class MoneyCipher {
   private readonly subkeys = new Map<string, Buffer>();
 
@@ -106,14 +123,16 @@ export class MoneyCipher {
     const iv = randomBytes(IV_BYTES);
     const cipher = createCipheriv(ALGORITHM, this.subkey(kid, accountId), iv, { authTagLength: TAG_BYTES });
     cipher.setAAD(associatedData(accountId, field));
-    const ciphertext = Buffer.concat([cipher.update(String(amount), 'utf8'), cipher.final()]);
-    return [kid, iv.toString('base64url'), cipher.getAuthTag().toString('base64url'), ciphertext.toString('base64url')].join('.');
+    const plaintext = String(amount).padStart(PLAINTEXT_DIGITS, '0');
+    const ciphertext = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+    return [MONEY_CIPHER_VERSION, kid, iv.toString('base64url'), cipher.getAuthTag().toString('base64url'), ciphertext.toString('base64url')].join('.');
   }
 
   decrypt(accountId: string, field: MoneyField, sealed: string): number {
     const parts = sealed.split('.');
-    const [kid, ivPart, tagPart, dataPart] = parts;
-    if (parts.length !== 4 || kid === undefined || ivPart === undefined || tagPart === undefined || dataPart === undefined) {
+    const [version, kid, ivPart, tagPart, dataPart] = parts;
+    if (version !== MONEY_CIPHER_VERSION) throw new MoneyCipherError('unsupported ciphertext version');
+    if (parts.length !== 5 || kid === undefined || ivPart === undefined || tagPart === undefined || dataPart === undefined) {
       throw new MoneyCipherError('malformed ciphertext');
     }
     const iv = Buffer.from(ivPart, 'base64url');
@@ -129,7 +148,7 @@ export class MoneyCipher {
     } catch {
       throw new MoneyCipherError('ciphertext failed authentication');
     }
-    const amount = AMOUNT_PATTERN.test(plaintext) ? Number(plaintext) : Number.NaN;
+    const amount = PLAINTEXT_PATTERN.test(plaintext) ? Number(plaintext) : Number.NaN;
     if (!isMoneyAmount(amount)) throw new MoneyCipherError('decrypted value is not an amount');
     return amount;
   }

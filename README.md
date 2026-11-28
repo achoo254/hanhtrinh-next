@@ -28,7 +28,10 @@ khoản đi theo trong cùng transaction.
 ## API sự nghiệp
 
 Mọi route cần phiên đăng nhập, trả `Cache-Control: no-store`, nhận JSON. Id của người khác trả 404 y như id không có.
-Số tiền là số nguyên VND (≥ 0), gửi và nhận dạng số; trong database chỉ có ciphertext `kid.iv.tag.ciphertext`.
+Số tiền là số nguyên VND (≥ 0), gửi và nhận dạng số; trong database chỉ có ciphertext `v2.kid.iv.tag.ciphertext`
+(phiên bản định dạng đứng đầu; bản rõ luôn 16 chữ số đệm 0 nên độ dài ciphertext không lộ số chữ số). Số tiền không
+giải mã được (hỏng, khoá đã bỏ) trả `null` và mục đó có `unreadable: true` (chỉ có mặt khi đúng); log ghi bảng, cột,
+dòng, `kid`, không ghi giá trị; `/api/summary` bỏ qua số đó. Ngày nằm trong 1900-01-01..2100-12-31.
 
 | Route | Việc |
 |---|---|
@@ -40,7 +43,11 @@ Số tiền là số nguyên VND (≥ 0), gửi và nhận dạng số; trong da
 | `GET /api/summary` | Chuỗi thu nhập theo năm (thực tế và mục tiêu), các mốc lương, số kỹ năng |
 
 Cờ `estimated` (ước lượng) có ở công việc, thu nhập năm và mốc lương. Lỗi: 400 `invalid-input` (kèm `field`) hoặc
-`invalid-json`, 401 `sign-in-required`, 403 `forbidden-origin`, 404 `not-found` / `position-not-found`, 413.
+`invalid-json`, 401 `sign-in-required`, 403 `forbidden-origin`, 404 `not-found` / `position-not-found`, 409
+`too-many-records` (kèm `limit`: tối đa 500 bản ghi mỗi loại mỗi tài khoản, nhật ký 5000), 413, 429 `too-many-writes`
+(quá 120 lần ghi `POST`/`PUT`/`PATCH`/`DELETE` mỗi phút mỗi tài khoản). Database cũng tự kiểm (CHECK ngày kết thúc ≥
+bắt đầu, mức kỹ năng 1–5, `kind`/`reason` hợp lệ; khoá ngoại ghép `(account_id, position_id)` nên không bản ghi nào trỏ
+được tới công việc của tài khoản khác); vi phạm trả 400/404 thay vì 500.
 
 ## Chạy ở máy dev
 

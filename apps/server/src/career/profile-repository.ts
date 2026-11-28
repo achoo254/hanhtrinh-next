@@ -1,7 +1,8 @@
 import { accounts, profiles } from '@hanhtrinh/db';
 import { eq } from 'drizzle-orm';
+import { isUniqueViolation } from '../database-errors';
 import { HttpError } from '../http-error';
-import { isUniqueViolation, type CareerContext } from './career-context';
+import type { CareerContext } from './career-context';
 import { isReservedSlug, slugCandidates } from './profile-slug';
 import type { ProfileUpdate } from './schemas';
 

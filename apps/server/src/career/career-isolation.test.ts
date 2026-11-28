@@ -3,12 +3,16 @@
  * missing id, so ids reveal nothing), changes nothing, and lists only ever hold the caller's own records. Without a
  * session every route answers 401; every answer is `Cache-Control: no-store`.
  */
+import { randomUUID } from 'node:crypto';
+import { positionAchievements, salaryChanges } from '@hanhtrinh/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { postgresError } from '../database-errors';
 import { apiRequest, startTestApp, type ApiMethod, type TestApp } from '../test-support';
 
 let app: TestApp;
 let alice: string;
 let bob: string;
+let bobAccountId: string;
 /** Ids of Alice's records, and of one salary change of Bob's. */
 const ids = { position: '', achievement: '', salary: '', skill: '', certification: '', journal: '', bobSalary: '' };
 
@@ -21,7 +25,7 @@ async function created(cookie: string, path: string, body: object): Promise<stri
 beforeAll(async () => {
   app = await startTestApp();
   alice = (await app.signIn('alice')).cookie;
-  bob = (await app.signIn('bob')).cookie;
+  ({ cookie: bob, accountId: bobAccountId } = await app.signIn('bob'));
   ids.position = await created(alice, '/api/positions', { company: 'Acme', title: 'Engineer', startDate: '2020-01-01' });
   ids.achievement = await created(alice, `/api/positions/${ids.position}/achievements`, { kind: 'project', title: 'Launch' });
   ids.salary = await created(alice, '/api/salary-changes', { effectiveOn: '2020-01-01', monthlySalary: 20_000_000, reason: 'joined', positionId: ids.position });
@@ -107,6 +111,25 @@ describe("another account's records", () => {
     expect((await apiRequest(app, bob, 'PUT', '/api/income-years/2024', { grossActual: 1 })).body).toMatchObject({ year: 2024, grossActual: 1 });
     expect((await apiRequest(app, alice, 'GET', '/api/income-years/2024')).body).toMatchObject({ grossActual: 300_000_000 });
     expect((await apiRequest(app, alice, 'GET', '/api/summary')).body).toMatchObject({ incomeSeries: [{ year: 2024, actual: { gross: 300_000_000 } }] });
+  });
+});
+
+describe('the database itself', () => {
+  it("refuses a row of one account that names another account's position (composite foreign keys)", async () => {
+    const now = { createdAt: new Date(), updatedAt: new Date() };
+    const planted = [
+      app.handle.db.insert(positionAchievements).values({ accountId: bobAccountId, positionId: ids.position, kind: 'project', title: 'Planted', ...now }),
+      app.handle.db
+        .insert(salaryChanges)
+        .values({ id: randomUUID(), accountId: bobAccountId, effectiveOn: '2022-01-01', monthlySalary: 'x', reason: 'raise', positionId: ids.position, ...now }),
+    ];
+    for (const query of planted) {
+      const error = await query.then(
+        () => null,
+        (failure: unknown) => failure,
+      );
+      expect(postgresError(error)?.code).toBe('23503');
+    }
   });
 });
 

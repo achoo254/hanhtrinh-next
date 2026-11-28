@@ -1,4 +1,7 @@
-/** GET /api/summary: what the dashboard draws, computed in memory after decryption (one person's data is small). */
+/**
+ * GET /api/summary: what the dashboard draws, computed in memory after decryption (one person's data is small). An
+ * amount that could not be decrypted is left out: null in the income series, and its salary step dropped.
+ */
 import { skills } from '@hanhtrinh/db';
 import { count, eq } from 'drizzle-orm';
 import type { CareerContext } from './career-context';
@@ -15,7 +18,7 @@ export interface CareerSummary {
   /** Each recorded year, oldest first: actual against target. */
   readonly incomeSeries: readonly { readonly year: number; readonly estimated: boolean; readonly actual: IncomeAmounts; readonly target: IncomeAmounts }[];
   /** Monthly salary at each change, oldest first. */
-  readonly salarySteps: readonly Pick<SalaryChange, 'id' | 'effectiveOn' | 'monthlySalary' | 'reason' | 'positionId' | 'estimated'>[];
+  readonly salarySteps: readonly (Pick<SalaryChange, 'id' | 'effectiveOn' | 'reason' | 'positionId' | 'estimated'> & { readonly monthlySalary: number })[];
   readonly skillCount: number;
 }
 
@@ -36,7 +39,9 @@ export async function careerSummary(ctx: CareerContext): Promise<CareerSummary> 
   ]);
   return {
     incomeSeries: years.map(incomePoint),
-    salarySteps: steps.map(({ id, effectiveOn, monthlySalary, reason, positionId, estimated }) => ({ id, effectiveOn, monthlySalary, reason, positionId, estimated })),
+    salarySteps: steps.flatMap(({ id, effectiveOn, monthlySalary, reason, positionId, estimated }) =>
+      monthlySalary === null ? [] : [{ id, effectiveOn, monthlySalary, reason, positionId, estimated }],
+    ),
     skillCount: skillTotal?.n ?? 0,
   };
 }

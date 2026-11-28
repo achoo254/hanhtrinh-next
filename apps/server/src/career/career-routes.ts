@@ -2,7 +2,9 @@
  * REST for the career data of the signed-in account. Every route needs a session, answers `Cache-Control: no-store`
  * and goes through the owner-scoped repositories. Another account's id answers 404 exactly like a missing one, so ids
  * reveal nothing. Errors: 400 `invalid-input` (with the first offending `field`) or `invalid-json`, 401
- * `sign-in-required`, 404 `not-found` / `position-not-found`, 409 `slug-taken`, 413 `payload-too-large`.
+ * `sign-in-required`, 404 `not-found` / `position-not-found`, 409 `slug-taken` or `too-many-records` (with `limit`),
+ * 413 `payload-too-large`, 429 `too-many-writes` (more than CAREER_WRITES_PER_MINUTE writes of one account).
+ * Income years and salary changes with an amount that cannot be decrypted carry `unreadable: true`, that amount null.
  *
  *   GET|PUT          /api/profile
  *   GET|POST         /api/positions                         GET|PATCH|DELETE /api/positions/:id
@@ -17,6 +19,7 @@
 import type { MoneyCipher } from '@hanhtrinh/crypto';
 import type { Db } from '@hanhtrinh/db';
 import express, { type RequestHandler, type Response, type Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { accountOf, requireAccount } from '../auth/auth-routes';
 import type { ServerConfig } from '../config';
@@ -62,6 +65,23 @@ const noStore: RequestHandler = (_req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();
 };
+
+/** Writes (POST, PUT, PATCH, DELETE) one account may make per minute: far above typing, below a runaway loop. */
+export const CAREER_WRITES_PER_MINUTE = 120;
+const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+/** Counts writes per account (after the session check), so people behind one address do not share a budget. */
+function writeLimit(): RequestHandler {
+  return rateLimit({
+    windowMs: 60_000,
+    limit: CAREER_WRITES_PER_MINUTE,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    skip: (req) => !WRITE_METHODS.has(req.method),
+    keyGenerator: (_req, res) => accountOf(res.locals),
+    handler: (_req, _res, next) => next(new HttpError(429, 'too-many-writes')),
+  });
+}
 
 const parseJson = express.json({ limit: '64kb' });
 /** JSON bodies; a malformed or oversized one is a client error with a stable code, not a 500. */
@@ -132,7 +152,7 @@ function collectionRoutes<C, P, T>(
 
 export function careerRoutes(config: ServerConfig, db: Db, cipher: MoneyCipher): Router {
   const router = express.Router();
-  router.use([...CAREER_PATHS], noStore, requireAccount(config, db), jsonBody);
+  router.use([...CAREER_PATHS], noStore, requireAccount(config, db), writeLimit(), jsonBody);
   const contextOf: ContextOf = (res) => ({ db, cipher, accountId: accountOf(res.locals) });
 
   router.get('/api/profile', async (_req, res) => {

@@ -15,6 +15,13 @@
       "when": 1795881230200,
       "tag": "0001_career-data",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795882176289,
+      "tag": "0002_composite-keys-and-checks",
+      "breakpoints": true
     }
   ]
 }

@@ -24,8 +24,9 @@ const Env = z.object({
   /** Postgres; unset: embedded PGlite under .data/ (dev only). */
   DATABASE_URL: z.preprocess(emptyIsUnset, z.url().optional()),
   /**
-   * Keyring for money amounts: `kid:base64(32 bytes)[,kid:…]`, the first key encrypts, all decrypt. Required in
-   * production; unset elsewhere: a random key for this process only.
+   * Keyring for money amounts: `kid:base64(32 bytes)[,kid:…]`, the first key encrypts, all decrypt. Required with
+   * Postgres (DATABASE_URL) in any NODE_ENV, since amounts written there outlive the process; unset with PGlite (dev,
+   * tests): a random key for this process only.
    */
   MONEY_KEYS: z.preprocess(emptyIsUnset, z.string().optional()),
 });
@@ -72,6 +73,11 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const issuer = new URL(e.AUTH_ISSUER);
   if (issuer.protocol !== 'https:' && (production || !LOOPBACK_HOSTS.includes(issuer.hostname))) {
     throw new Error('Invalid server env: AUTH_ISSUER must be https (http only on loopback outside production)');
+  }
+  // A random keyring only where nothing outlives the process: with Postgres, amounts written under it would be
+  // unreadable after a restart.
+  if (e.MONEY_KEYS === undefined && e.DATABASE_URL !== undefined) {
+    throw new Error('Invalid server env: MONEY_KEYS required when DATABASE_URL is set (Postgres); a random keyring is only for PGlite');
   }
   // Never echo the value: it is key material.
   const moneyKeys = e.MONEY_KEYS === undefined ? ephemeralKeyring() : parseKeyring(e.MONEY_KEYS);

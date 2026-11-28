@@ -73,6 +73,8 @@ describe('input checks', () => {
     ['level out of range', '/api/skills', { name: 'Go', level: 6 }, 'level'],
     ['unknown key', '/api/skills', { name: 'Go', level: 3, owner: 'x' }, ''],
     ['bad date', '/api/journal', { happenedOn: '2024-13-01', content: 'x' }, 'happenedOn'],
+    ['date before 1900', '/api/journal', { happenedOn: '1899-12-31', content: 'x' }, 'happenedOn'],
+    ['date after 2100', '/api/certifications', { name: 'C', issuedOn: '2101-01-01' }, 'issuedOn'],
     ['negative amount', '/api/salary-changes', { effectiveOn: '2024-01-01', monthlySalary: -1, reason: 'raise' }, 'monthlySalary'],
     ['fractional amount', '/api/salary-changes', { effectiveOn: '2024-01-01', monthlySalary: 1.5, reason: 'raise' }, 'monthlySalary'],
     ['unsafe amount', '/api/salary-changes', { effectiveOn: '2024-01-01', monthlySalary: Number.MAX_SAFE_INTEGER + 1, reason: 'raise' }, 'monthlySalary'],
@@ -143,12 +145,15 @@ describe('income and salary', () => {
     const rawSalary = await app.handle.db.select().from(salaryChanges).where(eq(salaryChanges.accountId, accountId));
     const raw = JSON.stringify([rawIncome, rawSalary]);
     for (const amount of ['987654321', '876543219', '123456789']) expect(raw).not.toContain(amount);
-    expect(rawIncome[0]?.grossActual).toMatch(/^ephemeral\.[\w-]+\.[\w-]+\.[\w-]+$/);
+    expect(rawIncome[0]?.grossActual).toMatch(/^v2\.ephemeral\.[\w-]+\.[\w-]+\.[\w-]+$/);
     expect(rawIncome[0]?.bonusActual).not.toBe('0');
 
-    // A ciphertext copied into another year opens nowhere: the year is part of its associated data.
+    // A ciphertext copied into another column opens nowhere (the column is part of its associated data): that amount
+    // reads as unreadable, the others still show.
     await app.handle.db.update(incomeYears).set({ netActual: rawIncome[0]?.grossActual ?? null }).where(eq(incomeYears.accountId, accountId));
-    expect((await apiRequest(app, cookie, 'GET', '/api/income-years/2021')).status).toBe(500);
+    const moved = await apiRequest(app, cookie, 'GET', '/api/income-years/2021');
+    expect(moved.status).toBe(200);
+    expect(moved.body).toMatchObject({ grossActual: 987_654_321, netActual: null, unreadable: true });
     await apiRequest(app, cookie, 'DELETE', '/api/income-years/2021');
     await apiRequest(app, cookie, 'DELETE', `/api/positions/${positionId}`);
     // The change outlives the job it named.

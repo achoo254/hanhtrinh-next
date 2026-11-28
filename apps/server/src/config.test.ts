@@ -56,4 +56,11 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ MONEY_KEYS: bad })).toThrow(/MONEY_KEYS/);
     expect(loadConfig({}).moneyKeys.keys.size).toBe(1);
   });
+
+  it.each(['development', 'test'])('refuses a random keyring with Postgres even when NODE_ENV is %s', (nodeEnv) => {
+    const env = { NODE_ENV: nodeEnv, DATABASE_URL: PRODUCTION.DATABASE_URL };
+    expect(() => loadConfig(env)).toThrow(/MONEY_KEYS required when DATABASE_URL is set/);
+    expect(loadConfig({ ...env, MONEY_KEYS: PRODUCTION.MONEY_KEYS }).moneyKeys.activeKid).toBe('k1');
+    expect(loadConfig({ NODE_ENV: nodeEnv }).moneyKeys.activeKid).toBe('ephemeral');
+  });
 });

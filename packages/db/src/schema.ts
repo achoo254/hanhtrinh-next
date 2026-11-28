@@ -1,4 +1,5 @@
-import { boolean, date, index, integer, pgTable, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { boolean, check, date, foreignKey, index, integer, pgTable, primaryKey, smallint, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 
 /** A hoandat.com account that signed in here, known only by the IdP's subject. */
 export const accounts = pgTable('accounts', {
@@ -32,8 +33,17 @@ export const sessions = pgTable(
 
 // Career data. Every table belongs to one account (ON DELETE CASCADE, so the IdP's account-deleted notice removes
 // it all) and is only read or written through the owner-scoped repositories of apps/server/src/career/. Columns
-// holding money are `text`: a ciphertext from @hanhtrinh/crypto (`kid.iv.tag.ciphertext`), never a number. Dates
+// holding money are `text`: a ciphertext from @hanhtrinh/crypto (`v2.kid.iv.tag.ciphertext`), never a number. Dates
 // without a time are `date` in string mode (YYYY-MM-DD).
+
+/** Allowed values of the text enums, checked by the database too (CHECK constraints below). */
+export const ACHIEVEMENT_KINDS = ['project', 'achievement'] as const;
+export const SALARY_CHANGE_REASONS = ['joined', 'raise', 'promotion', 'other'] as const;
+export const SKILL_LEVEL_MIN = 1;
+export const SKILL_LEVEL_MAX = 5;
+
+/** `'a', 'b'` for an IN list of constants defined here (never user input). */
+const sqlList = (values: readonly string[]) => sql.raw(values.map((value) => `'${value}'`).join(', '));
 
 const ownerAccountId = () =>
   uuid('account_id')
@@ -77,7 +87,12 @@ export const positions = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index('positions_account_idx').on(t.accountId, t.startDate)],
+  (t) => [
+    index('positions_account_idx').on(t.accountId, t.startDate),
+    // Target of the composite foreign keys below: a row may only name a position of its own account.
+    unique('positions_account_id_id_unique').on(t.accountId, t.id),
+    check('positions_dates_in_order', sql`${t.endDate} is null or ${t.endDate} >= ${t.startDate}`),
+  ],
 );
 
 /** A project or an achievement within one position. */
@@ -86,10 +101,9 @@ export const positionAchievements = pgTable(
   {
     id: uuid('id').primaryKey().defaultRandom(),
     accountId: ownerAccountId(),
-    positionId: uuid('position_id')
-      .notNull()
-      .references(() => positions.id, { onDelete: 'cascade' }),
-    /** `project` or `achievement`. */
+    /** A position of the same account (composite foreign key below); deleting it deletes its achievements. */
+    positionId: uuid('position_id').notNull(),
+    /** One of ACHIEVEMENT_KINDS. */
     kind: text('kind').notNull(),
     title: text('title').notNull(),
     description: text('description'),
@@ -97,7 +111,13 @@ export const positionAchievements = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index('position_achievements_position_idx').on(t.accountId, t.positionId)],
+  (t) => [
+    index('position_achievements_position_idx').on(t.accountId, t.positionId),
+    foreignKey({ name: 'position_achievements_position_fk', columns: [t.accountId, t.positionId], foreignColumns: [positions.accountId, positions.id] }).onDelete(
+      'cascade',
+    ),
+    check('position_achievements_kind_allowed', sql`${t.kind} in (${sqlList(ACHIEVEMENT_KINDS)})`),
+  ],
 );
 
 /** Income of one calendar year: each amount actual and target, encrypted; null when not given. */
@@ -132,16 +152,27 @@ export const salaryChanges = pgTable(
     accountId: ownerAccountId(),
     effectiveOn: date('effective_on', { mode: 'string' }).notNull(),
     monthlySalary: text('monthly_salary').notNull(),
-    /** `joined`, `raise`, `promotion` or `other`. */
+    /** One of SALARY_CHANGE_REASONS. */
     reason: text('reason').notNull(),
     note: text('note'),
-    /** The job it happened in, when known; the change stays when that job is deleted. */
-    positionId: uuid('position_id').references(() => positions.id, { onDelete: 'set null' }),
+    /**
+     * The job it happened in, when known: a position of the same account (composite foreign key below). The change
+     * stays when that job is deleted, only this column becomes null.
+     */
+    positionId: uuid('position_id'),
     estimated: boolean('estimated').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index('salary_changes_account_idx').on(t.accountId, t.effectiveOn)],
+  (t) => [
+    index('salary_changes_account_idx').on(t.accountId, t.effectiveOn),
+    // Migration 0002 makes this `ON DELETE SET NULL (position_id)` (Postgres 15+), which drizzle cannot express: a
+    // plain SET NULL would null account_id too, which is NOT NULL.
+    foreignKey({ name: 'salary_changes_position_fk', columns: [t.accountId, t.positionId], foreignColumns: [positions.accountId, positions.id] }).onDelete(
+      'set null',
+    ),
+    check('salary_changes_reason_allowed', sql`${t.reason} in (${sqlList(SALARY_CHANGE_REASONS)})`),
+  ],
 );
 
 /** A skill, the year learning started and the level now (1–5). */
@@ -156,7 +187,10 @@ export const skills = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index('skills_account_idx').on(t.accountId)],
+  (t) => [
+    index('skills_account_idx').on(t.accountId),
+    check('skills_level_range', sql`${t.level} between ${sql.raw(String(SKILL_LEVEL_MIN))} and ${sql.raw(String(SKILL_LEVEL_MAX))}`),
+  ],
 );
 
 export const certifications = pgTable(

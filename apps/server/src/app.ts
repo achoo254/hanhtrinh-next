@@ -8,6 +8,7 @@ import { authRoutes } from './auth/auth-routes';
 import { requireAllowedOrigin } from './auth/origin-check';
 import { careerRoutes } from './career/career-routes';
 import type { ServerConfig } from './config';
+import { databaseErrorAsHttp } from './database-errors';
 import { HttpError } from './http-error';
 
 export interface AppDeps {
@@ -38,8 +39,9 @@ export function createApp({ config, db }: AppDeps): Express {
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'not-found')));
 
   const errors: ErrorRequestHandler = (error, _req, res, _next) => {
-    if (error instanceof HttpError) {
-      res.status(error.status).json({ error: error.code, ...error.extra });
+    const known = error instanceof HttpError ? error : databaseErrorAsHttp(error);
+    if (known) {
+      res.status(known.status).json({ error: known.code, ...known.extra });
       return;
     }
     console.error('request failed', error instanceof Error ? error.message : String(error));

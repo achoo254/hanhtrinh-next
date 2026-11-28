@@ -12,7 +12,7 @@ chủ vào đây; dùng placeholder `<SERVER_65_IP>`, `<SSH_PORT>`. Quy tắc ch
 | Bản phát hành | `/var/www/hanhtrinh/app` (bản trước: `app.prev`, bản hỏng gần nhất: `app.failed`), `root:hanhtrinh`, không cho người khác đọc |
 | Web tĩnh | `/var/www/hanhtrinh/app/apps/web/dist`, nginx (thuộc nhóm `hanhtrinh`) phục vụ trực tiếp; `/RELEASE` là mã release |
 | Server API | systemd `hanhtrinh-server`, user `hanhtrinh`, Node 22 ở `/opt/node22`, loopback `127.0.0.1:4880`, `MemoryMax=384M` |
-| Database | Postgres đang chạy trên `.65`, database `hanhtrinh`, role `hanhtrinh` (không dựng instance mới). Migration (`packages/db/drizzle`) tự chạy khi `hanhtrinh-server` khởi động |
+| Database | Postgres đang chạy trên `.65`, database `hanhtrinh`, role `hanhtrinh` (không dựng instance mới). Migration (`packages/db/drizzle`) tự chạy khi `hanhtrinh-server` khởi động; cần Postgres ≥ 15 (migration 0002 dùng `ON DELETE SET NULL (position_id)`) |
 | Backup DB | `hanhtrinh-db-backup.timer` 02:55 giờ Việt Nam chạy `infra/backup-hanhtrinh-db.sh` bằng user `hanhtrinh`: `pg_dump --format=custom` vào `/var/www/hanhtrinh/backups/hanhtrinh-<UTC>.dump` (640), giữ tối đa 14 bản mới nhất và không bản nào quá 14 ngày (xoá theo tuổi chạy cả khi `pg_dump` lỗi). Thư mục `backups/` 700. Không mã hoá thêm file dump: khi có dữ liệu thu nhập, các trường tiền được server mã hoá trước khi lưu nên trong dump chỉ là ciphertext |
 | Env | `/etc/hanhtrinh/production.env` (640 `root:hanhtrinh`), nguồn ở thư mục env iCloud `ENV production/hanhtrinh-next/` |
 | nginx | `/etc/nginx/conf.d/hanhtrinh.hoandat.com.conf` (từ `infra/nginx/`), activate cài khi đổi, `nginx -t` trước khi reload |
@@ -26,6 +26,7 @@ chạy với `NODE_OPTIONS=--dns-result-order=ipv4first --network-family-autosel
 
 `loadConfig` của server dừng ngay khi thiếu `DATABASE_URL`, `AUTH_CLIENT_SECRET`, `PUBLIC_URL` hay `MONEY_KEYS` ở
 production, khi `PUBLIC_URL` không phải https, và khi `MONEY_KEYS` sai dạng (thông báo lỗi không in giá trị khoá).
+Có `DATABASE_URL` (Postgres) mà thiếu `MONEY_KEYS` thì dừng ở mọi `NODE_ENV`: khoá ngẫu nhiên chỉ dùng với PGlite.
 
 ```
 NODE_ENV=production
@@ -44,8 +45,8 @@ MONEY_KEYS=<kid>:<base64 của 32 byte ngẫu nhiên>
 
 **Xoay khoá `MONEY_KEYS`.** Thêm khoá mới vào **đầu** danh sách, giữ nguyên các khoá cũ phía sau, ví dụ
 `MONEY_KEYS=m2:<khoá mới>,m1:<khoá cũ>`, rồi restart `hanhtrinh-server`. Số tiền ghi sau đó dùng `m2`; số cũ vẫn
-đọc bằng `m1` (mỗi bản mã mang `kid` của nó: `kid.iv.tag.ciphertext`). Không bỏ khoá cũ chừng nào DB hay backup còn
-bản mã dùng nó (hiện chưa có công cụ mã hoá lại, nên coi như giữ mãi): server sẽ trả lỗi khi đọc những số đó. Đổi
+đọc bằng `m1` (mỗi bản mã mang `kid` của nó: `v2.kid.iv.tag.ciphertext`). Không bỏ khoá cũ chừng nào DB hay backup còn
+bản mã dùng nó (hiện chưa có công cụ mã hoá lại, nên coi như giữ mãi): những số đó sẽ đọc ra `null` kèm `unreadable: true` (log ghi `kid`). Đổi
 `kid` của một khoá đang dùng cũng làm hỏng y như vậy.
 
 Mật khẩu trong `DATABASE_URL` chỉ nên gồm chữ, số và `-_.~` (hoặc percent-encode ký tự khác): `infra/pg-env.sh` tách

@@ -5,8 +5,9 @@
  */
 import type { MoneyCipher } from '@hanhtrinh/crypto';
 import type { Db } from '@hanhtrinh/db';
-import { and, eq, sql, type SQL } from 'drizzle-orm';
-import type { AnyPgColumn } from 'drizzle-orm/pg-core';
+import { and, count, eq, sql, type SQL } from 'drizzle-orm';
+import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
+import { HttpError } from '../http-error';
 
 export interface CareerContext {
   readonly db: Db;
@@ -31,13 +32,19 @@ export function ownedRow(table: { readonly accountId: AnyPgColumn; readonly id: 
   return and(eq(table.accountId, accountId), eq(table.id, id)) ?? sql`false`;
 }
 
-/** Whether a database error is a unique-constraint violation (Postgres 23505), wrapped by drizzle or not. */
-export function isUniqueViolation(error: unknown): boolean {
-  let current = error;
-  for (let depth = 0; depth < 3; depth += 1) {
-    if (typeof current !== 'object' || current === null) return false;
-    if ('code' in current && current.code === '23505') return true;
-    current = 'cause' in current ? current.cause : undefined;
-  }
-  return false;
+/**
+ * Most records one account may keep of one kind: far above a career's worth, low enough that a runaway client or a
+ * script cannot fill the database. The journal, written often, gets more.
+ */
+export const RECORD_CAP = 500;
+export const JOURNAL_RECORD_CAP = 5000;
+
+/**
+ * 409 `too-many-records` (with the `limit`) when the account already holds `cap` rows of `table`. Checked before an
+ * insert, outside a transaction: two creates racing at the cap can pass it by one each, which is fine for a cap meant
+ * against abuse, not as an exact quota.
+ */
+export async function ensureRoomFor(ctx: CareerContext, table: PgTable & { readonly accountId: AnyPgColumn }, cap: number): Promise<void> {
+  const [row] = await ctx.db.select({ n: count() }).from(table).where(eq(table.accountId, ctx.accountId));
+  if ((row?.n ?? 0) >= cap) throw new HttpError(409, 'too-many-records', { limit: cap });
 }

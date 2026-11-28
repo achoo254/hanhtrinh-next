@@ -1,7 +1,7 @@
 import { positionAchievements, positions } from '@hanhtrinh/db';
 import { and, asc, desc, eq, getTableColumns, sql } from 'drizzle-orm';
 import { HttpError } from '../http-error';
-import { ownedRow, type CareerCollection, type CareerContext } from './career-context';
+import { ensureRoomFor, ownedRow, RECORD_CAP, type CareerCollection, type CareerContext } from './career-context';
 import { datesInOrder, type AchievementCreate, type AchievementPatch, type PositionCreate, type PositionPatch } from './schemas';
 
 const { accountId: _positionOwner, ...positionColumns } = getTableColumns(positions);
@@ -46,6 +46,7 @@ export const positionsRepository: CareerCollection<PositionCreate, PositionPatch
   },
 
   async create(ctx, input) {
+    await ensureRoomFor(ctx, positions, RECORD_CAP);
     const now = new Date();
     const [row] = await ctx.db
       .insert(positions)
@@ -96,6 +97,7 @@ export async function listAchievements(ctx: CareerContext, positionId: string): 
 
 export async function createAchievement(ctx: CareerContext, positionId: string, input: AchievementCreate): Promise<Achievement | null> {
   if (!(await ownsPosition(ctx, positionId))) return null;
+  await ensureRoomFor(ctx, positionAchievements, RECORD_CAP);
   const now = new Date();
   const [row] = await ctx.db
     .insert(positionAchievements)
