@@ -40,7 +40,7 @@ async function rejection(query: PromiseLike<unknown>): Promise<unknown> {
 const timestamps = () => ({ createdAt: new Date(), updatedAt: new Date() });
 
 describe('an amount that cannot be decrypted', () => {
-  it('reads as null with unreadable: true, the rest of the list still shows, the summary skips it, the log names no value', async () => {
+  it('reads as null with unreadable: true, the rest of the list still shows, the summary flags it, the log names no value', async () => {
     const { cookie, accountId } = await app.signIn('corrupt');
     expect((await apiRequest(app, cookie, 'PUT', '/api/income-years/2022', { grossActual: 111_111_111, netActual: 99 })).status).toBe(200);
     expect((await apiRequest(app, cookie, 'PUT', '/api/income-years/2023', { grossActual: 222 })).status).toBe(200);
@@ -71,10 +71,15 @@ describe('an amount that cannot be decrypted', () => {
       const summary = await apiRequest(app, cookie, 'GET', '/api/summary');
       expect(summary.status).toBe(200);
       expect(summary.body).toMatchObject({
-        incomeSeries: [{ year: 2022, actual: { gross: null, net: 99 } }, { year: 2023, actual: { gross: 222 } }],
-        salarySteps: [{ id: good, monthlySalary: 30_000_000 }],
+        incomeSeries: [{ year: 2022, actual: { gross: null, net: 99 }, unreadable: true }, { year: 2023, actual: { gross: 222 } }],
+        salarySteps: [
+          { id: good, monthlySalary: 30_000_000 },
+          { id: bad, monthlySalary: null, unreadable: true },
+        ],
       });
-      expect((summary.body as { salarySteps: unknown[] }).salarySteps).toHaveLength(1);
+      const { incomeSeries, salarySteps } = summary.body as { incomeSeries: object[]; salarySteps: object[] };
+      expect(incomeSeries[1]).not.toHaveProperty('unreadable');
+      expect(salarySteps[0]).not.toHaveProperty('unreadable');
 
       const logged = warn.mock.calls.map((call) => call[1] as unknown);
       expect(logged).toContainEqual(expect.objectContaining({ table: 'income_years', column: 'gross_actual', row: '2022', kid: 'ephemeral' }));

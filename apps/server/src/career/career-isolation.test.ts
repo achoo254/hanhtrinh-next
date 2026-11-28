@@ -4,7 +4,7 @@
  * session every route answers 401; every answer is `Cache-Control: no-store`.
  */
 import { randomUUID } from 'node:crypto';
-import { positionAchievements, salaryChanges } from '@hanhtrinh/db';
+import { goalCarryOvers, milestones, positionAchievements, salaryChanges } from '@hanhtrinh/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { postgresError } from '../database-errors';
 import { apiRequest, startTestApp, type ApiMethod, type TestApp } from '../test-support';
@@ -14,7 +14,7 @@ let alice: string;
 let bob: string;
 let bobAccountId: string;
 /** Ids of Alice's records, and of one salary change of Bob's. */
-const ids = { position: '', achievement: '', salary: '', skill: '', certification: '', journal: '', bobSalary: '' };
+const ids = { position: '', achievement: '', salary: '', skill: '', certification: '', journal: '', goal: '', milestone: '', bobSalary: '', bobGoal: '' };
 
 async function created(cookie: string, path: string, body: object): Promise<string> {
   const res = await apiRequest(app, cookie, 'POST', path, body);
@@ -33,6 +33,9 @@ beforeAll(async () => {
   ids.certification = await created(alice, '/api/certifications', { name: 'AWS SAA' });
   ids.journal = await created(alice, '/api/journal', { happenedOn: '2024-05-01', content: 'Praised by the team' });
   expect((await apiRequest(app, alice, 'PUT', '/api/income-years/2024', { grossActual: 300_000_000 })).status).toBe(200);
+  ids.goal = await created(alice, '/api/goals', { horizon: 1, targetYear: 2024, kind: 'income', title: 'Net', incomeField: 'net', incomeThreshold: 777_000_000 });
+  ids.milestone = await created(alice, `/api/goals/${ids.goal}/milestones`, { title: 'Ask for a raise', dueOn: '2024-06-01' });
+  ids.bobGoal = await created(bob, '/api/goals', { horizon: 1, targetYear: 2024, kind: 'other', title: 'Bob' });
   ids.bobSalary = await created(bob, '/api/salary-changes', { effectiveOn: '2021-01-01', monthlySalary: 15_000_000, reason: 'joined' });
 });
 afterAll(async () => {
@@ -74,9 +77,19 @@ const crossAccount: readonly Case[] = [
   c('DELETE', '/api/journal/{journal}'),
   c('GET', '/api/income-years/2024'),
   c('DELETE', '/api/income-years/2024'),
+  c('GET', '/api/goals/{goal}'),
+  c('PATCH', '/api/goals/{goal}', { title: 'Taken over' }),
+  c('DELETE', '/api/goals/{goal}'),
+  c('POST', '/api/goals/{goal}/carry-over', { reason: 'Taken over' }),
+  c('GET', '/api/goals/{goal}/milestones'),
+  c('POST', '/api/goals/{goal}/milestones', { title: 'Planted', dueOn: '2024-01-01' }),
+  c('PATCH', '/api/goals/{goal}/milestones/{milestone}', { status: 'done' }),
+  c('DELETE', '/api/goals/{goal}/milestones/{milestone}'),
+  c('PATCH', '/api/goals/{bobGoal}/milestones/{milestone}', { status: 'done' }),
+  c('DELETE', '/api/goals/{bobGoal}/milestones/{milestone}'),
 ];
 
-const LISTS = ['/api/positions', '/api/salary-changes', '/api/skills', '/api/certifications', '/api/journal', '/api/income-years', '/api/summary', '/api/profile'];
+const LISTS = ['/api/positions', '/api/salary-changes', '/api/skills', '/api/certifications', '/api/journal', '/api/income-years', '/api/summary', '/api/profile', '/api/goals', '/api/plan'];
 
 describe("another account's records", () => {
   it.each(crossAccount)('$method $path answers 404 and no-store', async ({ method, path, body }) => {
@@ -93,17 +106,25 @@ describe("another account's records", () => {
     expect((await apiRequest(app, alice, 'GET', `/api/certifications/${ids.certification}`)).body).toMatchObject({ name: 'AWS SAA' });
     expect((await apiRequest(app, alice, 'GET', `/api/journal/${ids.journal}`)).body).toMatchObject({ content: 'Praised by the team' });
     expect((await apiRequest(app, alice, 'GET', '/api/income-years/2024')).body).toMatchObject({ grossActual: 300_000_000 });
+    expect((await apiRequest(app, alice, 'GET', `/api/goals/${ids.goal}`)).body).toMatchObject({
+      title: 'Net',
+      targetYear: 2024,
+      incomeThreshold: 777_000_000,
+      carryOvers: [],
+      milestones: [{ id: ids.milestone, status: 'todo' }],
+    });
     expect((await apiRequest(app, bob, 'GET', `/api/salary-changes/${ids.bobSalary}`)).body).toMatchObject({ positionId: null });
   });
 
   it('never appear in the lists of another account', async () => {
-    const alicesIds = Object.entries(ids).filter(([key]) => key !== 'bobSalary').map(([, id]) => id);
+    const alicesIds = Object.entries(ids).filter(([key]) => !key.startsWith('bob')).map(([, id]) => id);
     for (const path of LISTS) {
       const res = await apiRequest(app, bob, 'GET', path);
       expect(res.status, path).toBe(200);
       const text = JSON.stringify(res.body);
       for (const id of alicesIds) expect(text, path).not.toContain(id);
       expect(text, path).not.toContain('300000000');
+      expect(text, path).not.toContain('777000000');
     }
   });
 
@@ -115,9 +136,11 @@ describe("another account's records", () => {
 });
 
 describe('the database itself', () => {
-  it("refuses a row of one account that names another account's position (composite foreign keys)", async () => {
+  it("refuses a row of one account that names another account's position or goal (composite foreign keys)", async () => {
     const now = { createdAt: new Date(), updatedAt: new Date() };
     const planted = [
+      app.handle.db.insert(milestones).values({ accountId: bobAccountId, goalId: ids.goal, title: 'Planted', dueOn: '2024-01-01', status: 'todo', ...now }),
+      app.handle.db.insert(goalCarryOvers).values({ accountId: bobAccountId, goalId: ids.goal, fromYear: 2024, toYear: 2025, reason: 'x', createdAt: now.createdAt }),
       app.handle.db.insert(positionAchievements).values({ accountId: bobAccountId, positionId: ids.position, kind: 'project', title: 'Planted', ...now }),
       app.handle.db
         .insert(salaryChanges)

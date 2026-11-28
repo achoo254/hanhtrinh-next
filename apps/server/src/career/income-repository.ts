@@ -58,9 +58,9 @@ type IncomeRow = typeof incomeYears.$inferSelect;
 type SalaryRow = typeof salaryChanges.$inferSelect;
 
 /** A decrypted amount, or `unreadable` when the stored value does not open (logged without the value). */
-type Opened = { readonly amount: number } | 'unreadable';
+export type Opened = { readonly amount: number } | 'unreadable';
 
-function openAmount({ cipher, accountId }: CareerContext, field: MoneyField, sealed: string): Opened {
+export function openAmount({ cipher, accountId }: CareerContext, field: MoneyField, sealed: string): Opened {
   try {
     return { amount: cipher.decrypt(accountId, field, sealed) };
   } catch (error) {

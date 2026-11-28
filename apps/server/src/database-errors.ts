@@ -21,6 +21,13 @@ const CHECK_FIELDS: Readonly<Record<string, string>> = {
   skills_level_range: 'level',
   position_achievements_kind_allowed: 'kind',
   salary_changes_reason_allowed: 'reason',
+  goals_horizon_allowed: 'horizon',
+  goals_kind_allowed: 'kind',
+  goals_income_field_allowed: 'incomeField',
+  goals_skill_level_range: 'skillLevel',
+  goals_criteria_present: 'kind',
+  milestones_status_allowed: 'status',
+  goal_carry_overs_years_in_order: 'targetYear',
 };
 
 /** Foreign keys from a record to a position of the same account. */

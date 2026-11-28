@@ -15,6 +15,7 @@
  *   GET|POST         /api/certifications                    GET|PATCH|DELETE /api/certifications/:id
  *   GET|POST         /api/journal                           GET|PATCH|DELETE /api/journal/:id
  *   GET              /api/summary
+ * The roadmap (/api/goals, /api/plan) is in goals-routes.ts, mounted on the same router.
  */
 import type { MoneyCipher } from '@hanhtrinh/crypto';
 import type { Db } from '@hanhtrinh/db';
@@ -26,6 +27,7 @@ import type { ServerConfig } from '../config';
 import { HttpError } from '../http-error';
 import type { CareerCollection, CareerContext } from './career-context';
 import { careerSummary } from './career-summary';
+import { goalsRoutes } from './goals-routes';
 import { getIncomeYear, listIncomeYears, removeIncomeYear, salaryChangesRepository, upsertIncomeYear } from './income-repository';
 import { createAchievement, listAchievements, positionsRepository, removeAchievement, updateAchievement } from './positions-repository';
 import { getOrCreateProfile, updateProfile } from './profile-repository';
@@ -58,6 +60,8 @@ export const CAREER_PATHS = [
   '/api/certifications',
   '/api/journal',
   '/api/summary',
+  '/api/goals',
+  '/api/plan',
 ] as const;
 
 /** Career data is personal (income above all): never kept by a browser or proxy cache, errors included. */
@@ -103,7 +107,7 @@ export function parseBody<T>(schema: z.ZodType<T>, body: unknown): T {
 
 const uuid = z.uuid();
 /** A path id; anything that is not a uuid cannot name a record, so it answers 404 like a missing one. */
-function idParam(value: string | undefined): string {
+export function idParam(value: string | undefined): string {
   if (!uuid.safeParse(value).success || value === undefined) throw new HttpError(404, 'not-found');
   return value;
 }
@@ -114,12 +118,12 @@ function yearParam(value: string | undefined): number {
   return year.data;
 }
 
-function found<T>(item: T | null): T {
+export function found<T>(item: T | null): T {
   if (item === null) throw new HttpError(404, 'not-found');
   return item;
 }
 
-type ContextOf = (res: Response) => CareerContext;
+export type ContextOf = (res: Response) => CareerContext;
 
 /** List, read, create, change and delete for a collection addressed by id. */
 function collectionRoutes<C, P, T>(
@@ -208,6 +212,7 @@ export function careerRoutes(config: ServerConfig, db: Db, cipher: MoneyCipher):
   router.get('/api/summary', async (_req, res) => {
     res.json(await careerSummary(contextOf(res)));
   });
+  goalsRoutes(router, contextOf);
 
   return router;
 }
