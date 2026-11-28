@@ -6,11 +6,12 @@
  */
 import { databaseErrorAsHttp } from '../database-errors';
 import { HttpError } from '../http-error';
+import { GOAL_TOOLS } from './goal-tools';
 import { READ_TOOLS } from './read-tools';
 import { APP_NAME, SERVER_NAME, ToolError, type McpPrompt, type McpTool, type ToolContext } from './tool-kit';
 import { WRITE_TOOLS } from './write-tools';
 
-export const TOOLS: readonly McpTool[] = [...READ_TOOLS, ...WRITE_TOOLS];
+export const TOOLS: readonly McpTool[] = [...READ_TOOLS, ...WRITE_TOOLS, ...GOAL_TOOLS];
 const TOOL_BY_NAME = new Map(TOOLS.map((tool) => [tool.name, tool]));
 
 /** Prompts clients may offer; none yet, the methods are here for the ones to come. */
@@ -31,7 +32,7 @@ const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05
 const SERVER_INFO = { name: SERVER_NAME, title: APP_NAME, version: '1.0.0' };
 
 const INSTRUCTIONS = `Tools act on one person's ${APP_NAME} account: their career memory (jobs, projects, income per year, salary, skills, certifications, journal). Nobody else's data is reachable.
-Start with get_profile_summary: it shows what is recorded and the ids other tools take.
+Start with get_profile_summary: it shows what is recorded and the ids other tools take; get_plan_progress shows this year's roadmap.
 When the person tells their story (an old CV, a LinkedIn profile, a long message), split it into records and write each with the matching tool; say briefly what you recorded. Ask before overwriting a value they recorded earlier.
 Money is whole VND as integers ("600 triệu" = 600000000). Mark rough numbers or dates with estimated: true.
 Income and salary are private: show them only to the person in this conversation. Nothing here deletes data; deleting is done on the web.`;
@@ -129,7 +130,7 @@ export async function answer(request: JsonRpcRequest & { readonly id: JsonRpcId 
       const tool = typeof params.name === 'string' ? TOOL_BY_NAME.get(params.name) : undefined;
       if (!tool) return rpcError(id, RPC.INVALID_PARAMS, `Unknown tool: ${String(params.name)}`);
       if (tool.scope === 'read_write' && ctx.scope !== 'read_write') {
-        return rpcError(id, RPC.INSUFFICIENT_SCOPE, `insufficient_scope: ${tool.name} writes data and this token is read-only. Ask the person to make a read and write token on the web page "Connect AI".`);
+        return rpcError(id, RPC.INSUFFICIENT_SCOPE, `insufficient_scope: ${tool.name} writes data and this token is read-only. Ask the person to make a read and write token on the web page Connect AI (/connect-ai).`);
       }
       return rpcResult(id, await callTool(tool, ctx, params.arguments));
     }

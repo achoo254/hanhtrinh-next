@@ -6,6 +6,7 @@
 import { personalTokens } from '@hanhtrinh/db';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { saigonToday } from '../career/goal-progress';
 import { apiRequest, startTestApp, type TestApp } from '../test-support';
 import { MCP_CALLS_PER_MINUTE } from './mcp-routes';
 import { RPC } from './mcp-server';
@@ -126,6 +127,9 @@ describe('the protocol', () => {
         'add_certification',
         'add_journal_entry',
         'update_profile',
+        'get_plan_progress',
+        'upsert_goal',
+        'set_milestone_status',
       ]),
     );
     for (const tool of tools) expect(tool.inputSchema.type, tool.name).toBe('object');
@@ -233,6 +237,38 @@ describe('writing and reading back', () => {
   });
 });
 
+describe('the roadmap', () => {
+  const year = Number(saigonToday(new Date()).slice(0, 4));
+
+  it('a goal with milestones, a milestone marked done, the plan shows the progress', async () => {
+    const made = await okTool(tokens.aliceWrite, 'upsert_goal', {
+      horizon: 1,
+      targetYear: year,
+      title: 'Ship the side project',
+      kind: 'other',
+      milestones: [{ title: 'Write the spec', dueOn: `${year}-12-31` }],
+    });
+    const goal = made.goal as { id: string; milestones: { id: string }[]; progress: number };
+    expect(made.action).toBe('created');
+    expect(goal.progress).toBe(0);
+    const milestoneId = goal.milestones[0]?.id ?? '';
+    expect(await okTool(tokens.aliceWrite, 'set_milestone_status', { milestoneId, status: 'done' })).toMatchObject({ milestone: { id: milestoneId, status: 'done' } });
+
+    const plan = await okTool(tokens.aliceRead, 'get_plan_progress');
+    expect(plan).toMatchObject({ year, thisYear: [{ id: goal.id, progress: 1, achieved: true }], goalCount: 1, achievedCount: 1 });
+
+    const renamed = await okTool(tokens.aliceWrite, 'upsert_goal', { id: goal.id, title: 'Ship it' });
+    expect(renamed).toMatchObject({ action: 'updated', goal: { id: goal.id, title: 'Ship it', kind: 'other' } });
+  });
+
+  it('an income goal needs its criterion; a read token cannot mark a milestone', async () => {
+    const missing = await callTool(tokens.aliceWrite, 'upsert_goal', { horizon: 3, targetYear: year + 2, title: 'Net 1 tỷ', kind: 'income' });
+    expect(missing.content[0]?.text).toContain('invalid_arguments');
+    const res = await rpc(tokens.aliceRead, 'tools/call', { name: 'set_milestone_status', arguments: { milestoneId: crypto.randomUUID(), status: 'done' } });
+    expect(res.body).toMatchObject({ error: { code: RPC.INSUFFICIENT_SCOPE } });
+  });
+});
+
 describe('isolation', () => {
   it("Bob's token never reads or changes Alice's data", async () => {
     const alicePosition = ((await okTool(tokens.aliceRead, 'get_profile_summary')).positions as { id: string }[])[0]?.id ?? '';
@@ -253,6 +289,13 @@ describe('isolation', () => {
     expect(plant.content[0]?.text).toContain('not_found');
     const salary = await callTool(tokens.bobWrite, 'add_salary_change', { effectiveOn: '2020-01-01', monthlySalary: 1, reason: 'raise', positionId: alicePosition });
     expect(salary.content[0]?.text).toContain('position_not_found');
+
+    const aliceGoal = ((await okTool(tokens.aliceRead, 'get_plan_progress')).thisYear as { id: string; milestones: { id: string }[] }[])[0];
+    expect(await okTool(tokens.bobWrite, 'get_plan_progress')).toMatchObject({ thisYear: [], goalCount: 0 });
+    const mark = await callTool(tokens.bobWrite, 'set_milestone_status', { milestoneId: aliceGoal?.milestones[0]?.id ?? '', status: 'todo' });
+    expect(mark.content[0]?.text).toContain('not_found');
+    const goalTakeOver = await callTool(tokens.bobWrite, 'upsert_goal', { id: aliceGoal?.id ?? '', title: 'Taken over' });
+    expect(goalTakeOver.content[0]?.text).toContain('not_found');
 
     // Bob writing the same year leaves Alice's untouched.
     await okTool(tokens.bobWrite, 'set_income_year', { year: 2025, netActual: 1 });

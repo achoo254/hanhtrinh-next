@@ -63,7 +63,7 @@ Tool chạy lỗi (tham số sai, không tìm thấy, vượt giới hạn) tr�
 ## Tool
 
 Mọi tool gọi đúng repository của API web (`apps/server/src/career/`, lọc theo tài khoản của token) với cùng schema zod
-(`career/schemas.ts`): AI ghi được đúng thứ form web ghi được, không hơn; không tool nào xoá dữ liệu. Số tiền là số
+(`career/schemas.ts`, `career/goals-schemas.ts`); tiến độ mục tiêu do server tính từ dữ liệu đã ghi: AI ghi được đúng thứ form web ghi được, không hơn; không tool nào xoá dữ liệu. Số tiền là số
 nguyên VND ("600 triệu" = `600000000`); `estimated: true` đánh dấu số hoặc ngày chỉ nhớ đại khái; ngày dạng
 `YYYY-MM-DD`. Mô tả từng tool (đọc được qua `tools/list`) có ví dụ cho AI.
 
@@ -80,8 +80,11 @@ nguyên VND ("600 triệu" = `600000000`); `estimated: true` đánh dấu số h
 | `add_certification` | `read_write` | `name`, `issuer?`, `issuedOn?` | `{certification}` |
 | `add_journal_entry` | `read_write` | `happenedOn`, `content`, `tags?` | `{journalEntry}` |
 | `update_profile` | `read_write` | `displayName`, `headline`, `bio`, `slug`, `cvPublic`, `show*` (đều tuỳ chọn) | `{profile}` |
+| `get_plan_progress` | `read` | không | kế hoạch năm nay (giờ Việt Nam): `today`, `year`, `thisYear[]` (mục tiêu kèm `progress` 0–1, `achieved`, mốc), `upcoming[]` (mốc chưa xong đến hạn trong 30 ngày), `goalCount`, `achievedCount` |
+| `upsert_goal` | `read_write` | `id?`, `horizon` (1/3/5), `targetYear`, `title`, `kind` + tiêu chí của loại (`income`: `incomeField` `net`/`gross`, `incomeThreshold`; `position`: `positionTitle`; `skill`: `skillName`, `skillLevel`; `other`: không), `description?`, `milestones?` (≤ 20, mỗi mốc `title`, `dueOn`) | thêm hoặc sửa theo `id`, rồi thêm các mốc; `{goal, action}` |
+| `set_milestone_status` | `read_write` | `milestoneId`, `status` (`todo`/`done`/`dropped`) | `{milestone}` |
 
-Annotation: tool đọc `readOnlyHint: true`; `set_income_year`, `upsert_skill`, `update_profile` `idempotentHint: true`;
+Annotation: tool đọc `readOnlyHint: true`; `set_income_year`, `upsert_skill`, `update_profile`, `set_milestone_status` `idempotentHint: true`;
 không tool nào `destructiveHint`.
 
 Prompt: `prompts/list` hiện trả danh sách rỗng; hạ tầng sẵn cho prompt đánh giá năng lực sau này.
