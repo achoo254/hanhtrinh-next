@@ -10,8 +10,8 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     fs: { allow: [REPO_ROOT_PATH] },
-    proxy: { '/api': API, '/auth': API, '/healthz': API },
+    proxy: { '/api': API, '/auth': API, '/mcp': API, '/healthz': API },
   },
-  preview: { host: '127.0.0.1', proxy: { '/api': API, '/auth': API, '/healthz': API } },
+  preview: { host: '127.0.0.1', proxy: { '/api': API, '/auth': API, '/mcp': API, '/healthz': API } },
   build: { target: 'es2022', sourcemap: true },
 });

@@ -320,3 +320,35 @@ export const goalCarryOvers = pgTable(
     check('goal_carry_overs_years_in_order', sql`${t.toYear} > ${t.fromYear}`),
   ],
 );
+
+// Personal access tokens -----------------------------------------------------------------------------------------------
+
+/** What a personal token may do over MCP: read the career data, or read and write it. */
+export const TOKEN_SCOPES = ['read', 'read_write'] as const;
+
+/**
+ * A token a person makes to connect their own AI (Claude Code) over MCP: `ht_` and 256 random bits, shown once when
+ * made. Only its sha256 is stored, plus the last four characters to tell tokens apart. A revoked token never works
+ * again and is no longer listed; an account keeps only its latest few revoked rows.
+ */
+export const personalTokens = pgTable(
+  'personal_tokens',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    accountId: ownerAccountId(),
+    name: text('name').notNull(),
+    /** One of TOKEN_SCOPES. */
+    scope: text('scope').notNull(),
+    /** Hex sha256 of the whole token: a database leak hands out no live token. */
+    tokenHash: text('token_hash').notNull().unique(),
+    last4: text('last4').notNull(),
+    createdAt: createdAt(),
+    /** Updated at most once a minute, so a busy agent does not write on every call. */
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('personal_tokens_account_idx').on(t.accountId),
+    check('personal_tokens_scope_allowed', sql`${t.scope} in (${sqlList(TOKEN_SCOPES)})`),
+  ],
+);

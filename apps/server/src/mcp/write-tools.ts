@@ -1,0 +1,180 @@
+/**
+ * The write tools (scope `read_write`): each takes the zod schema of the matching REST route (career/schemas.ts) and
+ * calls the same owner-scoped repository, so a record an agent writes is exactly one the web form could have written.
+ * None deletes anything: deleting stays on the web.
+ */
+import { z } from 'zod';
+import { salaryChangesRepository, upsertIncomeYear } from '../career/income-repository';
+import { createAchievement, positionsRepository } from '../career/positions-repository';
+import { updateProfile } from '../career/profile-repository';
+import { certificationsRepository, journalRepository, skillsRepository } from '../career/records-repository';
+import {
+  AchievementCreate,
+  careerYear,
+  CertificationCreate,
+  IncomeYearUpsert,
+  JournalCreate,
+  PositionCreate,
+  PositionPatch,
+  ProfileUpdate,
+  SalaryChangeCreate,
+  SkillCreate,
+  SkillPatch,
+} from '../career/schemas';
+import { DATE_RULES, defineTool, MONEY_RULES, parseArguments, SETS, ToolError, WRITES, type McpTool } from './tool-kit';
+
+const recordId = z.uuid();
+const notFound = (what: string): ToolError => new ToolError('not_found', `No ${what} with this id for this account; get_profile_summary lists the ids.`);
+
+const upsertPosition = defineTool({
+  name: 'upsert_position',
+  title: 'Add or change a job',
+  description:
+    'Adds a job (position) the person held, or changes one when `id` is given (only the fields given change; null clears an optional one). ' +
+    'To add: company, title and startDate are required; endDate null or omitted means it is the current job. ' +
+    `leaveReason: why they left (lý do nghỉ). ${DATE_RULES} ` +
+    'Projects and achievements of the job go in add_achievement, salary in add_salary_change. ' +
+    'Example: {"company":"FPT Software","title":"Backend Developer","startDate":"2019-07-01","endDate":"2022-03-01","estimated":true}.',
+  scope: 'read_write',
+  annotations: WRITES,
+  input: PositionPatch.extend({ id: recordId.optional().describe('The position to change; omit to add a new one.') }),
+  async run({ career }, { id, ...fields }) {
+    if (id !== undefined) {
+      const position = await positionsRepository.update(career, id, fields);
+      if (!position) throw notFound('position');
+      return { position, action: 'updated' };
+    }
+    const position = await positionsRepository.create(career, parseArguments(PositionCreate, fields));
+    return { position, action: 'created' };
+  },
+});
+
+const addAchievement = defineTool({
+  name: 'add_achievement',
+  title: 'Add a project or achievement to a job',
+  description:
+    'Adds a project (kind "project") or an achievement (kind "achievement": an award, a result with numbers, a promotion story) to one of the person\'s jobs. ' +
+    `positionId comes from get_profile_summary or upsert_position. achievedOn is optional. ${DATE_RULES} ` +
+    'Example: {"positionId":"…","kind":"achievement","title":"Giảm 30% chi phí hạ tầng","achievedOn":"2021-06-01"}.',
+  scope: 'read_write',
+  annotations: WRITES,
+  input: AchievementCreate.extend({ positionId: recordId }),
+  async run({ career }, { positionId, ...input }) {
+    const achievement = await createAchievement(career, positionId, input);
+    if (!achievement) throw notFound('position');
+    return { achievement };
+  },
+});
+
+const setIncomeYear = defineTool({
+  name: 'set_income_year',
+  title: 'Set the income of a year',
+  description:
+    'Records the income of one calendar year: gross (before tax), net (take-home), bonus and side income, each as actual and as target. ' +
+    'Only the amounts given change; null clears one. ' +
+    `${MONEY_RULES} ` +
+    'Example: "năm 2025 net 600 triệu" → {"year":2025,"netActual":600000000}; "mục tiêu 2026 gross 1 tỷ" → {"year":2026,"grossTarget":1000000000}.',
+  scope: 'read_write',
+  annotations: SETS,
+  input: IncomeYearUpsert.extend({ year: careerYear }),
+  async run({ career }, { year, ...amounts }) {
+    return { incomeYear: await upsertIncomeYear(career, year, amounts) };
+  },
+});
+
+const addSalaryChange = defineTool({
+  name: 'add_salary_change',
+  title: 'Add a change of monthly salary',
+  description:
+    'Records the monthly salary from a date on: when joining a job (reason "joined"), a raise ("raise"), a promotion ("promotion") or anything else ("other"). ' +
+    `monthlySalary is per month. ${MONEY_RULES} positionId (optional) ties it to one of the person's jobs. ${DATE_RULES} ` +
+    'Example: {"effectiveOn":"2023-01-01","monthlySalary":35000000,"reason":"raise"}.',
+  scope: 'read_write',
+  annotations: WRITES,
+  input: SalaryChangeCreate,
+  async run({ career }, input) {
+    return { salaryChange: await salaryChangesRepository.create(career, input) };
+  },
+});
+
+const sameName = (a: string, b: string): boolean => a.trim().toLocaleLowerCase('vi') === b.trim().toLocaleLowerCase('vi');
+
+const upsertSkill = defineTool({
+  name: 'upsert_skill',
+  title: 'Add or change a skill',
+  description:
+    'Adds a skill or changes one: by `id` when given, otherwise the skill with the same name (case-insensitive) is changed, so calling it again does not make a duplicate. ' +
+    'level is 1–5 (1 beginner, 3 works alone, 5 expert); startedYear is the year they started learning it. ' +
+    'Example: {"name":"TypeScript","level":4,"startedYear":2018}.',
+  scope: 'read_write',
+  annotations: SETS,
+  input: SkillPatch.extend({ id: recordId.optional().describe('The skill to change; omit to match by name or add.') }),
+  async run({ career }, { id, ...fields }) {
+    if (id !== undefined) {
+      const skill = await skillsRepository.update(career, id, fields);
+      if (!skill) throw notFound('skill');
+      return { skill, action: 'updated' };
+    }
+    const { name, ...rest } = fields;
+    const same = name === undefined ? undefined : (await skillsRepository.list(career)).find((skill) => sameName(skill.name, name));
+    if (same) {
+      // Matched by name: the name stays as first written.
+      const skill = await skillsRepository.update(career, same.id, rest);
+      if (!skill) throw notFound('skill');
+      return { skill, action: 'updated' };
+    }
+    return { skill: await skillsRepository.create(career, parseArguments(SkillCreate, fields)), action: 'created' };
+  },
+});
+
+const addCertification = defineTool({
+  name: 'add_certification',
+  title: 'Add a certification',
+  description: `Adds a certificate or certification: name required, issuer and issuedOn optional. ${DATE_RULES} Example: {"name":"AWS Solutions Architect Associate","issuer":"Amazon","issuedOn":"2022-05-01"}.`,
+  scope: 'read_write',
+  annotations: WRITES,
+  input: CertificationCreate,
+  async run({ career }, input) {
+    return { certification: await certificationsRepository.create(career, input) };
+  },
+});
+
+const addJournalEntry = defineTool({
+  name: 'add_journal_entry',
+  title: 'Add a journal entry',
+  description:
+    'Writes down a small thing worth remembering at work: praise, a finished task, a lesson, a hard conversation (nhật ký). ' +
+    `happenedOn is the day it happened; tags (up to 20) help find it later. ${DATE_RULES} ` +
+    'Write it the way the person said it, in their language. Example: {"happenedOn":"2025-11-20","content":"Sếp khen bản thiết kế API mới","tags":["praise","api"]}.',
+  scope: 'read_write',
+  annotations: WRITES,
+  input: JournalCreate,
+  async run({ career }, input) {
+    return { journalEntry: await journalRepository.create(career, input) };
+  },
+});
+
+const updateProfileTool = defineTool({
+  name: 'update_profile',
+  title: 'Change the profile',
+  description:
+    'Changes the person\'s profile: displayName, headline (one line, e.g. "Senior Backend Engineer · 8 năm"), bio, and slug (3–30 lowercase letters, digits, single hyphens: the address of the public CV). ' +
+    'The cvPublic and show* switches decide what the public CV shows; change them only when the person asks to. Only the fields given change.',
+  scope: 'read_write',
+  annotations: SETS,
+  input: ProfileUpdate,
+  async run({ career }, patch) {
+    return { profile: await updateProfile(career, patch) };
+  },
+});
+
+export const WRITE_TOOLS: readonly McpTool[] = [
+  upsertPosition,
+  addAchievement,
+  setIncomeYear,
+  addSalaryChange,
+  upsertSkill,
+  addCertification,
+  addJournalEntry,
+  updateProfileTool,
+];

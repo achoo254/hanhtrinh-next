@@ -10,6 +10,8 @@ import { careerRoutes } from './career/career-routes';
 import type { ServerConfig } from './config';
 import { databaseErrorAsHttp } from './database-errors';
 import { HttpError } from './http-error';
+import { mcpRoutes } from './mcp/mcp-routes';
+import { tokenRoutes } from './mcp/token-routes';
 
 export interface AppDeps {
   readonly config: ServerConfig;
@@ -32,9 +34,13 @@ export function createApp({ config, db }: AppDeps): Express {
   app.use(['/auth/login', '/auth/callback'], signInLimit);
   // The IdP's account-deletion notice comes server to server, without an Origin: ahead of the same-origin check.
   app.use(accountDeletedRoute(config, db));
+  const cipher = new MoneyCipher(config.moneyKeys);
+  // MCP authenticates with a personal token in the Authorization header, never the session cookie: no Origin check.
+  app.use(mcpRoutes(db, cipher));
   app.use(requireAllowedOrigin(config.allowedOrigins));
   app.use(authRoutes(config, db));
-  app.use(careerRoutes(config, db, new MoneyCipher(config.moneyKeys)));
+  app.use(careerRoutes(config, db, cipher));
+  app.use(tokenRoutes(config, db));
 
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'not-found')));
 

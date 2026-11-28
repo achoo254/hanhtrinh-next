@@ -29,6 +29,13 @@
       "when": 1795884013222,
       "tag": "0003_roadmap-goals",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795884246876,
+      "tag": "0004_personal-tokens",
+      "breakpoints": true
     }
   ]
 }

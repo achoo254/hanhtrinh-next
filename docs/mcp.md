@@ -1,0 +1,103 @@
+# MCP cho AI của chính người dùng
+
+Mỗi người nối Claude Code (hay client MCP khác) của họ vào kho sự nghiệp của mình bằng **token cá nhân**: AI đọc,
+ghi hộ thông tin công việc, thu nhập, kỹ năng, nhật ký, đúng với quyền người đó có trên web, không hơn.
+
+Mã nguồn: [`apps/server/src/mcp/`](../apps/server/src/mcp). Trang web: `/connect-ai` ("Nối AI").
+
+## Nối trong một lệnh
+
+Trên trang "Nối AI": đặt tên token (ví dụ tên máy), chọn quyền, bấm tạo. Token chỉ hiện **một lần**, kèm lệnh chép
+sẵn:
+
+```bash
+claude mcp add --transport http hanhtrinh https://hanhtrinh.hoandat.com/mcp --header "Authorization: Bearer ht_…"
+```
+
+Rồi trong Claude Code cứ kể: "năm 2025 net 600 triệu", "so sánh 2024 với 2025", "đây là CV cũ của tôi, ghi vào giúp".
+
+## Token cá nhân
+
+| | |
+|---|---|
+| Dạng | `ht_` + 43 ký tự base64url (256 bit ngẫu nhiên) |
+| Lưu | bảng `personal_tokens`: sha256 của token, 4 ký tự cuối, tên, quyền, `created_at`, `last_used_at`, `revoked_at`; không bao giờ lưu hay log token |
+| Quyền | `read` (chỉ đọc) hoặc `read_write` (đọc và ghi) |
+| Giới hạn | tối đa 20 token còn hiệu lực mỗi tài khoản (409 `too-many-tokens`); `last_used_at` cập nhật tối đa mỗi phút một lần |
+| Thu hồi | có hiệu lực ngay, không mở lại được; tài khoản bị xoá thì token đi theo (cascade) |
+
+API cho trang web (cần phiên đăng nhập, cùng origin, `Cache-Control: no-store`):
+
+| Route | Việc |
+|---|---|
+| `GET /api/tokens` | `{items}`: token còn hiệu lực, mới nhất trước (`id`, `name`, `scope`, `last4`, `createdAt`, `lastUsedAt`) |
+| `POST /api/tokens` | `{name (1–60 ký tự), scope}` → 201 `{token, info}`; `token` chỉ có trong câu trả lời này |
+| `DELETE /api/tokens/:id` | 204; token không có, đã thu hồi hay của người khác → 404 |
+
+Tối đa 30 lần tạo/thu hồi mỗi phút mỗi tài khoản (429 `too-many-writes`).
+
+## Endpoint `/mcp`
+
+| | |
+|---|---|
+| Giao thức | Streamable HTTP, **không trạng thái**: mỗi `POST /mcp` một thông điệp JSON-RPC 2.0, trả JSON; không SSE, không phiên (`GET`, `DELETE` → 405) |
+| Phương thức | `initialize`, `ping`, `tools/list`, `tools/call`, `prompts/list`, `prompts/get`; notification (không `id`) → 202 |
+| Xác thực | chỉ header `Authorization: Bearer ht_…`; cookie phiên và kiểm `Origin` của web không áp dụng |
+| Giới hạn | 60 request mỗi phút mỗi token; body tối đa 64 KB |
+
+| Trường hợp | Trả lời |
+|---|---|
+| Không có token | 401, `WWW-Authenticate: Bearer realm="hanhtrinh"` |
+| Token sai dạng, không có hay đã thu hồi | 401, `WWW-Authenticate: Bearer realm="hanhtrinh", error="invalid_token"` |
+| Quá 60 request một phút | 429 `rate-limited`, `Retry-After: 60` |
+| Body không phải JSON | 400, JSON-RPC `-32700` (quá 64 KB: 413) |
+| Lô (mảng) hay không phải JSON-RPC 2.0 | 400, JSON-RPC `-32600` |
+| Phương thức không có | JSON-RPC `-32601` |
+| Tool / prompt không có, tham số prompt sai | JSON-RPC `-32602` |
+| Token `read` gọi tool ghi | JSON-RPC `-32001`, message bắt đầu `insufficient_scope:`; không ghi gì |
+
+Tool chạy lỗi (tham số sai, không tìm thấy, vượt giới hạn) trả kết quả tool `isError: true` với
+`{error: {code, message}}`, `code` là `invalid_arguments`, `not_found`, `position_not_found`, `too_many_records`,
+`slug_taken`, `slug_reserved`, `invalid_input` hoặc `internal`, để model đọc và sửa.
+
+## Tool
+
+Mọi tool gọi đúng repository của API web (`apps/server/src/career/`, lọc theo tài khoản của token) với cùng schema zod
+(`career/schemas.ts`): AI ghi được đúng thứ form web ghi được, không hơn; không tool nào xoá dữ liệu. Số tiền là số
+nguyên VND ("600 triệu" = `600000000`); `estimated: true` đánh dấu số hoặc ngày chỉ nhớ đại khái; ngày dạng
+`YYYY-MM-DD`. Mô tả từng tool (đọc được qua `tools/list`) có ví dụ cho AI.
+
+| Tool | Quyền | Đầu vào | Trả về |
+|---|---|---|---|
+| `get_profile_summary` | `read` | không | `profile`, `positions[]` (kèm `achievements`, `id`), `incomeSeries[]` (thực tế + mục tiêu), `salarySteps[]`, `skills[]`, `counts` (công việc, kỹ năng, chứng chỉ, nhật ký) |
+| `compare_income_years` | `read` | `yearA`, `yearB` | `yearA`, `yearB` (hoặc `null`), `changes` (mỗi khoản cả hai năm có: `from`, `to`, `difference`, `percent`), `missingYears` |
+| `search_history` | `read` | `query` (1–200), `limit?` (1–50, mặc định 20) | `{query, total, results[]}`: công việc, dự án/thành tích, nhật ký chứa mọi từ của `query` (không phân biệt hoa thường, bỏ dấu), mới nhất trước |
+| `upsert_position` | `read_write` | `id?` + trường công việc | thêm (cần `company`, `title`, `startDate`) hoặc sửa theo `id`; `{position, action}` |
+| `add_achievement` | `read_write` | `positionId`, `kind` (`project`/`achievement`), `title`, `description?`, `achievedOn?` | `{achievement}` |
+| `set_income_year` | `read_write` | `year` + khoản `grossActual`, `grossTarget`, `netActual`, `netTarget`, `bonusActual`, `bonusTarget`, `sideActual`, `sideTarget`, `estimated` | `{incomeYear}`; khoản không gửi giữ nguyên, `null` xoá |
+| `add_salary_change` | `read_write` | `effectiveOn`, `monthlySalary`, `reason` (`joined`/`raise`/`promotion`/`other`), `note?`, `positionId?`, `estimated?` | `{salaryChange}` |
+| `upsert_skill` | `read_write` | `id?`, `name`, `level` (1–5), `startedYear?` | sửa theo `id`, không có `id` thì sửa kỹ năng cùng tên (không phân biệt hoa thường) hoặc thêm; `{skill, action}` |
+| `add_certification` | `read_write` | `name`, `issuer?`, `issuedOn?` | `{certification}` |
+| `add_journal_entry` | `read_write` | `happenedOn`, `content`, `tags?` | `{journalEntry}` |
+| `update_profile` | `read_write` | `displayName`, `headline`, `bio`, `slug`, `cvPublic`, `show*` (đều tuỳ chọn) | `{profile}` |
+
+Annotation: tool đọc `readOnlyHint: true`; `set_income_year`, `upsert_skill`, `update_profile` `idempotentHint: true`;
+không tool nào `destructiveHint`.
+
+Prompt: `prompts/list` hiện trả danh sách rỗng; hạ tầng sẵn cho prompt đánh giá năng lực sau này.
+
+## Ví dụ
+
+```bash
+TOKEN=ht_…
+curl -s https://hanhtrinh.hoandat.com/mcp -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_income_year","arguments":{"year":2025,"netActual":600000000}}}'
+
+curl -s https://hanhtrinh.hoandat.com/mcp -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"compare_income_years","arguments":{"yearA":2024,"yearB":2025}}}'
+```
+
+## Hạ tầng
+
+nginx chuyển `location = /mcp` vào server ([`infra/nginx/hanhtrinh.hoandat.com.conf`](../infra/nginx/hanhtrinh.hoandat.com.conf));
+ở máy dev Vite proxy `/mcp` như `/api`. Không cần biến env mới.
