@@ -1,0 +1,113 @@
+/** Skills, certifications and journal entries: plain records of one account, no money in them. */
+import { certifications, journalEntries, skills } from '@hanhtrinh/db';
+import { asc, desc, eq, getTableColumns, sql } from 'drizzle-orm';
+import { ownedRow, type CareerCollection } from './career-context';
+import type { CertificationCreate, CertificationPatch, JournalCreate, JournalPatch, SkillCreate, SkillPatch } from './schemas';
+
+const { accountId: _skillOwner, ...skillColumns } = getTableColumns(skills);
+const { accountId: _certificationOwner, ...certificationColumns } = getTableColumns(certifications);
+const { accountId: _journalOwner, ...journalColumns } = getTableColumns(journalEntries);
+
+export type Skill = Omit<typeof skills.$inferSelect, 'accountId'>;
+export type Certification = Omit<typeof certifications.$inferSelect, 'accountId'>;
+export type JournalEntry = Omit<typeof journalEntries.$inferSelect, 'accountId'>;
+
+/** Skills by name. */
+export const skillsRepository: CareerCollection<SkillCreate, SkillPatch, Skill> = {
+  async list(ctx) {
+    return ctx.db.select(skillColumns).from(skills).where(eq(skills.accountId, ctx.accountId)).orderBy(asc(skills.name), asc(skills.createdAt));
+  },
+  async get(ctx, id) {
+    const [row] = await ctx.db.select(skillColumns).from(skills).where(ownedRow(skills, ctx.accountId, id));
+    return row ?? null;
+  },
+  async create(ctx, input) {
+    const now = new Date();
+    const [row] = await ctx.db
+      .insert(skills)
+      .values({ accountId: ctx.accountId, name: input.name, startedYear: input.startedYear ?? null, level: input.level, createdAt: now, updatedAt: now })
+      .returning(skillColumns);
+    if (!row) throw new Error('skill insert returned no row');
+    return row;
+  },
+  async update(ctx, id, patch) {
+    const [row] = await ctx.db.update(skills).set({ ...patch, updatedAt: new Date() }).where(ownedRow(skills, ctx.accountId, id)).returning(skillColumns);
+    return row ?? null;
+  },
+  async remove(ctx, id) {
+    const gone = await ctx.db.delete(skills).where(ownedRow(skills, ctx.accountId, id)).returning({ id: skills.id });
+    return gone.length > 0;
+  },
+};
+
+/** Certifications, latest first, undated last. */
+export const certificationsRepository: CareerCollection<CertificationCreate, CertificationPatch, Certification> = {
+  async list(ctx) {
+    return ctx.db
+      .select(certificationColumns)
+      .from(certifications)
+      .where(eq(certifications.accountId, ctx.accountId))
+      .orderBy(sql`${certifications.issuedOn} desc nulls last`, desc(certifications.createdAt));
+  },
+  async get(ctx, id) {
+    const [row] = await ctx.db.select(certificationColumns).from(certifications).where(ownedRow(certifications, ctx.accountId, id));
+    return row ?? null;
+  },
+  async create(ctx, input) {
+    const now = new Date();
+    const [row] = await ctx.db
+      .insert(certifications)
+      .values({ accountId: ctx.accountId, name: input.name, issuer: input.issuer ?? null, issuedOn: input.issuedOn ?? null, createdAt: now, updatedAt: now })
+      .returning(certificationColumns);
+    if (!row) throw new Error('certification insert returned no row');
+    return row;
+  },
+  async update(ctx, id, patch) {
+    const [row] = await ctx.db
+      .update(certifications)
+      .set({ ...patch, updatedAt: new Date() })
+      .where(ownedRow(certifications, ctx.accountId, id))
+      .returning(certificationColumns);
+    return row ?? null;
+  },
+  async remove(ctx, id) {
+    const gone = await ctx.db.delete(certifications).where(ownedRow(certifications, ctx.accountId, id)).returning({ id: certifications.id });
+    return gone.length > 0;
+  },
+};
+
+/** Journal entries, latest first. */
+export const journalRepository: CareerCollection<JournalCreate, JournalPatch, JournalEntry> = {
+  async list(ctx) {
+    return ctx.db
+      .select(journalColumns)
+      .from(journalEntries)
+      .where(eq(journalEntries.accountId, ctx.accountId))
+      .orderBy(desc(journalEntries.happenedOn), desc(journalEntries.createdAt));
+  },
+  async get(ctx, id) {
+    const [row] = await ctx.db.select(journalColumns).from(journalEntries).where(ownedRow(journalEntries, ctx.accountId, id));
+    return row ?? null;
+  },
+  async create(ctx, input) {
+    const now = new Date();
+    const [row] = await ctx.db
+      .insert(journalEntries)
+      .values({ accountId: ctx.accountId, happenedOn: input.happenedOn, content: input.content, tags: input.tags ?? [], createdAt: now, updatedAt: now })
+      .returning(journalColumns);
+    if (!row) throw new Error('journal insert returned no row');
+    return row;
+  },
+  async update(ctx, id, patch) {
+    const [row] = await ctx.db
+      .update(journalEntries)
+      .set({ ...patch, updatedAt: new Date() })
+      .where(ownedRow(journalEntries, ctx.accountId, id))
+      .returning(journalColumns);
+    return row ?? null;
+  },
+  async remove(ctx, id) {
+    const gone = await ctx.db.delete(journalEntries).where(ownedRow(journalEntries, ctx.accountId, id)).returning({ id: journalEntries.id });
+    return gone.length > 0;
+  },
+};

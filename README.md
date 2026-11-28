@@ -5,8 +5,9 @@ nhập từng năm, kỹ năng, roadmap và kế hoạch các năm tới ở m�
 Code qua MCP) ghi giúp và tư vấn. Đăng nhập bằng tài khoản hoandat.com; app nằm trong nhóm `tools` của hệ sinh thái
 `*-next`.
 
-Trạng thái: **khung đã đăng nhập** (phase 1). Trang chủ chào người dùng theo tên; dữ liệu sự nghiệp, mã hoá thu nhập,
-MCP, ảnh AI, CV công khai và nhắc Telegram đến ở các phase sau (plan ở workspace `hoandat-app`,
+Trạng thái: **API dữ liệu sự nghiệp** (phase 2). Trang chủ chào người dùng theo tên; server có API cho hồ sơ, công
+việc, thu nhập (số tiền mã hoá), mốc lương, kỹ năng, chứng chỉ và nhật ký. Giao diện nhập liệu, roadmap, MCP, ảnh AI,
+CV công khai và nhắc Telegram đến ở các phase sau (plan ở workspace `hoandat-app`,
 `plans/dattqh/261128-2047-hanh-trinh-career-app/`).
 
 ## Cấu trúc
@@ -15,12 +16,31 @@ MCP, ảnh AI, CV công khai và nhắc Telegram đến ở các phase sau (plan
 |---|---|
 | `apps/web` (`@hanhtrinh/web`) | React 19 + Vite: trang chủ (khách: giới thiệu + thẻ đăng nhập; đã đăng nhập: "Chào <tên>"), `/login`, quyền riêng tư, điều khoản, 404. Khung chung `@achoo254/app-shell` (header, menu tài khoản, footer có đổi ngôn ngữ vi/en và sáng/tối, cookie chung `hd_lang`/`hd_theme`); màu riêng ở `src/styles/tokens.css`, font Be Vietnam Pro tự host |
 | `apps/server` (`@hanhtrinh/server`) | Express 5: đăng nhập BFF với auth-next (client `hanhtrinh-web`, Code + PKCE, `client_secret_basic`, scope `openid profile email`; tên, ảnh, email lấy từ userinfo mỗi lần đăng nhập), phiên `__Host-hanhtrinh_session` (token opaque, chỉ lưu sha256), `GET /api/me`, `POST /auth/logout`, `POST /api/idp/account-deleted`, `/healthz`. Migration chạy khi server mở Postgres |
-| `packages/db` (`@hanhtrinh/db`) | Schema Drizzle (`accounts`, `sessions`), migration, xoá dữ liệu theo tài khoản, dọn phiên hết hạn |
+| `apps/server/src/career` | API sự nghiệp (xem dưới): schema zod dùng chung (`schemas.ts`, cho cả MCP sau này), repository lọc theo tài khoản (route không gọi drizzle), tổng hợp cho dashboard |
+| `packages/db` (`@hanhtrinh/db`) | Schema Drizzle (`accounts`, `sessions`, `profiles`, `positions`, `position_achievements`, `income_years`, `salary_changes`, `skills`, `certifications`, `journal_entries`), migration, xoá dữ liệu theo tài khoản, dọn phiên hết hạn |
+| `packages/crypto` (`@hanhtrinh/crypto`) | Mã hoá số tiền: AES-256-GCM, keyring `MONEY_KEYS` (xoay được), khoá con HKDF theo tài khoản, associated data gắn tài khoản + bảng + cột + dòng |
 | `infra/` | nginx, systemd (server, timer backup DB), `activate-incoming.sh`, `setup-deploy-user.sh`, `deploy.sh`, `pack-release.sh`, `backup-hanhtrinh-db.sh` |
 
-Mọi bảng thêm sau tham chiếu `accounts` với `ON DELETE CASCADE`: khi IdP báo xoá tài khoản
+Mọi bảng tham chiếu `accounts` với `ON DELETE CASCADE` (`schema-cascade.test.ts` bắt bảng nào thiếu): khi IdP báo xoá tài khoản
 (`POST /api/idp/account-deleted`, SET ký ES256, auth-next ADR 0018), server xoá dòng `accounts` và mọi thứ của tài
 khoản đi theo trong cùng transaction.
+
+## API sự nghiệp
+
+Mọi route cần phiên đăng nhập, trả `Cache-Control: no-store`, nhận JSON. Id của người khác trả 404 y như id không có.
+Số tiền là số nguyên VND (≥ 0), gửi và nhận dạng số; trong database chỉ có ciphertext `kid.iv.tag.ciphertext`.
+
+| Route | Việc |
+|---|---|
+| `GET`, `PUT /api/profile` | Hồ sơ; tạo lần đầu với slug từ tên (bỏ dấu, thêm hậu tố nếu trùng). `PUT` đổi trường được gửi; slug `[a-z0-9-]` 3–30 ký tự, tên dành riêng → 400 `slug-reserved`, trùng → 409 `slug-taken` |
+| `/api/positions` (+ `/:id`) | Công việc, kèm `achievements`; `GET`, `POST`, `PATCH`, `DELETE` |
+| `/api/positions/:id/achievements` (+ `/:achievementId`) | Dự án, thành tích của một công việc |
+| `GET /api/income-years`, `GET`, `PUT`, `DELETE /api/income-years/:year` | Thu nhập năm (gross, net, thưởng, phụ; thực tế và mục tiêu). `PUT` tạo hoặc sửa: trường bỏ trống giữ nguyên, `null` xoá |
+| `/api/salary-changes`, `/api/skills`, `/api/certifications`, `/api/journal` (+ `/:id`) | Mốc lương tháng, kỹ năng (mức 1–5), chứng chỉ, nhật ký |
+| `GET /api/summary` | Chuỗi thu nhập theo năm (thực tế và mục tiêu), các mốc lương, số kỹ năng |
+
+Cờ `estimated` (ước lượng) có ở công việc, thu nhập năm và mốc lương. Lỗi: 400 `invalid-input` (kèm `field`) hoặc
+`invalid-json`, 401 `sign-in-required`, 403 `forbidden-origin`, 404 `not-found` / `position-not-found`, 413.
 
 ## Chạy ở máy dev
 

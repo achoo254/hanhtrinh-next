@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ephemeralKeyring, parseKeyring, type Keyring } from '@hanhtrinh/crypto';
 import { z } from 'zod';
 
 const emptyIsUnset = (value: unknown): unknown => (value === '' ? undefined : value);
@@ -22,6 +23,11 @@ const Env = z.object({
   AUTH_CLIENT_SECRET: z.preprocess(emptyIsUnset, z.string().min(32).optional()),
   /** Postgres; unset: embedded PGlite under .data/ (dev only). */
   DATABASE_URL: z.preprocess(emptyIsUnset, z.url().optional()),
+  /**
+   * Keyring for money amounts: `kid:base64(32 bytes)[,kid:…]`, the first key encrypts, all decrypt. Required in
+   * production; unset elsewhere: a random key for this process only.
+   */
+  MONEY_KEYS: z.preprocess(emptyIsUnset, z.string().optional()),
 });
 
 export interface AuthConfig {
@@ -40,6 +46,8 @@ export interface ServerConfig {
   /** Sign-in through auth.hoandat.com; null when no client secret is set (the UI then says sign-in is unavailable). */
   readonly auth: AuthConfig | null;
   readonly databaseUrl: string | undefined;
+  /** Keys of the money cipher (MONEY_KEYS). */
+  readonly moneyKeys: Keyring;
 }
 
 /** Validates env once at startup; throws with the offending keys so the process fails fast. */
@@ -49,7 +57,13 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const e = parsed.data;
   const production = e.NODE_ENV === 'production';
   if (production) {
-    const missing = [!env.PORT && 'PORT', !e.DATABASE_URL && 'DATABASE_URL', !e.AUTH_CLIENT_SECRET && 'AUTH_CLIENT_SECRET', !env.PUBLIC_URL && 'PUBLIC_URL'].filter(Boolean);
+    const missing = [
+      !env.PORT && 'PORT',
+      !e.DATABASE_URL && 'DATABASE_URL',
+      !e.AUTH_CLIENT_SECRET && 'AUTH_CLIENT_SECRET',
+      !env.PUBLIC_URL && 'PUBLIC_URL',
+      !e.MONEY_KEYS && 'MONEY_KEYS',
+    ].filter(Boolean);
     if (missing.length > 0) throw new Error(`Invalid server env: ${missing.join(', ')} required in production`);
   }
   const publicUrl = e.PUBLIC_URL.replace(/\/+$/, '');
@@ -59,6 +73,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   if (issuer.protocol !== 'https:' && (production || !LOOPBACK_HOSTS.includes(issuer.hostname))) {
     throw new Error('Invalid server env: AUTH_ISSUER must be https (http only on loopback outside production)');
   }
+  // Never echo the value: it is key material.
+  const moneyKeys = e.MONEY_KEYS === undefined ? ephemeralKeyring() : parseKeyring(e.MONEY_KEYS);
+  if (!moneyKeys) throw new Error('Invalid server env: MONEY_KEYS must be kid:base64(32 bytes)[,kid:base64(32 bytes)…]');
   return {
     nodeEnv: e.NODE_ENV,
     port: e.PORT,
@@ -68,5 +85,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       ? { issuer: e.AUTH_ISSUER.replace(/\/+$/, ''), clientId: e.AUTH_CLIENT_ID, clientSecret: e.AUTH_CLIENT_SECRET, redirectUri: `${publicUrl}/auth/callback` }
       : null,
     databaseUrl: e.DATABASE_URL,
+    moneyKeys,
   };
 }

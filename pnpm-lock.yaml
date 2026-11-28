@@ -50,6 +50,9 @@ importers:
 
   apps/server:
     dependencies:
+      '@hanhtrinh/crypto':
+        specifier: workspace:*
+        version: link:../../packages/crypto
       '@hanhtrinh/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -121,6 +124,8 @@ importers:
       vite:
         specifier: ^8.0.0
         version: 8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)
+
+  packages/crypto: {}
 
   packages/db:
     dependencies:

@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from './config';
 
@@ -7,6 +8,8 @@ const PRODUCTION = {
   PUBLIC_URL: 'https://hanhtrinh.hoandat.com',
   DATABASE_URL: 'postgres://localhost:5432/hanhtrinh',
   AUTH_CLIENT_SECRET: 'x'.repeat(40),
+  // A random key per run: no key material in the repository.
+  MONEY_KEYS: `k1:${randomBytes(32).toString('base64')}`,
 };
 
 describe('loadConfig', () => {
@@ -30,7 +33,7 @@ describe('loadConfig', () => {
     expect(config.allowedOrigins).toEqual(['https://hanhtrinh.hoandat.com']);
   });
 
-  it.each(['DATABASE_URL', 'AUTH_CLIENT_SECRET', 'PUBLIC_URL'] as const)('fails fast in production without %s', (key) => {
+  it.each(['DATABASE_URL', 'AUTH_CLIENT_SECRET', 'PUBLIC_URL', 'MONEY_KEYS'] as const)('fails fast in production without %s', (key) => {
     const env: Record<string, string | undefined> = { ...PRODUCTION, [key]: undefined };
     expect(() => loadConfig(env)).toThrow(new RegExp(`${key}.*required in production`));
   });
@@ -43,5 +46,14 @@ describe('loadConfig', () => {
   it('refuses a plain-http issuer except on loopback outside production', () => {
     expect(() => loadConfig({ AUTH_ISSUER: 'http://auth.example' })).toThrow(/AUTH_ISSUER/);
     expect(loadConfig({ AUTH_ISSUER: 'http://127.0.0.1:9000' }).nodeEnv).toBe('development');
+  });
+
+  it('reads the money keyring, refuses a malformed one without echoing it, and makes a random one outside production', () => {
+    expect(loadConfig(PRODUCTION).moneyKeys.activeKid).toBe('k1');
+    const bad = 'k1:c2hvcnQ=';
+    expect(() => loadConfig({ ...PRODUCTION, MONEY_KEYS: bad })).toThrow(/MONEY_KEYS/);
+    expect(() => loadConfig({ ...PRODUCTION, MONEY_KEYS: bad })).not.toThrow(new RegExp(bad));
+    expect(() => loadConfig({ MONEY_KEYS: bad })).toThrow(/MONEY_KEYS/);
+    expect(loadConfig({}).moneyKeys.keys.size).toBe(1);
   });
 });

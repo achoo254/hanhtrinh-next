@@ -1,4 +1,4 @@
-import { index, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, date, index, integer, pgTable, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 /** A hoandat.com account that signed in here, known only by the IdP's subject. */
 export const accounts = pgTable('accounts', {
@@ -28,4 +28,162 @@ export const sessions = pgTable(
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   },
   (t) => [index('sessions_account_idx').on(t.accountId)],
+);
+
+// Career data. Every table belongs to one account (ON DELETE CASCADE, so the IdP's account-deleted notice removes
+// it all) and is only read or written through the owner-scoped repositories of apps/server/src/career/. Columns
+// holding money are `text`: a ciphertext from @hanhtrinh/crypto (`kid.iv.tag.ciphertext`), never a number. Dates
+// without a time are `date` in string mode (YYYY-MM-DD).
+
+const ownerAccountId = () =>
+  uuid('account_id')
+    .notNull()
+    .references(() => accounts.id, { onDelete: 'cascade' });
+const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull();
+const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull();
+
+/** One per account, made on first visit. `slug` is the address of the public CV (`/@slug`), off by default. */
+export const profiles = pgTable('profiles', {
+  accountId: uuid('account_id')
+    .primaryKey()
+    .references(() => accounts.id, { onDelete: 'cascade' }),
+  slug: text('slug').notNull().unique(),
+  displayName: text('display_name'),
+  headline: text('headline'),
+  bio: text('bio'),
+  /** The public CV as a whole, then each section it may show. Income, roadmap and journal are never public. */
+  cvPublic: boolean('cv_public').notNull().default(false),
+  showPositions: boolean('show_positions').notNull().default(false),
+  showSkills: boolean('show_skills').notNull().default(false),
+  showCertifications: boolean('show_certifications').notNull().default(false),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/** A job held: company, title, dates (`estimated` when remembered only roughly). */
+export const positions = pgTable(
+  'positions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    accountId: ownerAccountId(),
+    company: text('company').notNull(),
+    title: text('title').notNull(),
+    startDate: date('start_date', { mode: 'string' }).notNull(),
+    /** Null while the job is current. */
+    endDate: date('end_date', { mode: 'string' }),
+    description: text('description'),
+    leaveReason: text('leave_reason'),
+    estimated: boolean('estimated').notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('positions_account_idx').on(t.accountId, t.startDate)],
+);
+
+/** A project or an achievement within one position. */
+export const positionAchievements = pgTable(
+  'position_achievements',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    accountId: ownerAccountId(),
+    positionId: uuid('position_id')
+      .notNull()
+      .references(() => positions.id, { onDelete: 'cascade' }),
+    /** `project` or `achievement`. */
+    kind: text('kind').notNull(),
+    title: text('title').notNull(),
+    description: text('description'),
+    achievedOn: date('achieved_on', { mode: 'string' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('position_achievements_position_idx').on(t.accountId, t.positionId)],
+);
+
+/** Income of one calendar year: each amount actual and target, encrypted; null when not given. */
+export const incomeYears = pgTable(
+  'income_years',
+  {
+    accountId: ownerAccountId(),
+    year: integer('year').notNull(),
+    grossActual: text('gross_actual'),
+    grossTarget: text('gross_target'),
+    netActual: text('net_actual'),
+    netTarget: text('net_target'),
+    bonusActual: text('bonus_actual'),
+    bonusTarget: text('bonus_target'),
+    sideActual: text('side_actual'),
+    sideTarget: text('side_target'),
+    estimated: boolean('estimated').notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.accountId, t.year] })],
+);
+
+/**
+ * A change of monthly salary (joining, a raise, a promotion), the amount encrypted. The id is made by the server
+ * before the insert, because the ciphertext is bound to it.
+ */
+export const salaryChanges = pgTable(
+  'salary_changes',
+  {
+    id: uuid('id').primaryKey(),
+    accountId: ownerAccountId(),
+    effectiveOn: date('effective_on', { mode: 'string' }).notNull(),
+    monthlySalary: text('monthly_salary').notNull(),
+    /** `joined`, `raise`, `promotion` or `other`. */
+    reason: text('reason').notNull(),
+    note: text('note'),
+    /** The job it happened in, when known; the change stays when that job is deleted. */
+    positionId: uuid('position_id').references(() => positions.id, { onDelete: 'set null' }),
+    estimated: boolean('estimated').notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('salary_changes_account_idx').on(t.accountId, t.effectiveOn)],
+);
+
+/** A skill, the year learning started and the level now (1–5). */
+export const skills = pgTable(
+  'skills',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    accountId: ownerAccountId(),
+    name: text('name').notNull(),
+    startedYear: integer('started_year'),
+    level: smallint('level').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('skills_account_idx').on(t.accountId)],
+);
+
+export const certifications = pgTable(
+  'certifications',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    accountId: ownerAccountId(),
+    name: text('name').notNull(),
+    issuer: text('issuer'),
+    issuedOn: date('issued_on', { mode: 'string' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('certifications_account_idx').on(t.accountId)],
+);
+
+/** Small things worth remembering: praise, a finished project, a lesson. */
+export const journalEntries = pgTable(
+  'journal_entries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    accountId: ownerAccountId(),
+    happenedOn: date('happened_on', { mode: 'string' }).notNull(),
+    content: text('content').notNull(),
+    tags: text('tags').array().notNull().default([]),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('journal_entries_account_idx').on(t.accountId, t.happenedOn)],
 );

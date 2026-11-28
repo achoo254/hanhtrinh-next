@@ -23,4 +23,10 @@ describe('foreign keys to accounts', () => {
   it.each(referencing)('$table cascades on delete', ({ onDelete }) => {
     expect(onDelete).toBe('cascade');
   });
+
+  it('come from every table but accounts itself, so all data of an account goes with it', () => {
+    const owned = new Set(referencing.map(({ table }) => table));
+    const all = tables.map((table) => getTableConfig(table).name).filter((name) => name !== 'accounts');
+    expect(all.filter((name) => !owned.has(name))).toEqual([]);
+  });
 });

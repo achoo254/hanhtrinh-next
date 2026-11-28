@@ -1,3 +1,4 @@
+import { MoneyCipher } from '@hanhtrinh/crypto';
 import type { Db } from '@hanhtrinh/db';
 import express, { type ErrorRequestHandler, type Express } from 'express';
 import { rateLimit } from 'express-rate-limit';
@@ -5,6 +6,7 @@ import helmet from 'helmet';
 import { accountDeletedRoute } from './auth/account-deleted';
 import { authRoutes } from './auth/auth-routes';
 import { requireAllowedOrigin } from './auth/origin-check';
+import { careerRoutes } from './career/career-routes';
 import type { ServerConfig } from './config';
 import { HttpError } from './http-error';
 
@@ -31,6 +33,7 @@ export function createApp({ config, db }: AppDeps): Express {
   app.use(accountDeletedRoute(config, db));
   app.use(requireAllowedOrigin(config.allowedOrigins));
   app.use(authRoutes(config, db));
+  app.use(careerRoutes(config, db, new MoneyCipher(config.moneyKeys)));
 
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'not-found')));
 

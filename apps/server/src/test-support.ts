@@ -19,6 +19,32 @@ export interface TestApp {
   close(): Promise<void>;
 }
 
+export type ApiMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+/**
+ * A request as a signed-in account from the web app's origin (state-changing requests need it), with a JSON body
+ * when one is given.
+ */
+export function apiRequest(app: TestApp, cookie: string, method: ApiMethod, path: string, body?: object): request.Test {
+  const http = app.http();
+  const start = (): request.Test => {
+    switch (method) {
+      case 'GET':
+        return http.get(path);
+      case 'POST':
+        return http.post(path);
+      case 'PUT':
+        return http.put(path);
+      case 'PATCH':
+        return http.patch(path);
+      case 'DELETE':
+        return http.delete(path);
+    }
+  };
+  const req = start().set('Cookie', cookie).set('Origin', ORIGIN);
+  return body === undefined ? req : req.send(body);
+}
+
 export async function startTestApp(overrides: Partial<ServerConfig> = {}): Promise<TestApp> {
   const config: ServerConfig = { ...loadConfig({ NODE_ENV: 'test' }), ...overrides };
   const handle = await openPglite();

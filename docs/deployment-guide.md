@@ -24,8 +24,8 @@ chạy với `NODE_OPTIONS=--dns-result-order=ipv4first --network-family-autosel
 
 ## Env (`/etc/hanhtrinh/production.env`)
 
-`loadConfig` của server dừng ngay khi thiếu `DATABASE_URL`, `AUTH_CLIENT_SECRET` hay `PUBLIC_URL` ở production, và khi
-`PUBLIC_URL` không phải https.
+`loadConfig` của server dừng ngay khi thiếu `DATABASE_URL`, `AUTH_CLIENT_SECRET`, `PUBLIC_URL` hay `MONEY_KEYS` ở
+production, khi `PUBLIC_URL` không phải https, và khi `MONEY_KEYS` sai dạng (thông báo lỗi không in giá trị khoá).
 
 ```
 NODE_ENV=production
@@ -35,7 +35,18 @@ AUTH_ISSUER=https://auth.hoandat.com
 AUTH_CLIENT_ID=hanhtrinh-web
 AUTH_CLIENT_SECRET=<bằng HANHTRINH_WEB_CLIENT_SECRET của auth-next, ≥ 32 ký tự>
 DATABASE_URL=postgres://hanhtrinh:<mật khẩu>@127.0.0.1:5432/hanhtrinh
+MONEY_KEYS=<kid>:<base64 của 32 byte ngẫu nhiên>
 ```
+
+| Biến | Dạng | Ghi chú |
+|---|---|---|
+| `MONEY_KEYS` | `kid:base64(32 byte)[,kid:base64(32 byte)…]`, `kid` gồm `[A-Za-z0-9_-]`, tối đa 32 ký tự | Khoá mã hoá số tiền (thu nhập năm, lương tháng), AES-256-GCM. Mục **đầu tiên** mã hoá, mọi mục giải mã. Mỗi tài khoản dùng khoá con HKDF-SHA256(khoá chính, salt = id tài khoản). Tạo khoá: `openssl rand -base64 32`, ví dụ `MONEY_KEYS=m1:<kết quả>`. Bản gốc lưu cùng env ở iCloud `ENV production/hanhtrinh-next/`: **mất khoá là mất mọi số tiền đã lưu** (backup DB chỉ có ciphertext) |
+
+**Xoay khoá `MONEY_KEYS`.** Thêm khoá mới vào **đầu** danh sách, giữ nguyên các khoá cũ phía sau, ví dụ
+`MONEY_KEYS=m2:<khoá mới>,m1:<khoá cũ>`, rồi restart `hanhtrinh-server`. Số tiền ghi sau đó dùng `m2`; số cũ vẫn
+đọc bằng `m1` (mỗi bản mã mang `kid` của nó: `kid.iv.tag.ciphertext`). Không bỏ khoá cũ chừng nào DB hay backup còn
+bản mã dùng nó (hiện chưa có công cụ mã hoá lại, nên coi như giữ mãi): server sẽ trả lỗi khi đọc những số đó. Đổi
+`kid` của một khoá đang dùng cũng làm hỏng y như vậy.
 
 Mật khẩu trong `DATABASE_URL` chỉ nên gồm chữ, số và `-_.~` (hoặc percent-encode ký tự khác): `infra/pg-env.sh` tách
 URL này cho `pg_dump`.
