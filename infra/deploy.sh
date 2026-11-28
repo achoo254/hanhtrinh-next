@@ -8,7 +8,7 @@
 # setup    one-time and idempotent: system user `hanhtrinh` (nginx joins its group to read the web build),
 #          /var/www/hanhtrinh (751) and its backups/ (700), /etc/hanhtrinh, the systemd units and the daily database
 #          backup timer, the activation command. It writes no secret: the env file /etc/hanhtrinh/production.env comes
-#          from the iCloud env folder "ENV production/hanhtrinh/" (see docs/deployment-guide.md). The database, the
+#          from the iCloud env folder "ENV production/hanhtrinh-next/" (see docs/deployment-guide.md). The database, the
 #          deploy user and the nginx site are separate steps of that guide.
 # release  break-glass only: deploys go through .github/workflows/deploy.yml. Refuses a dirty tree or a commit not on
 #          origin/main, runs the gates and the build here, packs (infra/pack-release.sh), uploads to ci-incoming/<id>
