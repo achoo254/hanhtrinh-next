@@ -39,7 +39,8 @@ export function parseMe(body: unknown): Me {
   };
 }
 
-async function call(path: string, init: RequestInit = {}): Promise<unknown> {
+/** A same-origin API call: the parsed JSON body (null for 204), or an ApiError carrying the server's error code. */
+export async function call(path: string, init: RequestInit = {}): Promise<unknown> {
   const res = await fetch(path, { credentials: 'same-origin', ...init });
   const body: unknown = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
@@ -47,6 +48,11 @@ async function call(path: string, init: RequestInit = {}): Promise<unknown> {
     throw new ApiError(res.status, typeof extra.error === 'string' ? extra.error : 'generic', extra);
   }
   return body;
+}
+
+/** A JSON request body with its content type. */
+export function jsonInit(method: 'POST' | 'PUT' | 'PATCH', body: unknown): RequestInit {
+  return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
 }
 
 export const getMe = async (): Promise<Me> => parseMe(await call('/api/me'));

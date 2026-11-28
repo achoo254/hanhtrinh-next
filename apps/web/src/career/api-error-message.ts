@@ -1,0 +1,39 @@
+/**
+ * A failed API call as a sentence for the person: rate limit (429), the per-kind record cap (409 `too-many-records`),
+ * a taken or reserved slug, a field the server refused (400 `invalid-input` with `field`), a lost session, a network
+ * failure. Never a raw error code.
+ */
+import { ApiError } from '../api';
+import type { MessageKey, Translate } from '../i18n';
+
+const CODE_MESSAGES: Readonly<Record<string, MessageKey>> = {
+  'too-many-records': 'error.tooMany',
+  'slug-taken': 'error.slugTaken',
+  'slug-reserved': 'error.slugReserved',
+  'position-not-found': 'error.positionNotFound',
+  'not-found': 'error.notFound',
+  'sign-in-required': 'error.signIn',
+  'payload-too-large': 'error.tooLarge',
+  malformed: 'error.malformed',
+};
+
+/** The request field a 400 `invalid-input` names, if any. */
+export function invalidField(error: unknown): string | null {
+  if (!(error instanceof ApiError) || error.status !== 400) return null;
+  const field = error.extra.field;
+  return typeof field === 'string' && field !== '' ? field : null;
+}
+
+export function errorMessage(error: unknown, t: Translate): string {
+  if (!(error instanceof ApiError)) return t('error.network');
+  if (error.status === 429) return t('error.rateLimited');
+  const key = CODE_MESSAGES[error.code];
+  if (key === 'error.tooMany') {
+    const limit = error.extra.limit;
+    return t(key, { limit: typeof limit === 'number' ? limit : '' });
+  }
+  if (key) return t(key);
+  if (error.status === 401) return t('error.signIn');
+  if (error.status === 400) return t('error.invalidInput');
+  return t('error.generic');
+}

@@ -1,0 +1,63 @@
+/**
+ * The timeline's years, oldest first: each year that has something (a job starting, skills begun, journal entries),
+ * then the future years that have an income target, marked `future` (drawn faded at the end).
+ */
+import type { CareerSummary, JournalEntry, Position, Skill } from '../career/career-types';
+import { yearOf } from '../career/format-date';
+
+/** Journal lines shown per year: the latest few. */
+export const JOURNAL_LINES_PER_YEAR = 3;
+
+export interface TimelineYear {
+  readonly year: number;
+  readonly future: boolean;
+  readonly positions: readonly Position[];
+  readonly skills: readonly Skill[];
+  readonly journal: readonly JournalEntry[];
+  /** Net target of a future year. */
+  readonly targetNet: number | null;
+  readonly unreadable: boolean;
+}
+
+export function buildTimeline(
+  data: { readonly positions: readonly Position[]; readonly skills: readonly Skill[]; readonly journal: readonly JournalEntry[]; readonly summary: CareerSummary },
+  currentYear: number,
+): TimelineYear[] {
+  const years = new Map<number, { positions: Position[]; skills: Skill[]; journal: JournalEntry[] }>();
+  const at = (year: number): { positions: Position[]; skills: Skill[]; journal: JournalEntry[] } => {
+    let entry = years.get(year);
+    if (!entry) {
+      entry = { positions: [], skills: [], journal: [] };
+      years.set(year, entry);
+    }
+    return entry;
+  };
+  for (const position of data.positions) at(yearOf(position.startDate)).positions.push(position);
+  for (const skill of data.skills) if (skill.startedYear !== null) at(skill.startedYear).skills.push(skill);
+  for (const entry of data.journal) at(yearOf(entry.happenedOn)).journal.push(entry);
+
+  const past: TimelineYear[] = [...years.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([year, entry]) => ({
+      year,
+      future: year > currentYear,
+      positions: [...entry.positions].sort((a, b) => a.startDate.localeCompare(b.startDate)),
+      skills: entry.skills,
+      journal: [...entry.journal].sort((a, b) => b.happenedOn.localeCompare(a.happenedOn)).slice(0, JOURNAL_LINES_PER_YEAR),
+      targetNet: null,
+      unreadable: false,
+    }));
+
+  const futureTargets = data.summary.incomeSeries.filter((p) => p.year > currentYear && (p.target.net !== null || p.unreadable));
+  const merged = new Map(past.map((y) => [y.year, y]));
+  for (const p of futureTargets) {
+    const existing = merged.get(p.year);
+    merged.set(p.year, {
+      ...(existing ?? { year: p.year, positions: [], skills: [], journal: [] }),
+      future: true,
+      targetNet: p.target.net,
+      unreadable: p.unreadable,
+    });
+  }
+  return [...merged.values()].sort((a, b) => a.year - b.year);
+}

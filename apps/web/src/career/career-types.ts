@@ -1,0 +1,281 @@
+/**
+ * The career data as the API sends it (apps/server/src/career), read defensively: a body that does not have the
+ * expected shape is an ApiError `malformed` rather than a crash deep inside a component. Money amounts are whole VND;
+ * an amount the server could not decrypt comes back null with `unreadable: true` on its item.
+ */
+import { ApiError } from '../api';
+
+export const ACHIEVEMENT_KINDS = ['project', 'achievement'] as const;
+export type AchievementKind = (typeof ACHIEVEMENT_KINDS)[number];
+export const SALARY_CHANGE_REASONS = ['joined', 'raise', 'promotion', 'other'] as const;
+export type SalaryChangeReason = (typeof SALARY_CHANGE_REASONS)[number];
+export const SKILL_LEVELS = [1, 2, 3, 4, 5] as const;
+/** Calendar years of career data the API accepts. */
+export const YEAR_MIN = 1950;
+export const YEAR_MAX = 2100;
+
+export interface Profile {
+  readonly slug: string;
+  readonly displayName: string | null;
+  readonly headline: string | null;
+  readonly bio: string | null;
+}
+
+export interface Achievement {
+  readonly id: string;
+  readonly positionId: string;
+  readonly kind: AchievementKind;
+  readonly title: string;
+  readonly description: string | null;
+  readonly achievedOn: string | null;
+}
+
+export interface Position {
+  readonly id: string;
+  readonly company: string;
+  readonly title: string;
+  /** YYYY-MM-DD. */
+  readonly startDate: string;
+  /** Null while it is the current job. */
+  readonly endDate: string | null;
+  readonly description: string | null;
+  readonly leaveReason: string | null;
+  readonly estimated: boolean;
+  readonly achievements: readonly Achievement[];
+}
+
+export const INCOME_AMOUNT_KEYS = ['grossActual', 'grossTarget', 'netActual', 'netTarget', 'bonusActual', 'bonusTarget', 'sideActual', 'sideTarget'] as const;
+export type IncomeAmountKey = (typeof INCOME_AMOUNT_KEYS)[number];
+
+export type IncomeYear = { readonly year: number; readonly estimated: boolean; readonly unreadable: boolean } & {
+  readonly [K in IncomeAmountKey]: number | null;
+};
+
+export interface SalaryChange {
+  readonly id: string;
+  readonly effectiveOn: string;
+  /** Null only when unreadable. */
+  readonly monthlySalary: number | null;
+  readonly reason: SalaryChangeReason;
+  readonly note: string | null;
+  readonly positionId: string | null;
+  readonly estimated: boolean;
+  readonly unreadable: boolean;
+}
+
+export interface Skill {
+  readonly id: string;
+  readonly name: string;
+  readonly startedYear: number | null;
+  readonly level: number;
+}
+
+export interface Certification {
+  readonly id: string;
+  readonly name: string;
+  readonly issuer: string | null;
+  readonly issuedOn: string | null;
+}
+
+export interface JournalEntry {
+  readonly id: string;
+  readonly happenedOn: string;
+  readonly content: string;
+  readonly tags: readonly string[];
+}
+
+export interface IncomeAmounts {
+  readonly gross: number | null;
+  readonly net: number | null;
+  readonly bonus: number | null;
+  readonly side: number | null;
+}
+
+export interface IncomePoint {
+  readonly year: number;
+  readonly estimated: boolean;
+  readonly unreadable: boolean;
+  readonly actual: IncomeAmounts;
+  readonly target: IncomeAmounts;
+}
+
+export interface SalaryStep {
+  readonly id: string;
+  readonly effectiveOn: string;
+  readonly monthlySalary: number;
+  readonly reason: SalaryChangeReason;
+  readonly estimated: boolean;
+}
+
+export interface CareerSummary {
+  readonly incomeSeries: readonly IncomePoint[];
+  readonly salarySteps: readonly SalaryStep[];
+  readonly skillCount: number;
+}
+
+// Readers -----------------------------------------------------------------------------------------------------------
+
+type Rec = Readonly<Record<string, unknown>>;
+
+function malformed(what: string): never {
+  throw new ApiError(0, 'malformed', { what });
+}
+
+function record(value: unknown, what: string): Rec {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return malformed(what);
+  // Checked just above: a non-null, non-array object, read only through the typed readers below.
+  return value as Rec;
+}
+
+function str(o: Rec, key: string): string {
+  const value = o[key];
+  return typeof value === 'string' ? value : malformed(key);
+}
+
+function strOrNull(o: Rec, key: string): string | null {
+  const value = o[key];
+  if (value === null || value === undefined) return null;
+  return typeof value === 'string' ? value : malformed(key);
+}
+
+function int(o: Rec, key: string): number {
+  const value = o[key];
+  return typeof value === 'number' && Number.isInteger(value) ? value : malformed(key);
+}
+
+function intOrNull(o: Rec, key: string): number | null {
+  const value = o[key];
+  if (value === null || value === undefined) return null;
+  return typeof value === 'number' && Number.isInteger(value) ? value : malformed(key);
+}
+
+const bool = (o: Rec, key: string): boolean => o[key] === true;
+
+function oneOf<T extends string>(o: Rec, key: string, allowed: readonly T[]): T {
+  const value = o[key];
+  const match = allowed.find((option) => option === value);
+  return match ?? malformed(key);
+}
+
+/** `{ items: [...] }` of a list route, each item read by `read`. */
+export function readItems<T>(body: unknown, read: (value: unknown) => T): T[] {
+  const items = record(body, 'list').items;
+  if (!Array.isArray(items)) return malformed('items');
+  return items.map(read);
+}
+
+export function readProfile(value: unknown): Profile {
+  const o = record(value, 'profile');
+  return { slug: str(o, 'slug'), displayName: strOrNull(o, 'displayName'), headline: strOrNull(o, 'headline'), bio: strOrNull(o, 'bio') };
+}
+
+export function readAchievement(value: unknown): Achievement {
+  const o = record(value, 'achievement');
+  return {
+    id: str(o, 'id'),
+    positionId: str(o, 'positionId'),
+    kind: oneOf(o, 'kind', ACHIEVEMENT_KINDS),
+    title: str(o, 'title'),
+    description: strOrNull(o, 'description'),
+    achievedOn: strOrNull(o, 'achievedOn'),
+  };
+}
+
+export function readPosition(value: unknown): Position {
+  const o = record(value, 'position');
+  const achievements = o.achievements;
+  return {
+    id: str(o, 'id'),
+    company: str(o, 'company'),
+    title: str(o, 'title'),
+    startDate: str(o, 'startDate'),
+    endDate: strOrNull(o, 'endDate'),
+    description: strOrNull(o, 'description'),
+    leaveReason: strOrNull(o, 'leaveReason'),
+    estimated: bool(o, 'estimated'),
+    achievements: Array.isArray(achievements) ? achievements.map(readAchievement) : [],
+  };
+}
+
+export function readIncomeYear(value: unknown): IncomeYear {
+  const o = record(value, 'income year');
+  return {
+    year: int(o, 'year'),
+    estimated: bool(o, 'estimated'),
+    unreadable: bool(o, 'unreadable'),
+    grossActual: intOrNull(o, 'grossActual'),
+    grossTarget: intOrNull(o, 'grossTarget'),
+    netActual: intOrNull(o, 'netActual'),
+    netTarget: intOrNull(o, 'netTarget'),
+    bonusActual: intOrNull(o, 'bonusActual'),
+    bonusTarget: intOrNull(o, 'bonusTarget'),
+    sideActual: intOrNull(o, 'sideActual'),
+    sideTarget: intOrNull(o, 'sideTarget'),
+  };
+}
+
+export function readSalaryChange(value: unknown): SalaryChange {
+  const o = record(value, 'salary change');
+  return {
+    id: str(o, 'id'),
+    effectiveOn: str(o, 'effectiveOn'),
+    monthlySalary: intOrNull(o, 'monthlySalary'),
+    reason: oneOf(o, 'reason', SALARY_CHANGE_REASONS),
+    note: strOrNull(o, 'note'),
+    positionId: strOrNull(o, 'positionId'),
+    estimated: bool(o, 'estimated'),
+    unreadable: bool(o, 'unreadable'),
+  };
+}
+
+export function readSkill(value: unknown): Skill {
+  const o = record(value, 'skill');
+  return { id: str(o, 'id'), name: str(o, 'name'), startedYear: intOrNull(o, 'startedYear'), level: int(o, 'level') };
+}
+
+export function readCertification(value: unknown): Certification {
+  const o = record(value, 'certification');
+  return { id: str(o, 'id'), name: str(o, 'name'), issuer: strOrNull(o, 'issuer'), issuedOn: strOrNull(o, 'issuedOn') };
+}
+
+export function readJournalEntry(value: unknown): JournalEntry {
+  const o = record(value, 'journal entry');
+  const tags = o.tags;
+  return {
+    id: str(o, 'id'),
+    happenedOn: str(o, 'happenedOn'),
+    content: str(o, 'content'),
+    tags: Array.isArray(tags) ? tags.filter((tag): tag is string => typeof tag === 'string') : [],
+  };
+}
+
+function readAmounts(value: unknown): IncomeAmounts {
+  const o = record(value, 'amounts');
+  return { gross: intOrNull(o, 'gross'), net: intOrNull(o, 'net'), bonus: intOrNull(o, 'bonus'), side: intOrNull(o, 'side') };
+}
+
+export function readSummary(value: unknown): CareerSummary {
+  const o = record(value, 'summary');
+  const series = o.incomeSeries;
+  const steps = o.salarySteps;
+  if (!Array.isArray(series) || !Array.isArray(steps)) return malformed('summary');
+  return {
+    incomeSeries: series.map((item: unknown) => {
+      const p = record(item, 'income point');
+      return {
+        year: int(p, 'year'),
+        estimated: bool(p, 'estimated'),
+        unreadable: bool(p, 'unreadable'),
+        actual: readAmounts(p.actual),
+        target: readAmounts(p.target),
+      };
+    }),
+    salarySteps: steps.flatMap((item: unknown) => {
+      const s = record(item, 'salary step');
+      const monthlySalary = intOrNull(s, 'monthlySalary');
+      if (monthlySalary === null) return [];
+      return [{ id: str(s, 'id'), effectiveOn: str(s, 'effectiveOn'), monthlySalary, reason: oneOf(s, 'reason', SALARY_CHANGE_REASONS), estimated: bool(s, 'estimated') }];
+    }),
+    skillCount: intOrNull(o, 'skillCount') ?? 0,
+  };
+}

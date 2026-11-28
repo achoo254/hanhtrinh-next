@@ -46,4 +46,12 @@ export const CONTRAST_PAIRS: readonly ContrastPair[] = [
 	{ fg: "--c-icon-muted", bg: "--c-bg", kind: "ui" },
 	{ fg: "--c-primary", bg: "--c-bg", kind: "ui" },
 	{ fg: "--c-accent", bg: "--c-surface", kind: "ui" },
+	// Form errors (field and form messages) on cards and the page.
+	...BACKGROUNDS.map((bg): ContrastPair => ({ fg: "--c-error", bg, kind: "text" })),
+	// Badges: primary text on its tint.
+	{ fg: "--c-primary", bg: tint("--c-primary"), kind: "text" },
+	// Income chart lines and points on the chart card.
+	{ fg: "--c-primary", bg: "--c-surface", kind: "ui" },
+	{ fg: "--c-chart-salary", bg: "--c-surface", kind: "ui" },
+	{ fg: "--c-warning", bg: "--c-surface", kind: "ui" },
 ];

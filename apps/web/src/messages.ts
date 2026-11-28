@@ -1,3 +1,5 @@
+import { careerEn, careerVi, careerZhCN } from './messages-career';
+
 /** Every UI string, Vietnamese first (the default), then English and Simplified Chinese, the three languages of the shared shell. `{name}` placeholders are filled by `t`. */
 const vi = {
   'auth.unavailable': 'Đăng nhập tạm thời chưa dùng được. Bạn thử lại sau nhé.',
@@ -8,7 +10,7 @@ const vi = {
     'Công việc, dự án, thu nhập từng năm, kỹ năng và kế hoạch các năm tới, gom về một chỗ chỉ mình bạn xem. AI của bạn (Claude Code) ghi giúp và tư vấn qua MCP.',
   'home.greeting': 'Chào {name}',
   'home.greetingNoName': 'Chào bạn',
-  'home.signedInLede': 'Đây là kho trí nhớ sự nghiệp của bạn. Các mục nhập hành trình, thu nhập, kỹ năng và kế hoạch sẽ sớm có ở đây.',
+  'home.signedInLede': 'Kho trí nhớ sự nghiệp của bạn: thu nhập qua các năm và cả hành trình làm việc.',
   'home.feature.journey.title': 'Hành trình',
   'home.feature.journey.text': 'Công ty, vị trí, dự án, thành tích và lý do mỗi lần chuyển việc.',
   'home.feature.income.title': 'Thu nhập',
@@ -21,6 +23,7 @@ const vi = {
   'terms.title': 'Điều khoản sử dụng',
   'notFound.title': 'Không có trang này',
   'notFound.back': 'Về trang chủ',
+  ...careerVi,
 } as const;
 
 export type MessageKey = keyof typeof vi;
@@ -34,7 +37,7 @@ const en: Readonly<Record<MessageKey, string>> = {
     'Jobs, projects, income year by year, skills and plans for the years ahead, in one place only you can see. Your own AI (Claude Code) records and advises through MCP.',
   'home.greeting': 'Hi {name}',
   'home.greetingNoName': 'Hi there',
-  'home.signedInLede': 'This is the memory of your career. Entries for your journey, income, skills and plans are coming here soon.',
+  'home.signedInLede': 'The memory of your career: income over the years and your whole working journey.',
   'home.feature.journey.title': 'Journey',
   'home.feature.journey.text': 'Companies, roles, projects, achievements and why you moved on each time.',
   'home.feature.income.title': 'Income',
@@ -47,6 +50,7 @@ const en: Readonly<Record<MessageKey, string>> = {
   'terms.title': 'Terms of use',
   'notFound.title': 'There is no such page',
   'notFound.back': 'Back home',
+  ...careerEn,
 };
 
 const zhCN: Readonly<Record<MessageKey, string>> = {
@@ -58,7 +62,7 @@ const zhCN: Readonly<Record<MessageKey, string>> = {
     '工作、项目、每年的收入、技能和未来几年的计划，集中在一个只有你能看到的地方。你自己的 AI（Claude Code）通过 MCP 帮你记录并给出建议。',
   'home.greeting': '你好，{name}',
   'home.greetingNoName': '你好',
-  'home.signedInLede': '这里是你的职业记忆库。记录历程、收入、技能和计划的功能很快就会上线。',
+  'home.signedInLede': '你的职业记忆库：历年收入和完整的工作历程。',
   'home.feature.journey.title': '历程',
   'home.feature.journey.text': '公司、职位、项目、成就，以及每次换工作的原因。',
   'home.feature.income.title': '收入',
@@ -71,6 +75,7 @@ const zhCN: Readonly<Record<MessageKey, string>> = {
   'terms.title': '使用条款',
   'notFound.title': '没有这个页面',
   'notFound.back': '返回首页',
+  ...careerZhCN,
 };
 
 export type Locale = 'vi' | 'en' | 'zh-CN';

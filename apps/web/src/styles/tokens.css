@@ -38,6 +38,8 @@
 	--c-on-primary: #ffffff;
 	--c-accent: #953ea3;
 	--c-warning: #ab6400;
+	--c-error: #ce2c31;
+	--c-chart-salary: #107d98;
 }
 
 /* [2] dark via OS preference */
@@ -60,6 +62,8 @@
 		--c-on-primary: #ffffff;
 		--c-accent: #e796f3;
 		--c-warning: #ffca16;
+		--c-error: #ff9592;
+		--c-chart-salary: #4ccce6;
 	}
 }
 
@@ -82,4 +86,6 @@
 	--c-on-primary: #ffffff;
 	--c-accent: #e796f3;
 	--c-warning: #ffca16;
+	--c-error: #ff9592;
+	--c-chart-salary: #4ccce6;
 }

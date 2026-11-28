@@ -7,16 +7,23 @@ import '@achoo254/app-shell/tokens.css';
 import '@achoo254/app-shell/app-shell.css';
 import './styles/tokens.css';
 import './styles/app.css';
+import './styles/career.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { AccountProvider } from './account';
+import { MoneyVisibilityProvider } from './career/money-visibility';
 import { I18nProvider } from './i18n';
 import { Layout } from './layout';
 import { HomePage } from './pages/home-page';
+import { IncomePage } from './pages/income-page';
 import { PrivacyPage, TermsPage } from './pages/legal-pages';
 import { LoginPage } from './pages/login-page';
 import { NotFound } from './pages/not-found';
+import { PositionsPage } from './pages/positions-page';
+import { ConnectAiPage, ProfilePage } from './pages/profile-page';
+import { CertificationsPage, JournalPage, SkillsPage } from './pages/records-pages';
+import { SalaryPage } from './pages/salary-page';
 
 const container = document.getElementById('root');
 if (!container) throw new Error('#root missing in index.html');
@@ -24,17 +31,27 @@ createRoot(container).render(
   <StrictMode>
     <I18nProvider>
       <AccountProvider>
-        <BrowserRouter>
-          <Layout>
-            <Routes>
-              <Route path="/" element={<HomePage />} />
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/privacy" element={<PrivacyPage />} />
-              <Route path="/terms" element={<TermsPage />} />
-              <Route path="*" element={<NotFound />} />
-            </Routes>
-          </Layout>
-        </BrowserRouter>
+        <MoneyVisibilityProvider>
+          <BrowserRouter>
+            <Layout>
+              <Routes>
+                <Route path="/" element={<HomePage />} />
+                <Route path="/positions" element={<PositionsPage />} />
+                <Route path="/income" element={<IncomePage />} />
+                <Route path="/salary" element={<SalaryPage />} />
+                <Route path="/skills" element={<SkillsPage />} />
+                <Route path="/certifications" element={<CertificationsPage />} />
+                <Route path="/journal" element={<JournalPage />} />
+                <Route path="/profile" element={<ProfilePage />} />
+                <Route path="/connect-ai" element={<ConnectAiPage />} />
+                <Route path="/login" element={<LoginPage />} />
+                <Route path="/privacy" element={<PrivacyPage />} />
+                <Route path="/terms" element={<TermsPage />} />
+                <Route path="*" element={<NotFound />} />
+              </Routes>
+            </Layout>
+          </BrowserRouter>
+        </MoneyVisibilityProvider>
       </AccountProvider>
     </I18nProvider>
   </StrictMode>,

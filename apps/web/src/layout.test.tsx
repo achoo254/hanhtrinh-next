@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountProvider } from './account';
 import { loginPageHref, parseMe, safeReturnPath, signedOut, signInUrl, type Me } from './api';
+import { MoneyVisibilityProvider } from './career/money-visibility';
 import { I18nProvider } from './i18n';
 import { Layout } from './layout';
 import { HomePage } from './pages/home-page';
@@ -32,13 +33,15 @@ function show(path: string, page: ReactNode): void {
   render(
     <I18nProvider>
       <AccountProvider>
-        <MemoryRouter initialEntries={[path]}>
-          <Layout>
-            <Routes>
-              <Route path="*" element={page} />
-            </Routes>
-          </Layout>
-        </MemoryRouter>
+        <MoneyVisibilityProvider>
+          <MemoryRouter initialEntries={[path]}>
+            <Layout>
+              <Routes>
+                <Route path="*" element={page} />
+              </Routes>
+            </Layout>
+          </MemoryRouter>
+        </MoneyVisibilityProvider>
       </AccountProvider>
     </I18nProvider>,
   );

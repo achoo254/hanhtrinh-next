@@ -5,16 +5,16 @@ nhập từng năm, kỹ năng, roadmap và kế hoạch các năm tới ở m�
 Code qua MCP) ghi giúp và tư vấn. Đăng nhập bằng tài khoản hoandat.com; app nằm trong nhóm `tools` của hệ sinh thái
 `*-next`.
 
-Trạng thái: **API dữ liệu sự nghiệp** (phase 2). Trang chủ chào người dùng theo tên; server có API cho hồ sơ, công
-việc, thu nhập (số tiền mã hoá), mốc lương, kỹ năng, chứng chỉ và nhật ký. Giao diện nhập liệu, roadmap, MCP, ảnh AI,
-CV công khai và nhắc Telegram đến ở các phase sau (plan ở workspace `hoandat-app`,
+Trạng thái: **giao diện nhập liệu, tổng quan và timeline** (phase 3). Đã đăng nhập thì trang chủ là bảng tổng quan
+(biểu đồ thu nhập net thực tế so với mục tiêu, bậc lương tháng, thẻ năm nay) và timeline hành trình theo năm; mỗi nhóm
+dữ liệu có trang thêm, sửa, xoá. Roadmap, MCP, ảnh AI, CV công khai và nhắc Telegram đến ở các phase sau (plan ở workspace `hoandat-app`,
 `plans/dattqh/261128-2047-hanh-trinh-career-app/`).
 
 ## Cấu trúc
 
 | Thư mục | Vai trò |
 |---|---|
-| `apps/web` (`@hanhtrinh/web`) | React 19 + Vite: trang chủ (khách: giới thiệu + thẻ đăng nhập; đã đăng nhập: "Chào <tên>"), `/login`, quyền riêng tư, điều khoản, 404. Khung chung `@achoo254/app-shell` (header, menu tài khoản, footer có đổi ngôn ngữ vi/en và sáng/tối, cookie chung `hd_lang`/`hd_theme`); màu riêng ở `src/styles/tokens.css`, font Be Vietnam Pro tự host |
+| `apps/web` (`@hanhtrinh/web`) | React 19 + Vite: trang chủ (khách: giới thiệu + thẻ đăng nhập; đã đăng nhập: tổng quan + timeline, hoặc hai lối bắt đầu khi kho còn trống), `/positions` (công việc + dự án, thành tích), `/income`, `/salary`, `/skills`, `/certifications`, `/journal`, `/profile`, `/connect-ai` (giới thiệu MCP, sắp có), `/login`, quyền riêng tư, điều khoản, 404. Số tiền mặc định làm mờ (cả với trình đọc màn hình: "đã ẩn"), nút hiện chỉ nhớ trong phiên (`sessionStorage`); ô tiền nhận "35tr", "1,2 tỷ", "500k" (`src/money.ts`); khoản server không giải mã được hiện "không đọc được". Khung chung `@achoo254/app-shell` (header, menu tài khoản, footer có đổi ngôn ngữ vi/en và sáng/tối, cookie chung `hd_lang`/`hd_theme`); màu riêng ở `src/styles/tokens.css`, font Be Vietnam Pro tự host |
 | `apps/server` (`@hanhtrinh/server`) | Express 5: đăng nhập BFF với auth-next (client `hanhtrinh-web`, Code + PKCE, `client_secret_basic`, scope `openid profile email`; tên, ảnh, email lấy từ userinfo mỗi lần đăng nhập), phiên `__Host-hanhtrinh_session` (token opaque, chỉ lưu sha256), `GET /api/me`, `POST /auth/logout`, `POST /api/idp/account-deleted`, `/healthz`. Migration chạy khi server mở Postgres |
 | `apps/server/src/career` | API sự nghiệp (xem dưới): schema zod dùng chung (`schemas.ts`, cho cả MCP sau này), repository lọc theo tài khoản (route không gọi drizzle), tổng hợp cho dashboard |
 | `packages/db` (`@hanhtrinh/db`) | Schema Drizzle (`accounts`, `sessions`, `profiles`, `positions`, `position_achievements`, `income_years`, `salary_changes`, `skills`, `certifications`, `journal_entries`), migration, xoá dữ liệu theo tài khoản, dọn phiên hết hạn |

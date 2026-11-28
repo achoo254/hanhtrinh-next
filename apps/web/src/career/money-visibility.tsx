@@ -1,0 +1,89 @@
+/**
+ * Amounts are blurred until the person reveals them, and the choice lasts only for this browser tab's session
+ * (sessionStorage): a new tab or a reopened browser starts hidden again. A hidden amount is also hidden from screen
+ * readers: the blurred digits are aria-hidden and the accessible text says "hidden".
+ */
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { useI18n } from '../i18n';
+import { formatMoney } from '../money';
+
+export const MONEY_VISIBLE_KEY = 'money-visible';
+
+function storedVisible(): boolean {
+  try {
+    return window.sessionStorage.getItem(MONEY_VISIBLE_KEY) === '1';
+  } catch {
+    // Storage blocked (privacy mode): stay hidden.
+    return false;
+  }
+}
+
+interface MoneyVisibility {
+  readonly visible: boolean;
+  toggle(): void;
+}
+
+const MoneyVisibilityContext = createContext<MoneyVisibility | null>(null);
+
+export function MoneyVisibilityProvider({ children }: { readonly children: ReactNode }): ReactNode {
+  const [visible, setVisible] = useState(storedVisible);
+  const toggle = useCallback(() => {
+    setVisible((current) => {
+      const next = !current;
+      try {
+        if (next) window.sessionStorage.setItem(MONEY_VISIBLE_KEY, '1');
+        else window.sessionStorage.removeItem(MONEY_VISIBLE_KEY);
+      } catch {
+        // Not remembered when storage is blocked; the toggle still works for this page.
+      }
+      return next;
+    });
+  }, []);
+  const value = useMemo(() => ({ visible, toggle }), [visible, toggle]);
+  return <MoneyVisibilityContext value={value}>{children}</MoneyVisibilityContext>;
+}
+
+export function useMoneyVisibility(): MoneyVisibility {
+  const value = useContext(MoneyVisibilityContext);
+  if (!value) throw new Error('useMoneyVisibility outside MoneyVisibilityProvider');
+  return value;
+}
+
+/**
+ * One amount in VND. `value` null: "—", or "unreadable" when the server could not decrypt it. Hidden: the digits are
+ * drawn blurred (so the layout does not jump) but read as "hidden".
+ */
+export function Money({ value, unreadable = false, short }: { readonly value: number | null; readonly unreadable?: boolean; readonly short?: string }): ReactNode {
+  const { t } = useI18n();
+  const { visible } = useMoneyVisibility();
+  if (value === null) {
+    return unreadable ? (
+      <span className="money money-unreadable" data-id="money-unreadable">
+        {t('money.unreadable')}
+      </span>
+    ) : (
+      <span className="money">—</span>
+    );
+  }
+  const text = short ?? `${formatMoney(value)} ₫`;
+  if (visible) return <span className="money">{text}</span>;
+  return (
+    <span className="money money-hidden" data-id="money-hidden">
+      <span className="money-blur" aria-hidden="true">
+        {text}
+      </span>
+      <span className="shell-sr-only">{t('money.hidden')}</span>
+    </span>
+  );
+}
+
+/** The reveal/hide switch; its label says what a press does. */
+export function MoneyToggle(): ReactNode {
+  const { t } = useI18n();
+  const { visible, toggle } = useMoneyVisibility();
+  return (
+    <button type="button" className="shell-btn btn-secondary" onClick={toggle} data-id="money-toggle">
+      {visible ? t('money.hide') : t('money.show')}
+    </button>
+  );
+}

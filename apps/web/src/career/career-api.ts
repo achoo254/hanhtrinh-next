@@ -1,0 +1,125 @@
+/**
+ * The career API (see the README's "API sự nghiệp"), one function per call. Bodies are the zod schemas of
+ * apps/server/src/career/schemas.ts: on create the required fields, on change only the fields that changed (`null`
+ * clears an optional one). Answers are read by career-types.ts.
+ */
+import { call, jsonInit } from '../api';
+import {
+  readAchievement,
+  readCertification,
+  readIncomeYear,
+  readItems,
+  readJournalEntry,
+  readPosition,
+  readProfile,
+  readSalaryChange,
+  readSkill,
+  readSummary,
+  type Achievement,
+  type AchievementKind,
+  type CareerSummary,
+  type Certification,
+  type IncomeAmountKey,
+  type IncomeYear,
+  type JournalEntry,
+  type Position,
+  type Profile,
+  type SalaryChange,
+  type SalaryChangeReason,
+  type Skill,
+} from './career-types';
+
+export interface ProfileInput {
+  readonly slug?: string;
+  readonly displayName?: string | null;
+  readonly headline?: string | null;
+  readonly bio?: string | null;
+}
+
+export interface PositionInput {
+  readonly company?: string;
+  readonly title?: string;
+  readonly startDate?: string;
+  readonly endDate?: string | null;
+  readonly description?: string | null;
+  readonly leaveReason?: string | null;
+  readonly estimated?: boolean;
+}
+
+export interface AchievementInput {
+  readonly kind?: AchievementKind;
+  readonly title?: string;
+  readonly description?: string | null;
+  readonly achievedOn?: string | null;
+}
+
+export type IncomeYearInput = { readonly estimated?: boolean } & { readonly [K in IncomeAmountKey]?: number | null };
+
+export interface SalaryChangeInput {
+  readonly effectiveOn?: string;
+  readonly monthlySalary?: number;
+  readonly reason?: SalaryChangeReason;
+  readonly note?: string | null;
+  readonly positionId?: string | null;
+  readonly estimated?: boolean;
+}
+
+export interface SkillInput {
+  readonly name?: string;
+  readonly startedYear?: number | null;
+  readonly level?: number;
+}
+
+export interface CertificationInput {
+  readonly name?: string;
+  readonly issuer?: string | null;
+  readonly issuedOn?: string | null;
+}
+
+export interface JournalInput {
+  readonly happenedOn?: string;
+  readonly content?: string;
+  readonly tags?: readonly string[];
+}
+
+/** List, create, change and delete of a collection addressed by id. */
+export interface Collection<T, Input> {
+  list(): Promise<T[]>;
+  create(input: Input): Promise<T>;
+  update(id: string, patch: Input): Promise<T>;
+  remove(id: string): Promise<void>;
+}
+
+function collection<T, Input>(path: string, read: (value: unknown) => T): Collection<T, Input> {
+  return {
+    list: async () => readItems(await call(path), read),
+    create: async (input) => read(await call(path, jsonInit('POST', input))),
+    update: async (id, patch) => read(await call(`${path}/${encodeURIComponent(id)}`, jsonInit('PATCH', patch))),
+    remove: async (id) => {
+      await call(`${path}/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    },
+  };
+}
+
+export const positionsApi = collection<Position, PositionInput>('/api/positions', readPosition);
+export const salaryChangesApi = collection<SalaryChange, SalaryChangeInput>('/api/salary-changes', readSalaryChange);
+export const skillsApi = collection<Skill, SkillInput>('/api/skills', readSkill);
+export const certificationsApi = collection<Certification, CertificationInput>('/api/certifications', readCertification);
+export const journalApi = collection<JournalEntry, JournalInput>('/api/journal', readJournalEntry);
+
+/** The achievements of one position. */
+export const achievementsApi = (positionId: string): Collection<Achievement, AchievementInput> =>
+  collection(`/api/positions/${encodeURIComponent(positionId)}/achievements`, readAchievement);
+
+export const getProfile = async (): Promise<Profile> => readProfile(await call('/api/profile'));
+export const updateProfile = async (patch: ProfileInput): Promise<Profile> => readProfile(await call('/api/profile', jsonInit('PUT', patch)));
+
+export const listIncomeYears = async (): Promise<IncomeYear[]> => readItems(await call('/api/income-years'), readIncomeYear);
+/** Creates the year or changes it: omitted amounts keep their value, `null` clears one. */
+export const putIncomeYear = async (year: number, input: IncomeYearInput): Promise<IncomeYear> =>
+  readIncomeYear(await call(`/api/income-years/${year}`, jsonInit('PUT', input)));
+export const removeIncomeYear = async (year: number): Promise<void> => {
+  await call(`/api/income-years/${year}`, { method: 'DELETE' });
+};
+
+export const getSummary = async (): Promise<CareerSummary> => readSummary(await call('/api/summary'));
