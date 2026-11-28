@@ -1,11 +1,11 @@
 /**
  * The income chart, inline SVG. The drawing is decorative for assistive technology (aria-hidden); the same numbers
- * are in a visually hidden table under it, where hidden amounts read as "hidden" like everywhere else. Axis amounts
+ * are in visually hidden tables under it (income by year, then the salary steps), where hidden amounts read as "hidden" like everywhere else. Axis amounts
  * blur with the rest of the money.
  */
 import type { ReactNode } from 'react';
 import type { CareerSummary } from '../career/career-types';
-import { todayIso } from '../career/format-date';
+import { formatDate, todayIso } from '../career/format-date';
 import { Money, useMoneyVisibility } from '../career/money-visibility';
 import { useI18n } from '../i18n';
 import { formatMoneyShort } from '../money';
@@ -123,6 +123,30 @@ export function IncomeChart({ summary }: { readonly summary: CareerSummary }): R
               ))}
             </tbody>
           </table>
+          {summary.salarySteps.length > 0 ? (
+            <table className="shell-sr-only" data-id="income-chart-salary-table">
+              <caption>{t('dash.salaryTableCaption')}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{t('salary.date')}</th>
+                  <th scope="col">{t('salary.amount')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {summary.salarySteps.map((s) => (
+                  <tr key={s.id}>
+                    <th scope="row">
+                      {formatDate(s.effectiveOn, locale)}
+                      {s.estimated ? ` (${t('common.estimated')})` : ''}
+                    </th>
+                    <td>
+                      <Money value={s.monthlySalary} unreadable={s.unreadable} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
         </>
       )}
     </figure>

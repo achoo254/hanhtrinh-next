@@ -2,10 +2,12 @@
  * VND amounts as people type and read them. Amounts are whole đồng (integers ≥ 0), as the API keeps them.
  *
  * Typed forms accepted by `parseMoney`:
- *   "35000000", "35.000.000", "35,000,000"   plain, with or without thousand separators (groups of three)
- *   "35tr", "35 triệu", "1,2 tỷ", "1.5tr"     a unit word: here a single `,` or `.` is a decimal mark…
- *   "500k", "500 nghìn", "1.500k"             …unless exactly three digits follow it ("1.500k" = 1.500.000)
+ *   "35000000", "35.000.000", "35,000,000"   no unit: `.` or `,` only between groups of three digits
+ *   "35tr", "35 triệu", "1,2 tỷ", "0,500 tr"  with a unit word (k/nghìn, tr/triệu, tỷ): `,` is ALWAYS the decimal mark
+ *   "1.500k", "1.250,5 tr"                    …and `.` separates thousands ("1.500k" = 1.500.000)
+ *   "1.5tr"                                   a lone `.` not followed by three digits cannot be thousands: decimal
  *   "35.000.000 đ", "35000000 VND"            a currency mark at the end is ignored
+ * So "0,500 tr" = 500.000, "1,250 tỷ" = 1.250.000.000, "2,500tr" = 2.500.000, "1.500k" = 1.500.000.
  */
 import type { Locale } from './messages';
 
@@ -59,10 +61,11 @@ export function parseMoney(input: string): MoneyParse {
     if (!/^\d+$/.test(text) && !/^\d{1,3}(?:[.,]\d{3})+$/.test(text)) return failed;
     value = Number(text.replace(/[.,]/g, ''));
   } else {
-    const grouped = /^\d{1,3}(?:[.,]\d{3})+$/.test(text);
-    const decimal = /^(\d+)(?:[.,](\d+))?$/.exec(text);
-    if (grouped) value = Number(text.replace(/[.,]/g, '')) * scale;
-    else if (decimal) value = scaled(decimal[1] ?? '', decimal[2] ?? '', scale);
+    // Whole part (dots between thousands) with an optional decimal part after a comma; else one dot as decimal mark.
+    const commaDecimal = /^(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?$/.exec(text);
+    const dotDecimal = /^(\d+)\.(\d+)$/.exec(text);
+    if (commaDecimal) value = scaled((commaDecimal[1] ?? '').replace(/\./g, ''), commaDecimal[2] ?? '', scale);
+    else if (dotDecimal) value = scaled(dotDecimal[1] ?? '', dotDecimal[2] ?? '', scale);
     else return failed;
   }
   if (value === null || !Number.isSafeInteger(value) || value < 0) return failed;
@@ -80,21 +83,26 @@ function oneDecimal(value: number, mark: string): string {
   return (Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1)).replace('.', mark);
 }
 
-/** Short amount for chart axes: "35 tr", "1,2 tỷ" / "35M", "1.2B" / "3500万", "1.2亿". */
+/** Units of each language for short amounts, largest first, with the decimal mark. */
+const SHORT_UNITS: Readonly<Record<Locale, { readonly mark: string; readonly units: readonly (readonly [number, string])[] }>> = {
+  vi: { mark: ',', units: [[1e9, ' tỷ'], [1e6, ' tr'], [1e3, 'k']] },
+  en: { mark: '.', units: [[1e9, 'B'], [1e6, 'M'], [1e3, 'K']] },
+  'zh-CN': { mark: '.', units: [[1e8, '亿'], [1e4, '万']] },
+};
+
+/** `value` in units of `size`, rounded to one decimal as it would be written. */
+const roundedIn = (value: number, size: number): number => Math.round((value / size) * 10) / 10;
+
+/**
+ * Short amount for chart axes: "35 tr", "1,2 tỷ" / "35M", "1.2B" / "3500万", "1.2亿". A unit is used once the amount
+ * reaches it, or would read as a whole one of it in the next smaller unit after rounding: 999.950.000 is "1 tỷ", not
+ * "1000 tr", and 999.999 is "1 tr", not "1000k".
+ */
 export function formatMoneyShort(value: number, locale: Locale): string {
-  if (locale === 'zh-CN') {
-    if (value >= 1e8) return `${oneDecimal(value / 1e8, '.')}亿`;
-    if (value >= 1e4) return `${oneDecimal(value / 1e4, '.')}万`;
-    return String(value);
+  const { mark, units } = SHORT_UNITS[locale];
+  for (const [i, [size, suffix]] of units.entries()) {
+    const smaller = units[i + 1]?.[0] ?? 1;
+    if (value >= size || roundedIn(value, smaller) >= size / smaller) return `${oneDecimal(value / size, mark)}${suffix}`;
   }
-  if (locale === 'vi') {
-    if (value >= 1e9) return `${oneDecimal(value / 1e9, ',')} tỷ`;
-    if (value >= 1e6) return `${oneDecimal(value / 1e6, ',')} tr`;
-    if (value >= 1e3) return `${oneDecimal(value / 1e3, ',')}k`;
-    return String(value);
-  }
-  if (value >= 1e9) return `${oneDecimal(value / 1e9, '.')}B`;
-  if (value >= 1e6) return `${oneDecimal(value / 1e6, '.')}M`;
-  if (value >= 1e3) return `${oneDecimal(value / 1e3, '.')}K`;
   return String(value);
 }

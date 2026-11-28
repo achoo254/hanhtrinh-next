@@ -115,9 +115,12 @@ export const getProfile = async (): Promise<Profile> => readProfile(await call('
 export const updateProfile = async (patch: ProfileInput): Promise<Profile> => readProfile(await call('/api/profile', jsonInit('PUT', patch)));
 
 export const listIncomeYears = async (): Promise<IncomeYear[]> => readItems(await call('/api/income-years'), readIncomeYear);
-/** Creates the year or changes it: omitted amounts keep their value, `null` clears one. */
+/** Changes the year (or creates it): omitted amounts keep their value, `null` clears one. */
 export const putIncomeYear = async (year: number, input: IncomeYearInput): Promise<IncomeYear> =>
   readIncomeYear(await call(`/api/income-years/${year}`, jsonInit('PUT', input)));
+/** Adds a new year only: an ApiError 409 `year-exists` when the year is already recorded, nothing merged into it. */
+export const createIncomeYear = async (year: number, input: IncomeYearInput): Promise<IncomeYear> =>
+  readIncomeYear(await call(`/api/income-years/${year}?create=1`, jsonInit('PUT', input)));
 export const removeIncomeYear = async (year: number): Promise<void> => {
   await call(`/api/income-years/${year}`, { method: 'DELETE' });
 };

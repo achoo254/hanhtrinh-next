@@ -115,13 +115,19 @@ export async function getIncomeYear(ctx: CareerContext, year: number): Promise<I
   return row ? openIncome(ctx, row) : null;
 }
 
-/** Creates the year or changes it: given amounts are set (null clears one), omitted ones keep their value. */
-export async function upsertIncomeYear(ctx: CareerContext, year: number, input: IncomeYearUpsert): Promise<IncomeYear> {
+/** The given amounts of a year, encrypted (null clears one); omitted ones are left out. */
+function sealIncome(ctx: CareerContext, year: number, input: IncomeYearUpsert): Partial<Record<IncomeAmountKey, string | null>> {
   const sealed: Partial<Record<IncomeAmountKey, string | null>> = {};
   for (const key of INCOME_AMOUNT_KEYS) {
     const amount = input[key];
     if (amount !== undefined) sealed[key] = amount === null ? null : ctx.cipher.encrypt(ctx.accountId, incomeField(key, year), amount);
   }
+  return sealed;
+}
+
+/** Creates the year or changes it: given amounts are set (null clears one), omitted ones keep their value. */
+export async function upsertIncomeYear(ctx: CareerContext, year: number, input: IncomeYearUpsert): Promise<IncomeYear> {
+  const sealed = sealIncome(ctx, year, input);
   const now = new Date();
   const changes = { ...sealed, ...(input.estimated === undefined ? {} : { estimated: input.estimated }), updatedAt: now };
   const [row] = await ctx.db
@@ -130,6 +136,21 @@ export async function upsertIncomeYear(ctx: CareerContext, year: number, input: 
     .onConflictDoUpdate({ target: [incomeYears.accountId, incomeYears.year], set: changes })
     .returning();
   if (!row) throw new Error('income upsert returned no row');
+  return openIncome(ctx, row);
+}
+
+/**
+ * Creates the year only: 409 `year-exists` when this account already has it, so adding a year never merges into one
+ * already recorded. Another account's row of the same year does not count (the key is account and year).
+ */
+export async function createIncomeYear(ctx: CareerContext, year: number, input: IncomeYearUpsert): Promise<IncomeYear> {
+  const now = new Date();
+  const [row] = await ctx.db
+    .insert(incomeYears)
+    .values({ accountId: ctx.accountId, year, ...sealIncome(ctx, year, input), estimated: input.estimated ?? false, createdAt: now, updatedAt: now })
+    .onConflictDoNothing({ target: [incomeYears.accountId, incomeYears.year] })
+    .returning();
+  if (!row) throw new HttpError(409, 'year-exists');
   return openIncome(ctx, row);
 }
 

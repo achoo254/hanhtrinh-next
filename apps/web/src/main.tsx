@@ -8,6 +8,7 @@ import '@achoo254/app-shell/app-shell.css';
 import './styles/tokens.css';
 import './styles/app.css';
 import './styles/career.css';
+import './styles/roadmap.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router';
@@ -22,6 +23,7 @@ import { LoginPage } from './pages/login-page';
 import { NotFound } from './pages/not-found';
 import { PositionsPage } from './pages/positions-page';
 import { ConnectAiPage, ProfilePage } from './pages/profile-page';
+import { RoadmapPage } from './pages/roadmap-page';
 import { CertificationsPage, JournalPage, SkillsPage } from './pages/records-pages';
 import { SalaryPage } from './pages/salary-page';
 
@@ -39,6 +41,7 @@ createRoot(container).render(
                 <Route path="/positions" element={<PositionsPage />} />
                 <Route path="/income" element={<IncomePage />} />
                 <Route path="/salary" element={<SalaryPage />} />
+                <Route path="/roadmap" element={<RoadmapPage />} />
                 <Route path="/skills" element={<SkillsPage />} />
                 <Route path="/certifications" element={<CertificationsPage />} />
                 <Route path="/journal" element={<JournalPage />} />

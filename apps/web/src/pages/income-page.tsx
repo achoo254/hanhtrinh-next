@@ -1,10 +1,12 @@
 /**
- * /income: one row per year with gross, net, bonus and side income, each actual and target. Saving is an upsert by
- * year (PUT): a new year sends only the amounts typed, an edit sends only what changed, so an amount the server could
- * not decrypt (shown blank) is kept unless the person types a new one.
+ * /income: one row per year with gross, net, bonus and side income, each actual and target. A new year is added with
+ * the create-only PUT and sends only the amounts typed; a year already recorded (known here, or found by the server)
+ * is never merged into: the form says so and offers to edit that year. An edit sends only what changed, so an amount
+ * the server could not decrypt (shown blank) is kept unless the person types a new one.
  */
-import type { ReactNode } from 'react';
-import { listIncomeYears, putIncomeYear, removeIncomeYear, type IncomeYearInput } from '../career/career-api';
+import { useState, type ReactNode } from 'react';
+import { ApiError } from '../api';
+import { createIncomeYear, listIncomeYears, putIncomeYear, removeIncomeYear, type IncomeYearInput } from '../career/career-api';
 import { INCOME_AMOUNT_KEYS, YEAR_MAX, YEAR_MIN, type IncomeAmountKey, type IncomeYear } from '../career/career-types';
 import { Money, MoneyToggle } from '../career/money-visibility';
 import { useLoader } from '../career/use-loader';
@@ -30,14 +32,19 @@ function IncomeForm({
   existingYears,
   done,
   saved,
+  edit,
 }: {
   readonly item: IncomeYear | null;
   readonly existingYears: readonly number[];
   readonly done: () => void;
   readonly saved: () => void;
+  /** Opens the form of a year already recorded. */
+  readonly edit: (year: number) => void;
 }): ReactNode {
   const { t } = useI18n();
   const form = 'income-form';
+  /** A year the person tried to add that is already recorded: offered for editing instead. */
+  const [existing, setExisting] = useState<number | null>(null);
   const [v, set] = useFormValues<IncomeValues>(() => {
     const m = (key: IncomeAmountKey): string => {
       const value = item ? item[key] : null;
@@ -61,9 +68,13 @@ function IncomeForm({
   const onSubmit = async (): Promise<void> => {
     const errors: Record<string, string> = {};
     const year = Number(v.year);
+    setExisting(null);
     if (!item) {
       if (!/^\d{4}$/.test(v.year.trim()) || year < YEAR_MIN || year > YEAR_MAX) errors.year = t('income.yearInvalid');
-      else if (existingYears.includes(year)) errors.year = t('income.yearExists');
+      else if (existingYears.includes(year)) {
+        errors.year = t('income.yearExists');
+        setExisting(year);
+      }
     }
     const body: { -readonly [K in keyof IncomeYearInput]: IncomeYearInput[K] } = {};
     for (const key of INCOME_AMOUNT_KEYS) {
@@ -77,7 +88,20 @@ function IncomeForm({
     }
     if (!item || v.estimated !== item.estimated) body.estimated = v.estimated;
     const ok = await submit(errors, async () => {
-      await putIncomeYear(item ? item.year : year, body);
+      if (item) {
+        await putIncomeYear(item.year, body);
+        return;
+      }
+      try {
+        await createIncomeYear(year, body);
+      } catch (error) {
+        // Recorded meanwhile (another tab, an AI): reload so the year shows, and offer to edit it.
+        if (error instanceof ApiError && error.code === 'year-exists') {
+          setExisting(year);
+          saved();
+        }
+        throw error;
+      }
     });
     if (ok) {
       saved();
@@ -132,6 +156,13 @@ function IncomeForm({
         </fieldset>
       ))}
       <CheckboxField form={form} name="estimated" label={t('common.estimated')} hint={t('common.estimatedHint')} checked={v.estimated} onChange={set('estimated')} />
+      {existing !== null ? (
+        <p className="form-buttons" data-id="income-form-existing">
+          <button type="button" className="shell-btn btn-secondary btn-small" onClick={() => edit(existing)} data-id="income-form-edit-existing">
+            {t('income.editExisting', { year: existing })}
+          </button>
+        </p>
+      ) : null}
       <FormActions form={form} busy={busy} error={formError} onCancel={done} />
     </form>
   );
@@ -192,7 +223,9 @@ export function IncomePage(): ReactNode {
           addLabel={t('income.add')}
           emptyText={t('income.empty')}
           renderItem={(y) => <IncomeSummary item={y} />}
-          renderForm={(y, done) => <IncomeForm item={y} existingYears={loaded.data.map((x) => x.year)} done={done} saved={reload} />}
+          renderForm={(y, done, edit) => (
+            <IncomeForm item={y} existingYears={loaded.data.map((x) => x.year)} done={done} saved={reload} edit={(year) => edit(String(year))} />
+          )}
           onDelete={async (y) => {
             await removeIncomeYear(y.year);
             reload();

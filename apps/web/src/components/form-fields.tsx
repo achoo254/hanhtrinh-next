@@ -3,7 +3,8 @@
  * aria-describedby; an error also sets aria-invalid. Ids derive from the form's id and the field name, so they are
  * unique on a page that shows several forms. Every control carries `data-id="<form>-<name>"`.
  */
-import { useId, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
+import { useMoneyVisibility } from '../career/money-visibility';
 import { useI18n } from '../i18n';
 import { formatMoney, parseMoney } from '../money';
 
@@ -147,23 +148,29 @@ export function SelectField(
 /**
  * A VND amount: accepts "35tr", "35 triệu", "1,2 tỷ", "500k" or digits, and rewrites a readable entry as
  * "35.000.000" when the field loses focus. Validation happens on submit (`parseMoney`). Pass `hint` (the accepted
- * forms, `money.hint`) on a lone field; a form with many amounts says it once instead.
+ * forms, `money.hint`) on a lone field; a form with many amounts says it once instead. While amounts are hidden the
+ * typed value is blurred like every other amount, and clear only while the field has focus (being typed in). The
+ * value never goes into a title or an aria attribute.
  */
 export function MoneyField(props: FieldBase & { readonly value: string; readonly onChange: (value: string) => void }): ReactNode {
   const ids = useFieldIds(props.name);
+  const { visible } = useMoneyVisibility();
+  const [focused, setFocused] = useState(false);
   return (
     <FieldFrame props={props} ids={ids}>
       <span className="money-input">
         <input
           id={ids.id}
           name={props.name}
-          className="field-control"
+          className={visible || focused ? 'field-control' : 'field-control money-blur'}
           type="text"
-          inputMode="decimal"
+          inputMode="text"
           autoComplete="off"
           value={props.value}
           onChange={(event) => props.onChange(event.target.value)}
+          onFocus={() => setFocused(true)}
           onBlur={() => {
+            setFocused(false);
             const parsed = parseMoney(props.value);
             if (parsed.ok && parsed.value !== null) props.onChange(formatMoney(parsed.value));
           }}

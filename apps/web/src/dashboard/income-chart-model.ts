@@ -111,21 +111,25 @@ export function buildIncomeChart(summary: CareerSummary, today: string): ChartMo
 
   let salary: ChartLine | null = null;
   let salaryTicks: ChartTick[] = [];
-  if (steps.length > 0) {
-    const scale = ticks(Math.max(...steps.map((s) => s.monthlySalary)), toY);
+  const readable = steps.flatMap((s, i) => (s.monthlySalary === null ? [] : [{ step: s, monthlySalary: s.monthlySalary, x: toX(stepXs[i] ?? minX), next: i + 1 }]));
+  if (readable.length > 0) {
+    const scale = ticks(Math.max(...readable.map((r) => r.monthlySalary)), toY);
     salaryTicks = scale.list;
-    const points = steps.map((s, i) => ({
-      x: toX(stepXs[i] ?? minX),
-      y: toY(s.monthlySalary / scale.top),
-      year: Number(s.effectiveOn.slice(0, 4)),
-      value: s.monthlySalary,
-      estimated: s.estimated,
+    const points = readable.map((r) => ({
+      x: r.x,
+      y: toY(r.monthlySalary / scale.top),
+      year: Number(r.step.effectiveOn.slice(0, 4)),
+      value: r.monthlySalary,
+      estimated: r.step.estimated,
     }));
-    // Each step holds its level until the next change; the last one runs to the chart's end.
+    // Each step holds its level until the next change; the last one runs to the chart's end. A change whose amount is
+    // unreadable is not drawn: the level before it stops there, with no jump to a value nobody can read.
     const segments = points.map((p, i) => {
-      const next = points[i + 1];
-      const until = next ? next.x : toX(maxX - 0.5);
-      return { d: next ? `M${p.x},${p.y}H${until}V${next.y}` : `M${p.x},${p.y}H${Math.max(until, p.x)}`, dashed: p.estimated };
+      const nextIndex = readable[i]?.next ?? steps.length;
+      const nextStepX = stepXs[nextIndex];
+      const until = nextStepX === undefined ? toX(maxX - 0.5) : toX(nextStepX);
+      const nextPoint = steps[nextIndex]?.monthlySalary === null ? undefined : points[i + 1];
+      return { d: nextPoint ? `M${p.x},${p.y}H${until}V${nextPoint.y}` : `M${p.x},${p.y}H${Math.max(until, p.x)}`, dashed: p.estimated };
     });
     salary = { points, segments };
   }

@@ -1,17 +1,19 @@
 /**
- * "This year": net income so far against the year's target, the latest monthly salary and the number of skills. The
- * roadmap progress card joins it once roadmaps exist; until then nothing is shown for it.
+ * "This year": net income so far against the year's target, the monthly salary in force today (a planned future
+ * change does not count; an unreadable one says so) and the number of skills. The roadmap progress card joins it once
+ * roadmaps exist; until then nothing is shown for it.
  */
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import type { CareerSummary } from '../career/career-types';
+import { currentSalaryStep, type CareerSummary } from '../career/career-types';
+import { todayIso } from '../career/format-date';
 import { Money } from '../career/money-visibility';
 import { useI18n } from '../i18n';
 
 export function ThisYearCard({ summary, year }: { readonly summary: CareerSummary; readonly year: number }): ReactNode {
   const { t } = useI18n();
   const point = summary.incomeSeries.find((p) => p.year === year);
-  const latestSalary = summary.salarySteps.at(-1);
+  const latestSalary = currentSalaryStep(summary.salarySteps, todayIso());
   const actual = point?.actual.net ?? null;
   const target = point?.target.net ?? null;
   const percent = actual !== null && target !== null && target > 0 ? Math.round((actual / target) * 100) : null;
@@ -58,7 +60,7 @@ export function ThisYearCard({ summary, year }: { readonly summary: CareerSummar
           <div className="stat" data-id="this-year-salary">
             <dt>{t('dash.salaryNow')}</dt>
             <dd className="stat-value">
-              <Money value={latestSalary.monthlySalary} />
+              <Money value={latestSalary.monthlySalary} unreadable={latestSalary.unreadable} />
             </dd>
           </div>
         ) : null}

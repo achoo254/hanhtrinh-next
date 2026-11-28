@@ -1,5 +1,6 @@
 /**
- * Home for a signed-in person: the income chart and this year's card on top, the journey timeline below. With no
+ * Home for a signed-in person: the income chart and this year's card on top, then this year's plan and the
+ * milestones due in the next 30 days, the journey timeline below. With no
  * data at all yet, the first-run choice instead: fill in the forms, or connect your own AI.
  */
 import type { ReactNode } from 'react';
@@ -12,6 +13,7 @@ import { useLoader } from '../career/use-loader';
 import { CareerPage, LoadState } from '../components/career-page';
 import { useI18n } from '../i18n';
 import { IncomeChart } from './income-chart';
+import { PlanCards } from './plan-cards';
 import { ThisYearCard } from './this-year-card';
 import { Timeline } from './timeline';
 import { buildTimeline } from './timeline-model';
@@ -87,6 +89,7 @@ export function Dashboard(): ReactNode {
             <IncomeChart summary={loaded.data.summary} />
             <ThisYearCard summary={loaded.data.summary} year={year} />
           </div>
+          <PlanCards />
           <Timeline years={buildTimeline(loaded.data, year)} />
         </>
       )}

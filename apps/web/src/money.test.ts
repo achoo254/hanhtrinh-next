@@ -29,6 +29,24 @@ describe('parseMoney', () => {
     expect(value('12m')).toBe(12_000_000);
   });
 
+  it('reads a comma before a unit as the decimal mark and a dot as thousands, whatever the digit count', () => {
+    expect(value('0,500 tr')).toBe(500_000);
+    expect(value('1,250 tỷ')).toBe(1_250_000_000);
+    expect(value('2,500tr')).toBe(2_500_000);
+    expect(value('1,25 tỷ')).toBe(1_250_000_000);
+    expect(value('1.500k')).toBe(1_500_000);
+    expect(value('1.500tr')).toBe(1_500_000_000);
+    expect(value('1.250,5 tr')).toBe(1_250_500_000);
+    expect(value('2,5 triệu')).toBe(2_500_000);
+    for (const input of ['1,2,3 tr', '1.50.000k', '1,5.000tr', ',5tr', '1,2345k']) expect(value(input), input).toBe('invalid');
+  });
+
+  it('keeps reading dotted and comma groups of three without a unit as thousands', () => {
+    expect(value('35.000.000')).toBe(35_000_000);
+    expect(value('2,500')).toBe(2_500);
+    expect(value('1.250')).toBe(1_250);
+  });
+
   it('treats blank as no amount', () => {
     expect(parseMoney('')).toEqual({ ok: true, value: null });
     expect(parseMoney('   ')).toEqual({ ok: true, value: null });
@@ -60,5 +78,19 @@ describe('formatMoney', () => {
     expect(formatMoneyShort(500_000, 'en')).toBe('500K');
     expect(formatMoneyShort(35_000_000, 'zh-CN')).toBe('3500万');
     expect(formatMoneyShort(120_000_000, 'zh-CN')).toBe('1.2亿');
+  });
+
+  it('picks the unit after rounding, so an amount just under one never reads as a thousand of the smaller unit', () => {
+    expect(formatMoneyShort(999_950_000, 'vi')).toBe('1 tỷ');
+    expect(formatMoneyShort(999_999, 'vi')).toBe('1 tr');
+    expect(formatMoneyShort(999_949_999, 'vi')).toBe('999,9 tr');
+    expect(formatMoneyShort(999_950_000, 'en')).toBe('1B');
+    expect(formatMoneyShort(999_999, 'en')).toBe('1M');
+    expect(formatMoneyShort(99_999_500, 'zh-CN')).toBe('1亿');
+    expect(formatMoneyShort(99_990_000, 'zh-CN')).toBe('9999万');
+    expect(formatMoneyShort(950_000_000, 'vi')).toBe('950 tr');
+    expect(formatMoneyShort(999, 'vi')).toBe('999');
+    expect(formatMoneyShort(940, 'vi')).toBe('940');
+    expect(formatMoneyShort(0, 'en')).toBe('0');
   });
 });

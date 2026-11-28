@@ -1,9 +1,11 @@
 /**
  * Amounts are blurred until the person reveals them, and the choice lasts only for this browser tab's session
  * (sessionStorage): a new tab or a reopened browser starts hidden again. A hidden amount is also hidden from screen
- * readers: the blurred digits are aria-hidden and the accessible text says "hidden".
+ * readers: the blurred digits are aria-hidden and the accessible text says "hidden". Signing out forgets the choice, so
+ * the next person in this tab starts hidden.
  */
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useAccount } from '../account';
 import { useI18n } from '../i18n';
 import { formatMoney } from '../money';
 
@@ -25,14 +27,28 @@ interface MoneyVisibility {
 
 const MoneyVisibilityContext = createContext<MoneyVisibility | null>(null);
 
+function forgetVisible(): void {
+  try {
+    window.sessionStorage.removeItem(MONEY_VISIBLE_KEY);
+  } catch {
+    // Storage blocked: nothing was remembered.
+  }
+}
+
 export function MoneyVisibilityProvider({ children }: { readonly children: ReactNode }): ReactNode {
   const [visible, setVisible] = useState(storedVisible);
+  const signedOut = useAccount().me?.signedIn === false;
+  // Signed out: hide again, here and in the tab's storage.
+  if (signedOut && visible) setVisible(false);
+  useEffect(() => {
+    if (signedOut) forgetVisible();
+  }, [signedOut]);
   const toggle = useCallback(() => {
     setVisible((current) => {
       const next = !current;
       try {
         if (next) window.sessionStorage.setItem(MONEY_VISIBLE_KEY, '1');
-        else window.sessionStorage.removeItem(MONEY_VISIBLE_KEY);
+        else forgetVisible();
       } catch {
         // Not remembered when storage is blocked; the toggle still works for this page.
       }

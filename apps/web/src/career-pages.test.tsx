@@ -1,70 +1,11 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { ReactNode } from 'react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AccountProvider } from './account';
-import { MONEY_VISIBLE_KEY, MoneyVisibilityProvider } from './career/money-visibility';
-import { I18nProvider } from './i18n';
-import { Layout } from './layout';
+import { amounts, byDataId, dashboardRoutes, EMPTY_SUMMARY, findDataId, ME, mockApi, show } from './career-page-test-support';
+import { MONEY_VISIBLE_KEY } from './career/money-visibility';
 import { HomePage } from './pages/home-page';
 import { IncomePage } from './pages/income-page';
 import { SkillsPage } from './pages/records-pages';
 import { SalaryPage } from './pages/salary-page';
-
-type Handler = (body: unknown) => { readonly status?: number; readonly body?: unknown };
-
-const ME = { signedIn: true, signInAvailable: true, name: 'Lan Anh', picture: null, email: 'lan@example.com' };
-const EMPTY_SUMMARY = { incomeSeries: [], salarySteps: [], skillCount: 0 };
-
-/** fetch answering `"METHOD /path"` routes (JSON in, JSON out); /api/me is signed in unless given. Returns the mock. */
-function mockApi(routes: Readonly<Record<string, Handler>>): ReturnType<typeof vi.fn> {
-  const fetchMock = vi.fn(async (path: string, init: RequestInit = {}) => {
-    const key = `${init.method ?? 'GET'} ${path}`;
-    const signedInMe: Handler = () => ({ body: ME });
-    const handler = routes[key] ?? (key === 'GET /api/me' ? signedInMe : undefined);
-    if (!handler) return new Response(JSON.stringify({ error: 'not-found' }), { status: 404 });
-    const { status = 200, body = null } = handler(typeof init.body === 'string' ? JSON.parse(init.body) : undefined);
-    return status === 204 ? new Response(null, { status }) : new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-  });
-  vi.stubGlobal('fetch', fetchMock);
-  return fetchMock;
-}
-
-function show(path: string, page: ReactNode): void {
-  render(
-    <I18nProvider>
-      <AccountProvider>
-        <MoneyVisibilityProvider>
-          <MemoryRouter initialEntries={[path]}>
-            <Layout>
-              <Routes>
-                <Route path="*" element={page} />
-              </Routes>
-            </Layout>
-          </MemoryRouter>
-        </MoneyVisibilityProvider>
-      </AccountProvider>
-    </I18nProvider>,
-  );
-}
-
-const byDataId = (id: string): HTMLElement => {
-  const element = document.querySelector<HTMLElement>(`[data-id="${id}"]`);
-  if (!element) throw new Error(`no [data-id=${id}]`);
-  return element;
-};
-const findDataId = (id: string): Promise<HTMLElement> => waitFor(() => byDataId(id));
-
-const amounts = (net: number | null) => ({ gross: null, net, bonus: null, side: null });
-
-function dashboardRoutes(summary: unknown): Record<string, Handler> {
-  return {
-    'GET /api/summary': () => ({ body: summary }),
-    'GET /api/positions': () => ({ body: { items: [] } }),
-    'GET /api/skills': () => ({ body: { items: [] } }),
-    'GET /api/journal': () => ({ body: { items: [] } }),
-  };
-}
 
 beforeEach(() => window.sessionStorage.clear());
 afterEach(() => {
@@ -198,7 +139,7 @@ describe('forms', () => {
     const puts: unknown[] = [];
     mockApi({
       'GET /api/income-years': () => ({ body: { items: [] } }),
-      'PUT /api/income-years/2023': (body) => {
+      'PUT /api/income-years/2023?create=1': (body) => {
         puts.push(body);
         return { body: { year: 2023, estimated: false, grossActual: null, grossTarget: null, netActual: 420_000_000, netTarget: null, bonusActual: null, bonusTarget: null, sideActual: null, sideTarget: null } };
       },

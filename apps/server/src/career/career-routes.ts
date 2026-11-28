@@ -2,7 +2,7 @@
  * REST for the career data of the signed-in account. Every route needs a session, answers `Cache-Control: no-store`
  * and goes through the owner-scoped repositories. Another account's id answers 404 exactly like a missing one, so ids
  * reveal nothing. Errors: 400 `invalid-input` (with the first offending `field`) or `invalid-json`, 401
- * `sign-in-required`, 404 `not-found` / `position-not-found`, 409 `slug-taken` or `too-many-records` (with `limit`),
+ * `sign-in-required`, 404 `not-found` / `position-not-found`, 409 `slug-taken` or `too-many-records` (with `limit`) or `year-exists`,
  * 413 `payload-too-large`, 429 `too-many-writes` (more than CAREER_WRITES_PER_MINUTE writes of one account).
  * Income years and salary changes with an amount that cannot be decrypted carry `unreadable: true`, that amount null.
  *
@@ -28,7 +28,7 @@ import { HttpError } from '../http-error';
 import type { CareerCollection, CareerContext } from './career-context';
 import { careerSummary } from './career-summary';
 import { goalsRoutes } from './goals-routes';
-import { getIncomeYear, listIncomeYears, removeIncomeYear, salaryChangesRepository, upsertIncomeYear } from './income-repository';
+import { createIncomeYear, getIncomeYear, listIncomeYears, removeIncomeYear, salaryChangesRepository, upsertIncomeYear } from './income-repository';
 import { createAchievement, listAchievements, positionsRepository, removeAchievement, updateAchievement } from './positions-repository';
 import { getOrCreateProfile, updateProfile } from './profile-repository';
 import { certificationsRepository, journalRepository, skillsRepository } from './records-repository';
@@ -194,10 +194,12 @@ export function careerRoutes(config: ServerConfig, db: Db, cipher: MoneyCipher):
   router.get('/api/income-years/:year', async (req, res) => {
     res.json(found(await getIncomeYear(contextOf(res), yearParam(req.params.year))));
   });
+  // `?create=1`: add a new year only, 409 `year-exists` instead of merging into a year already recorded.
   router.put('/api/income-years/:year', async (req, res) => {
     const year = yearParam(req.params.year);
     const input = parseBody(IncomeYearUpsert, req.body);
-    res.json(await upsertIncomeYear(contextOf(res), year, input));
+    const save = req.query.create === '1' ? createIncomeYear : upsertIncomeYear;
+    res.json(await save(contextOf(res), year, input));
   });
   router.delete('/api/income-years/:year', async (req, res) => {
     if (!(await removeIncomeYear(contextOf(res), yearParam(req.params.year)))) throw new HttpError(404, 'not-found');

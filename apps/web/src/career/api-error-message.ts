@@ -14,14 +14,20 @@ const CODE_MESSAGES: Readonly<Record<string, MessageKey>> = {
   'not-found': 'error.notFound',
   'sign-in-required': 'error.signIn',
   'payload-too-large': 'error.tooLarge',
+  'year-exists': 'income.yearExists',
   malformed: 'error.malformed',
 };
 
-/** The request field a 400 `invalid-input` names, if any. */
+/**
+ * The request field a 400 `invalid-input` names, if any. A path into a list or object ("tags.0") is its top field
+ * ("tags"), the one a form has a control for.
+ */
 export function invalidField(error: unknown): string | null {
   if (!(error instanceof ApiError) || error.status !== 400) return null;
   const field = error.extra.field;
-  return typeof field === 'string' && field !== '' ? field : null;
+  if (typeof field !== 'string') return null;
+  const top = field.split('.')[0] ?? '';
+  return top === '' ? null : top;
 }
 
 export function errorMessage(error: unknown, t: Translate): string {

@@ -102,9 +102,19 @@ export interface IncomePoint {
 export interface SalaryStep {
   readonly id: string;
   readonly effectiveOn: string;
-  readonly monthlySalary: number;
+  /** Null only when unreadable. */
+  readonly monthlySalary: number | null;
   readonly reason: SalaryChangeReason;
   readonly estimated: boolean;
+  readonly unreadable: boolean;
+}
+
+/**
+ * The salary in force on `today` (YYYY-MM-DD): the latest step that has taken effect, unreadable or not. A step dated
+ * after today is a planned change, not the current pay. `steps` are oldest first, as the API sends them.
+ */
+export function currentSalaryStep(steps: readonly SalaryStep[], today: string): SalaryStep | null {
+  return steps.findLast((step) => step.effectiveOn <= today) ?? null;
 }
 
 export interface CareerSummary {
@@ -270,11 +280,16 @@ export function readSummary(value: unknown): CareerSummary {
         target: readAmounts(p.target),
       };
     }),
-    salarySteps: steps.flatMap((item: unknown) => {
+    salarySteps: steps.map((item: unknown) => {
       const s = record(item, 'salary step');
-      const monthlySalary = intOrNull(s, 'monthlySalary');
-      if (monthlySalary === null) return [];
-      return [{ id: str(s, 'id'), effectiveOn: str(s, 'effectiveOn'), monthlySalary, reason: oneOf(s, 'reason', SALARY_CHANGE_REASONS), estimated: bool(s, 'estimated') }];
+      return {
+        id: str(s, 'id'),
+        effectiveOn: str(s, 'effectiveOn'),
+        monthlySalary: intOrNull(s, 'monthlySalary'),
+        reason: oneOf(s, 'reason', SALARY_CHANGE_REASONS),
+        estimated: bool(s, 'estimated'),
+        unreadable: bool(s, 'unreadable'),
+      };
     }),
     skillCount: intOrNull(o, 'skillCount') ?? 0,
   };
