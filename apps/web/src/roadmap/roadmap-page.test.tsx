@@ -16,7 +16,8 @@ const ME = { signedIn: true, signInAvailable: true, name: 'Lan Anh', picture: nu
 function mockApi(routes: Readonly<Record<string, Handler>>): ReturnType<typeof vi.fn> {
   const fetchMock = vi.fn(async (path: string, init: RequestInit = {}) => {
     const key = `${init.method ?? 'GET'} ${path}`;
-    const handler = routes[key] ?? (key === 'GET /api/me' ? () => ({ body: ME }) : undefined);
+    const signedInMe: Handler = () => ({ body: ME });
+    const handler = routes[key] ?? (key === 'GET /api/me' ? signedInMe : undefined);
     if (!handler) return new Response(JSON.stringify({ error: 'not-found' }), { status: 404 });
     const { status = 200, body = null } = handler(typeof init.body === 'string' ? JSON.parse(init.body) : undefined);
     return status === 204 ? new Response(null, { status }) : new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
