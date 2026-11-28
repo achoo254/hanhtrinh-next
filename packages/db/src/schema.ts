@@ -221,3 +221,102 @@ export const journalEntries = pgTable(
   },
   (t) => [index('journal_entries_account_idx').on(t.accountId, t.happenedOn)],
 );
+
+// Roadmap ---------------------------------------------------------------------------------------------------------------
+
+/** How far ahead a goal looks, in years. */
+export const GOAL_HORIZONS = [1, 3, 5] as const;
+/** What a goal is measured by: a job title, an income, a skill level, or (other) its own milestones. */
+export const GOAL_KINDS = ['position', 'income', 'skill', 'other'] as const;
+/** Which yearly income an income goal is measured on. */
+export const GOAL_INCOME_FIELDS = ['net', 'gross'] as const;
+export const MILESTONE_STATUSES = ['todo', 'done', 'dropped'] as const;
+
+/**
+ * A goal for a target year. Its criterion lives in the columns of its kind (the others stay null): `income` names
+ * the income field and a threshold, encrypted like every amount (so the id is made by the server, the ciphertext is
+ * bound to it); `position` a job title; `skill` a skill name and level. `other` is measured by its milestones.
+ */
+export const goals = pgTable(
+  'goals',
+  {
+    id: uuid('id').primaryKey(),
+    accountId: ownerAccountId(),
+    /** One of GOAL_HORIZONS. */
+    horizon: smallint('horizon').notNull(),
+    targetYear: integer('target_year').notNull(),
+    /** One of GOAL_KINDS. */
+    kind: text('kind').notNull(),
+    title: text('title').notNull(),
+    description: text('description'),
+    /** One of GOAL_INCOME_FIELDS. */
+    incomeField: text('income_field'),
+    incomeThreshold: text('income_threshold'),
+    positionTitle: text('position_title'),
+    skillName: text('skill_name'),
+    skillLevel: smallint('skill_level'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('goals_account_idx').on(t.accountId, t.targetYear),
+    // Target of the composite foreign keys below: milestones and carry-overs only name a goal of their own account.
+    unique('goals_account_id_id_unique').on(t.accountId, t.id),
+    check('goals_horizon_allowed', sql`${t.horizon} in (${sql.raw(GOAL_HORIZONS.join(', '))})`),
+    check('goals_kind_allowed', sql`${t.kind} in (${sqlList(GOAL_KINDS)})`),
+    check('goals_income_field_allowed', sql`${t.incomeField} is null or ${t.incomeField} in (${sqlList(GOAL_INCOME_FIELDS)})`),
+    check(
+      'goals_skill_level_range',
+      sql`${t.skillLevel} is null or ${t.skillLevel} between ${sql.raw(String(SKILL_LEVEL_MIN))} and ${sql.raw(String(SKILL_LEVEL_MAX))}`,
+    ),
+    check(
+      'goals_criteria_present',
+      sql`(${t.kind} <> 'income' or (${t.incomeField} is not null and ${t.incomeThreshold} is not null))
+        and (${t.kind} <> 'position' or ${t.positionTitle} is not null)
+        and (${t.kind} <> 'skill' or (${t.skillName} is not null and ${t.skillLevel} is not null))`,
+    ),
+  ],
+);
+
+/** A step towards a goal, due on a date. */
+export const milestones = pgTable(
+  'milestones',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    accountId: ownerAccountId(),
+    /** A goal of the same account (composite foreign key below); deleting it deletes its milestones. */
+    goalId: uuid('goal_id').notNull(),
+    title: text('title').notNull(),
+    dueOn: date('due_on', { mode: 'string' }).notNull(),
+    /** One of MILESTONE_STATUSES. */
+    status: text('status').notNull(),
+    note: text('note'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('milestones_account_due_idx').on(t.accountId, t.dueOn),
+    index('milestones_goal_idx').on(t.accountId, t.goalId),
+    foreignKey({ name: 'milestones_goal_fk', columns: [t.accountId, t.goalId], foreignColumns: [goals.accountId, goals.id] }).onDelete('cascade'),
+    check('milestones_status_allowed', sql`${t.status} in (${sqlList(MILESTONE_STATUSES)})`),
+  ],
+);
+
+/** A goal moved to the next year because it was not reached in time, and why. */
+export const goalCarryOvers = pgTable(
+  'goal_carry_overs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    accountId: ownerAccountId(),
+    goalId: uuid('goal_id').notNull(),
+    fromYear: integer('from_year').notNull(),
+    toYear: integer('to_year').notNull(),
+    reason: text('reason').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('goal_carry_overs_goal_idx').on(t.accountId, t.goalId),
+    foreignKey({ name: 'goal_carry_overs_goal_fk', columns: [t.accountId, t.goalId], foreignColumns: [goals.accountId, goals.id] }).onDelete('cascade'),
+    check('goal_carry_overs_years_in_order', sql`${t.toYear} > ${t.fromYear}`),
+  ],
+);
