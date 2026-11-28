@@ -4,9 +4,9 @@
   "shortName": "Hành Trình",
   "description": "Kho trí nhớ sự nghiệp của bạn: công việc, thu nhập, kỹ năng và kế hoạch các năm tới, ở một chỗ.",
   "colors": {
-    "primary": "#b4470f",
-    "background": "#fbf7f2",
-    "backgroundDark": "#16110d"
+    "primary": "#6e56cf",
+    "background": "#f9f9fb",
+    "backgroundDark": "#111113"
   },
   "icon": "brand/icon.svg",
   "iconMaskable": "brand/icon-maskable.svg",

@@ -61,8 +61,8 @@ describe("resolveThemes", () => {
 	it("parses the real tokens.css with identical dark blocks", () => {
 		const css = readFileSync(TOKENS_FILE, "utf8");
 		const themes = resolveThemes(css);
-		expect(themes.light.get("--c-primary")).toBe("#a8420e");
-		expect(themes.dark.get("--c-primary")).toBe("#ff9e5e");
+		expect(themes.light.get("--c-primary")).toBe("#6550b9");
+		expect(themes.dark.get("--c-primary")).toBe("#baa7ff");
 		expect(diffDarkBlocks(themes)).toEqual([]);
 	});
 });
