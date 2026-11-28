@@ -1,0 +1,7 @@
+# Fonts and generated icons are binary: never convert line endings.
+*.ttf binary
+*.woff2 binary
+*.png binary
+*.ico binary
+*.jpg binary
+*.webp binary

@@ -1,0 +1,47 @@
+import type { Db } from '@hanhtrinh/db';
+import express, { type ErrorRequestHandler, type Express } from 'express';
+import { rateLimit } from 'express-rate-limit';
+import helmet from 'helmet';
+import { accountDeletedRoute } from './auth/account-deleted';
+import { authRoutes } from './auth/auth-routes';
+import { requireAllowedOrigin } from './auth/origin-check';
+import type { ServerConfig } from './config';
+import { HttpError } from './http-error';
+
+export interface AppDeps {
+  readonly config: ServerConfig;
+  readonly db: Db;
+}
+
+export function createApp({ config, db }: AppDeps): Express {
+  const app = express();
+  app.disable('x-powered-by');
+  // nginx in front (one hop): req.ip is the visitor, for the rate limits.
+  app.set('trust proxy', 'loopback');
+  app.use(helmet({ contentSecurityPolicy: false }));
+
+  app.get('/healthz', (_req, res) => {
+    res.type('text/plain').send('ok');
+  });
+
+  // Sign-in round trips per IP: generous, because mobile carriers and offices put many people behind one address.
+  const signInLimit = rateLimit({ windowMs: 15 * 60_000, limit: 100, standardHeaders: 'draft-8', legacyHeaders: false });
+  app.use(['/auth/login', '/auth/callback'], signInLimit);
+  // The IdP's account-deletion notice comes server to server, without an Origin: ahead of the same-origin check.
+  app.use(accountDeletedRoute(config, db));
+  app.use(requireAllowedOrigin(config.allowedOrigins));
+  app.use(authRoutes(config, db));
+
+  app.use('/api', (_req, _res, next) => next(new HttpError(404, 'not-found')));
+
+  const errors: ErrorRequestHandler = (error, _req, res, _next) => {
+    if (error instanceof HttpError) {
+      res.status(error.status).json({ error: error.code, ...error.extra });
+      return;
+    }
+    console.error('request failed', error instanceof Error ? error.message : String(error));
+    res.status(500).json({ error: 'server-error' });
+  };
+  app.use(errors);
+  return app;
+}

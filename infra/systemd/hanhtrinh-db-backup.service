@@ -1,0 +1,18 @@
+# /etc/systemd/system/hanhtrinh-db-backup.service — dumps the hanhtrinh database to /var/www/hanhtrinh/backups and
+# keeps the newest 14 (infra/backup-hanhtrinh-db.sh). Run daily by hanhtrinh-db-backup.timer.
+[Unit]
+Description=Back up the Hanh Trinh database
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=hanhtrinh
+Group=hanhtrinh
+WorkingDirectory=/var/www/hanhtrinh/app
+ExecStart=/bin/bash /var/www/hanhtrinh/app/infra/backup-hanhtrinh-db.sh
+UMask=0027
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/www/hanhtrinh/backups

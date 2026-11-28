@@ -1,0 +1,18 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.DS_Store
+
+# Dev database (PGlite) of a local run.
+.data/
+
+# Environment files hold secrets; production env lives on iCloud "ENV production/hanhtrinh/".
+.env
+.env.*
+!.env.example
+
+# Shared agent settings live in the hoandat-app workspace (repos-claude/hanhtrinh-next/), never in this public repo.
+/.claude/
+test-results/
+playwright-report/

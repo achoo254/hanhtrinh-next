@@ -1,0 +1,41 @@
+// Self-hosted font with the Vietnamese subset (no font CDN: the CSP allows only 'self').
+import '@fontsource/be-vietnam-pro/400.css';
+import '@fontsource/be-vietnam-pro/600.css';
+import '@fontsource/be-vietnam-pro/800.css';
+// The shared tokens and shell (header, footer, cards, light and dark), then the app's own colours and rules.
+import '@achoo254/app-shell/tokens.css';
+import '@achoo254/app-shell/app-shell.css';
+import './styles/tokens.css';
+import './styles/app.css';
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter, Route, Routes } from 'react-router';
+import { AccountProvider } from './account';
+import { I18nProvider } from './i18n';
+import { Layout } from './layout';
+import { HomePage } from './pages/home-page';
+import { PrivacyPage, TermsPage } from './pages/legal-pages';
+import { LoginPage } from './pages/login-page';
+import { NotFound } from './pages/not-found';
+
+const container = document.getElementById('root');
+if (!container) throw new Error('#root missing in index.html');
+createRoot(container).render(
+  <StrictMode>
+    <I18nProvider>
+      <AccountProvider>
+        <BrowserRouter>
+          <Layout>
+            <Routes>
+              <Route path="/" element={<HomePage />} />
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/privacy" element={<PrivacyPage />} />
+              <Route path="/terms" element={<TermsPage />} />
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </Layout>
+        </BrowserRouter>
+      </AccountProvider>
+    </I18nProvider>
+  </StrictMode>,
+);

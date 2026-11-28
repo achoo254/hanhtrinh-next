@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    // Vite loads its config natively: relative imports carry their extension.
+    "allowImportingTsExtensions": true
+  },
+  "include": ["vite.config.ts", "vite-brand.ts", "*.test.ts", "../../scripts/brand-options.ts"]
+}

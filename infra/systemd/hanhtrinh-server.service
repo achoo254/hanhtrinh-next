@@ -1,0 +1,30 @@
+# /etc/systemd/system/hanhtrinh-server.service — the Hành Trình API (sign-in, account, the app's data). Runs the
+# database migrations at start.
+[Unit]
+Description=Hanh Trinh API server
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+
+[Service]
+User=hanhtrinh
+Group=hanhtrinh
+# NODE_ENV=production, PORT=4880, PUBLIC_URL, DATABASE_URL, AUTH_*: never in the repo (docs/deployment-guide.md).
+EnvironmentFile=/etc/hanhtrinh/production.env
+# IPv6 egress on .65 is broken and IPv4 connects can take over 2 s, so Node's default happy eyeballs (250 ms per
+# address) times out on outbound calls: try IPv4 first and give each address 2.5 s.
+Environment="NODE_OPTIONS=--dns-result-order=ipv4first --network-family-autoselection-attempt-timeout=2500"
+WorkingDirectory=/var/www/hanhtrinh/app
+ExecStart=/opt/node22/bin/node --enable-source-maps apps/server/dist/server.mjs
+Restart=on-failure
+RestartSec=3
+# Keep the server modest on the shared box.
+MemoryMax=384M
+CPUQuota=100%
+UMask=0027
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

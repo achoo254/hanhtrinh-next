@@ -1,0 +1,33 @@
+{
+  "name": "hanhtrinh-next",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.9.0",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @hanhtrinh/server --filter @hanhtrinh/web dev",
+    "build": "pnpm -r --if-present build",
+    "lint": "eslint . --max-warnings=0 && pnpm check:brand && pnpm check:tokens",
+    "typecheck": "tsc --noEmit -p tsconfig.json && pnpm -r --if-present typecheck",
+    "test": "vitest run --maxWorkers=2",
+    "check:brand": "check-brand --config brand.config.json --dir apps --dir packages --skip-dir dist --skip-dir generated --source-file '\\.(ts|tsx|js|mjs|html)$' --code-file '\\.(ts|tsx|js|mjs)$' --test-file '\\.(test|spec)\\.(ts|tsx)$' --jsx-text --skip-comment-lines --hint 'read it from apps/web/src/brand.ts'",
+    "check:tokens": "tsx scripts/check-tokens.ts",
+    "brand:gen": "tsx scripts/brand-gen.ts"
+  },
+  "devDependencies": {
+    "@achoo254/brand": "github:achoo254/shared-next#v0.12.0&path:/packages/brand",
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.0.0",
+    "apca-w3": "^0.1.9",
+    "eslint": "^10.11.0",
+    "eslint-plugin-jsx-a11y": "6.10.2",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "playwright-core": "^1.64.1",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.70.1",
+    "vitest": "^5.0.2"
+  }
+}

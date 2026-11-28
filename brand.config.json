@@ -1,0 +1,25 @@
+{
+  "$schema": "./node_modules/@achoo254/brand/brand.config.schema.json",
+  "appName": "Hành Trình",
+  "shortName": "Hành Trình",
+  "description": "Kho trí nhớ sự nghiệp của bạn: công việc, thu nhập, kỹ năng và kế hoạch các năm tới, ở một chỗ.",
+  "colors": {
+    "primary": "#b4470f",
+    "background": "#fbf7f2",
+    "backgroundDark": "#16110d"
+  },
+  "icon": "brand/icon.svg",
+  "iconMaskable": "brand/icon-maskable.svg",
+  "webInstall": true,
+  "appIds": {
+    "ios": "com.hoandat.hanhtrinh"
+  },
+  "urlScheme": "com.hoandat.hanhtrinh",
+  "primaryTenant": {
+    "domain": "hoandat.com",
+    "issuer": "https://auth.hoandat.com"
+  },
+  "hostTemplates": {
+    "web": "hanhtrinh.{domain}"
+  }
+}

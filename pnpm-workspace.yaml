@@ -1,0 +1,12 @@
+packages:
+  - apps/*
+  - packages/*
+
+# pnpm 11 runs no install script unless the package is listed here.
+allowBuilds:
+  esbuild: true
+
+# body-parser below 2.4.0 has a denial-of-service advisory (GHSA-27r3-jxmh-p828); express 5 still allows
+# the older 2.x, so pin the fixed release until express requires it itself.
+overrides:
+  body-parser: ^2.4.0

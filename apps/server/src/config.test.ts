@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { loadConfig } from './config';
+
+const PRODUCTION = {
+  NODE_ENV: 'production',
+  PORT: '4880',
+  PUBLIC_URL: 'https://hanhtrinh.hoandat.com',
+  DATABASE_URL: 'postgres://localhost:5432/hanhtrinh',
+  AUTH_CLIENT_SECRET: 'x'.repeat(40),
+};
+
+describe('loadConfig', () => {
+  it('runs in dev with nothing set: PGlite, sign-in off, the dev web origin allowed', () => {
+    const config = loadConfig({});
+    expect(config.port).toBe(5336);
+    expect(config.databaseUrl).toBeUndefined();
+    expect(config.auth).toBeNull();
+    expect(config.allowedOrigins).toContain('http://localhost:5337');
+  });
+
+  it('takes a complete production env: sign-in on with the hanhtrinh-web client, only the public origin allowed', () => {
+    const config = loadConfig(PRODUCTION);
+    expect(config.port).toBe(4880);
+    expect(config.auth).toEqual({
+      issuer: 'https://auth.hoandat.com',
+      clientId: 'hanhtrinh-web',
+      clientSecret: PRODUCTION.AUTH_CLIENT_SECRET,
+      redirectUri: 'https://hanhtrinh.hoandat.com/auth/callback',
+    });
+    expect(config.allowedOrigins).toEqual(['https://hanhtrinh.hoandat.com']);
+  });
+
+  it.each(['DATABASE_URL', 'AUTH_CLIENT_SECRET', 'PUBLIC_URL'] as const)('fails fast in production without %s', (key) => {
+    const env: Record<string, string | undefined> = { ...PRODUCTION, [key]: undefined };
+    expect(() => loadConfig(env)).toThrow(new RegExp(`${key}.*required in production`));
+  });
+
+  it('refuses a plain-http public URL in production and a short client secret anywhere', () => {
+    expect(() => loadConfig({ ...PRODUCTION, PUBLIC_URL: 'http://hanhtrinh.hoandat.com' })).toThrow(/https/);
+    expect(() => loadConfig({ AUTH_CLIENT_SECRET: 'short' })).toThrow(/AUTH_CLIENT_SECRET/);
+  });
+
+  it('refuses a plain-http issuer except on loopback outside production', () => {
+    expect(() => loadConfig({ AUTH_ISSUER: 'http://auth.example' })).toThrow(/AUTH_ISSUER/);
+    expect(loadConfig({ AUTH_ISSUER: 'http://127.0.0.1:9000' }).nodeEnv).toBe('development');
+  });
+});

@@ -1,0 +1,84 @@
+/* =====================================================================
+   HÀNH TRÌNH DESIGN TOKENS
+   The app's colours on top of the shared tokens of @achoo254/app-shell
+   (tokens.css, imported first in main.tsx: spacing, radius, motion and the
+   slate scale for everything not named here). Warm paper and ink with a
+   terracotta road colour, in light and dark.
+
+   This file is the only place in apps/web/src that may hold colour
+   literals or raw px spacing: `pnpm check:tokens` scans everything else,
+   checks the text/background pairs of scripts/check-tokens/contrast-pairs.ts
+   in both themes, and fails when the two dark blocks drift apart.
+
+   Blocks: [1] light (default) · [2] dark via OS preference unless
+   data-theme="light" · [3] dark forced by data-theme="dark" (the shared
+   theme switch in the footer). Blocks [2] and [3] must stay identical.
+   ===================================================================== */
+
+/* [1] light (default) + theme-independent values */
+:root {
+	--font-sans: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto,
+		sans-serif;
+
+	color-scheme: light;
+	--c-bg: #fbf7f2;
+	--c-grid: #efe6db;
+	--c-surface: #ffffff;
+	--c-surface-subtle: #f7f0e7;
+	--c-text: #2a1f17;
+	--c-text-muted: #6b5848;
+	--c-icon-muted: #6b5848;
+	--c-border-strong: #9a8471;
+	--c-border: #dccbb8;
+	--c-border-subtle: #e8dccd;
+	--c-primary: #a8420e;
+	--c-primary-solid: #b4470f;
+	--c-primary-solid-hover: #973a0b;
+	--c-on-primary: #ffffff;
+	--c-accent: #8a5a00;
+	--c-warning: #8a5a00;
+}
+
+/* [2] dark via OS preference */
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme="light"]) {
+		color-scheme: dark;
+		--c-bg: #16110d;
+		--c-grid: #241c16;
+		--c-surface: #1e1712;
+		--c-surface-subtle: #1a140f;
+		--c-text: #f4ebe1;
+		--c-text-muted: #c2b2a2;
+		--c-icon-muted: #c2b2a2;
+		--c-border-strong: #8c7866;
+		--c-border: #4a3b2f;
+		--c-border-subtle: #3a2e25;
+		--c-primary: #ff9e5e;
+		--c-primary-solid: #b4470f;
+		--c-primary-solid-hover: #973a0b;
+		--c-on-primary: #ffffff;
+		--c-accent: #f0b84a;
+		--c-warning: #f0b84a;
+	}
+}
+
+/* [3] dark forced by the theme switch */
+:root[data-theme="dark"] {
+	color-scheme: dark;
+	--c-bg: #16110d;
+	--c-grid: #241c16;
+	--c-surface: #1e1712;
+	--c-surface-subtle: #1a140f;
+	--c-text: #f4ebe1;
+	--c-text-muted: #c2b2a2;
+	--c-icon-muted: #c2b2a2;
+	--c-border-strong: #8c7866;
+	--c-border: #4a3b2f;
+	--c-border-subtle: #3a2e25;
+	--c-primary: #ff9e5e;
+	--c-primary-solid: #b4470f;
+	--c-primary-solid-hover: #973a0b;
+	--c-on-primary: #ffffff;
+	--c-accent: #f0b84a;
+	--c-warning: #f0b84a;
+}
