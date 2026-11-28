@@ -98,9 +98,7 @@ export const careerVi = {
   'empty.ai.cta': 'Xem cách nối',
 
   'connect.title': 'Nối AI của bạn',
-  'connect.lede': 'Sắp có: bạn tạo token cá nhân ở đây (chỉ đọc, hoặc đọc và ghi; thu hồi được), rồi chép một lệnh để Claude Code nối vào kho của bạn qua MCP.',
   'connect.how': 'Khi đã nối, bạn chỉ cần kể (đưa CV cũ, hồ sơ LinkedIn hay kể một mạch), AI tách thành từng mục và ghi vào đây để bạn duyệt lại.',
-  'connect.meanwhile': 'Trong lúc chờ, bạn có thể tự điền form.',
 
   'positions.title': 'Công việc',
   'positions.lede': 'Công ty, vị trí, thời gian, lý do chuyển việc, cùng dự án và thành tích ở mỗi nơi.',
@@ -296,9 +294,7 @@ export const careerEn: Readonly<Record<CareerMessageKey, string>> = {
   'empty.ai.cta': 'See how to connect',
 
   'connect.title': 'Connect your AI',
-  'connect.lede': 'Coming soon: create a personal token here (read-only, or read and write; revocable), then copy one command so Claude Code connects to your memory through MCP.',
   'connect.how': 'Once connected, just tell it (an old CV, a LinkedIn profile, or the story in one go); the AI splits it into entries and records them here for you to review.',
-  'connect.meanwhile': 'Meanwhile, you can fill in the forms yourself.',
 
   'positions.title': 'Jobs',
   'positions.lede': 'Company, role, dates, why you moved on, and the projects and achievements of each.',
@@ -492,9 +488,7 @@ export const careerZhCN: Readonly<Record<CareerMessageKey, string>> = {
   'empty.ai.cta': '查看连接方法',
 
   'connect.title': '连接你的 AI',
-  'connect.lede': '即将推出：在这里创建个人令牌（只读，或读写；可随时吊销），然后复制一条命令，让 Claude Code 通过 MCP 连接你的记忆库。',
   'connect.how': '连接后，你只需讲述（旧简历、LinkedIn 资料，或一口气讲完），AI 会拆分成条目并记录到这里，供你审核。',
-  'connect.meanwhile': '在此之前，你可以自己填写表单。',
 
   'positions.title': '工作',
   'positions.lede': '公司、职位、时间、离职原因，以及每份工作的项目和成就。',

@@ -1,4 +1,5 @@
 import { careerEn, careerVi, careerZhCN } from './messages-career';
+import { connectEn, connectVi, connectZhCN } from './messages-connect';
 import { roadmapEn, roadmapVi, roadmapZhCN } from './messages-roadmap';
 
 /** Every UI string, Vietnamese first (the default), then English and Simplified Chinese, the three languages of the shared shell. `{name}` placeholders are filled by `t`. */
@@ -26,6 +27,7 @@ const vi = {
   'notFound.back': 'Về trang chủ',
   ...careerVi,
   ...roadmapVi,
+  ...connectVi,
 } as const;
 
 export type MessageKey = keyof typeof vi;
@@ -54,6 +56,7 @@ const en: Readonly<Record<MessageKey, string>> = {
   'notFound.back': 'Back home',
   ...careerEn,
   ...roadmapEn,
+  ...connectEn,
 };
 
 const zhCN: Readonly<Record<MessageKey, string>> = {
@@ -80,6 +83,7 @@ const zhCN: Readonly<Record<MessageKey, string>> = {
   'notFound.back': '返回首页',
   ...careerZhCN,
   ...roadmapZhCN,
+  ...connectZhCN,
 };
 
 export type Locale = 'vi' | 'en' | 'zh-CN';

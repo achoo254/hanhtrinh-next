@@ -1,0 +1,53 @@
+/* The "Connect AI" page: the token shown once and the command to copy. Colours and spacing only from the tokens. */
+
+.token-created {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+	border-color: var(--c-primary);
+}
+
+.secret-block {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-2);
+}
+
+.secret-label {
+	margin: 0;
+	font-size: 0.9375rem;
+}
+
+/* Long tokens and commands wrap anywhere, so nothing scrolls out of sight on a narrow screen. */
+.secret-text {
+	box-sizing: border-box;
+	width: 100%;
+	margin: 0;
+	padding: var(--space-3) var(--space-4);
+	border: 1px solid var(--c-border);
+	border-radius: var(--radius-md);
+	background: var(--c-surface-subtle);
+	color: var(--c-text);
+	font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+	font-size: 0.875rem;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	user-select: all;
+}
+
+.copy-action {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+}
+
+.copy-status {
+	color: var(--c-text-muted);
+	font-size: 0.875rem;
+}
+
+.copy-action .form-error {
+	margin: 0;
+}

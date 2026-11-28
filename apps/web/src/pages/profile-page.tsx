@@ -1,6 +1,5 @@
 /** /profile: display name, headline, bio and the link name (slug) of the later public CV page. */
 import { useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
 import { getProfile, updateProfile, type ProfileInput } from '../career/career-api';
 import type { Profile } from '../career/career-types';
 import { useLoader } from '../career/use-loader';
@@ -76,25 +75,6 @@ export function ProfilePage(): ReactNode {
   return (
     <CareerPage id="profile" title={t('profile.title')} lede={t('profile.lede')}>
       {loaded.state === 'ready' ? <ProfileForm profile={loaded.data} saved={reload} /> : <LoadState loaded={loaded} onRetry={reload} />}
-    </CareerPage>
-  );
-}
-
-/** /connect-ai: what connecting your own AI will do. Personal tokens and the MCP server come in a later release. */
-export function ConnectAiPage(): ReactNode {
-  const { t } = useI18n();
-  return (
-    <CareerPage id="connect-ai" title={t('connect.title')}>
-      <div className="shell-card editor prose-block" data-id="connect-ai-soon">
-        <p>{t('connect.lede')}</p>
-        <p>{t('connect.how')}</p>
-        <p>
-          {t('connect.meanwhile')}{' '}
-          <Link to="/positions" data-id="connect-ai-form">
-            {t('empty.form.cta')}
-          </Link>
-        </p>
-      </div>
     </CareerPage>
   );
 }
