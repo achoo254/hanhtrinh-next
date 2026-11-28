@@ -4,9 +4,9 @@ import { brand } from './brand';
 import { DICTIONARIES, type Locale, type MessageKey } from './messages';
 
 export type { Locale, MessageKey };
-export const LOCALES = ['vi', 'en'] as const satisfies readonly Locale[];
+export const LOCALES = ['vi', 'en', 'zh-CN'] as const satisfies readonly Locale[];
 
-export const isLocale = (value: unknown): value is Locale => value === 'vi' || value === 'en';
+export const isLocale = (value: unknown): value is Locale => LOCALES.some((locale) => locale === value);
 
 export type Translate = (key: MessageKey, params?: Readonly<Record<string, string | number>>) => string;
 

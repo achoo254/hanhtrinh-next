@@ -1,4 +1,4 @@
-/** Every UI string, Vietnamese first (the default), English second. `{name}` placeholders are filled by `t`. */
+/** Every UI string, Vietnamese first (the default), then English and Simplified Chinese, the three languages of the shared shell. `{name}` placeholders are filled by `t`. */
 const vi = {
   'auth.unavailable': 'Đăng nhập tạm thời chưa dùng được. Bạn thử lại sau nhé.',
   'auth.failed': 'Đăng nhập không thành công. Hãy thử lại.',
@@ -49,6 +49,30 @@ const en: Readonly<Record<MessageKey, string>> = {
   'notFound.back': 'Back home',
 };
 
-export type Locale = 'vi' | 'en';
+const zhCN: Readonly<Record<MessageKey, string>> = {
+  'auth.unavailable': '登录暂时不可用，请稍后再试。',
+  'auth.failed': '登录没有成功，请重试。',
+  'home.eyebrow': '你的职业记忆库',
+  'home.title': '记下完整的工作历程，从此不必再靠脑子记',
+  'home.lede':
+    '工作、项目、每年的收入、技能和未来几年的计划，集中在一个只有你能看到的地方。你自己的 AI（Claude Code）通过 MCP 帮你记录并给出建议。',
+  'home.greeting': '你好，{name}',
+  'home.greetingNoName': '你好',
+  'home.signedInLede': '这里是你的职业记忆库。记录历程、收入、技能和计划的功能很快就会上线。',
+  'home.feature.journey.title': '历程',
+  'home.feature.journey.text': '公司、职位、项目、成就，以及每次换工作的原因。',
+  'home.feature.income.title': '收入',
+  'home.feature.income.text': '每年的税前、税后和奖金，实际与目标对比。金额在服务器上加密保存。',
+  'home.feature.plan.title': '计划',
+  'home.feature.plan.text': '1 年、3 年、5 年的目标拆成一个个里程碑，进度自动计算。',
+  'signIn.title': '登录，打开你的记忆库',
+  'signIn.lead': '每个人只能看到自己的数据。',
+  'privacy.title': '隐私',
+  'terms.title': '使用条款',
+  'notFound.title': '没有这个页面',
+  'notFound.back': '返回首页',
+};
 
-export const DICTIONARIES: Readonly<Record<Locale, Readonly<Record<MessageKey, string>>>> = { vi, en };
+export type Locale = 'vi' | 'en' | 'zh-CN';
+
+export const DICTIONARIES: Readonly<Record<Locale, Readonly<Record<MessageKey, string>>>> = { vi, en, 'zh-CN': zhCN };

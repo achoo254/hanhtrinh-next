@@ -124,6 +124,16 @@ describe('signed out', () => {
     expect(document.documentElement.lang).toBe('en');
   });
 
+  it('speaks the third shell language, Simplified Chinese', async () => {
+    answerMe({ signedIn: false, signInAvailable: true });
+    show('/', <HomePage />);
+    await screen.findByRole('link', { name: 'Đăng nhập bằng hoandat.com' });
+    fireEvent.click(document.querySelector('[data-id="lang-zh-CN"]') as HTMLElement);
+    expect(await screen.findByText('你的职业记忆库')).not.toBeNull();
+    expect(document.cookie).toContain('hd_lang=zh-CN');
+    expect(document.documentElement.lang).toBe('zh-CN');
+  });
+
   it('has no sign-in when it is not configured', async () => {
     answerMe({ signedIn: false, signInAvailable: false });
     show('/', <HomePage />);
