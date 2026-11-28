@@ -7,7 +7,7 @@ const token = (claims: Record<string, unknown>): string => `${b64({ alg: 'RS256'
 
 describe('sign-in state', () => {
   it('round-trips through the signed cookie and refuses tampering and expiry', () => {
-    const s = newLoginState('/video', 'en', 1_000_000);
+    const s = newLoginState('/plans', 'en', 1_000_000);
     const sealed = sealState(s, KEY);
     expect(openState(sealed, KEY, 1_000_000)).toEqual(s);
     expect(openState(sealed, 'x'.repeat(40), 1_000_000)).toBeNull();
@@ -17,7 +17,7 @@ describe('sign-in state', () => {
 
   it('only returns to local paths', () => {
     expect(safeReturnPath('/tao?t=ke-nhanh')).toBe('/tao?t=ke-nhanh');
-    expect(safeReturnPath('/video#x')).toBe('/video');
+    expect(safeReturnPath('/plans#x')).toBe('/plans');
     // Encoded slashes stay inside the path: the browser does not decode them into a host.
     expect(safeReturnPath('/%2F%2Fevil.com')).toBe('/%2F%2Fevil.com');
     const bad = ['https://evil.com', '//evil.com', '/\\evil.com', '/.//evil.com', '/..//evil.com', '/%2e%2e//evil.com', '/%2E//evil.com', '%2F%2Fevil.com', '/tao\n', '/a\u0000', 'tao', 42, null];

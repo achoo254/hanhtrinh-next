@@ -164,7 +164,8 @@ export function authRoutes(config: ServerConfig, db: Db): Router {
     const token = readSessionToken(req, config);
     const accountId = token ? await sessionAccount(db, token, new Date()) : null;
     const profile = accountId ? await accountProfile(db, accountId) : EMPTY_PROFILE;
-    res.json({ signedIn: accountId !== null, signInAvailable: auth !== null, ...profile });
+    // Name and email of the signed-in account: never kept by a browser or proxy cache.
+    res.set('Cache-Control', 'no-store').json({ signedIn: accountId !== null, signInAvailable: auth !== null, ...profile });
   });
 
   return router;

@@ -7,7 +7,7 @@ coverage/
 # Dev database (PGlite) of a local run.
 .data/
 
-# Environment files hold secrets; production env lives on iCloud "ENV production/hanhtrinh/".
+# Environment files hold secrets; production env lives on iCloud "ENV production/hanhtrinh-next/".
 .env
 .env.*
 !.env.example

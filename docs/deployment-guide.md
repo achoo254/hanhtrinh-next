@@ -13,7 +13,7 @@ chủ vào đây; dùng placeholder `<SERVER_65_IP>`, `<SSH_PORT>`. Quy tắc ch
 | Web tĩnh | `/var/www/hanhtrinh/app/apps/web/dist`, nginx (thuộc nhóm `hanhtrinh`) phục vụ trực tiếp; `/RELEASE` là mã release |
 | Server API | systemd `hanhtrinh-server`, user `hanhtrinh`, Node 22 ở `/opt/node22`, loopback `127.0.0.1:4880`, `MemoryMax=384M` |
 | Database | Postgres đang chạy trên `.65`, database `hanhtrinh`, role `hanhtrinh` (không dựng instance mới). Migration (`packages/db/drizzle`) tự chạy khi `hanhtrinh-server` khởi động |
-| Backup DB | `hanhtrinh-db-backup.timer` 02:55 giờ Việt Nam chạy `infra/backup-hanhtrinh-db.sh` bằng user `hanhtrinh`: `pg_dump --format=custom` vào `/var/www/hanhtrinh/backups/hanhtrinh-<UTC>.dump` (640), giữ 14 bản mới nhất. Thư mục `backups/` 700. Không mã hoá thêm: các trường tiền đã là ciphertext trong DB |
+| Backup DB | `hanhtrinh-db-backup.timer` 02:55 giờ Việt Nam chạy `infra/backup-hanhtrinh-db.sh` bằng user `hanhtrinh`: `pg_dump --format=custom` vào `/var/www/hanhtrinh/backups/hanhtrinh-<UTC>.dump` (640), giữ tối đa 14 bản mới nhất và không bản nào quá 14 ngày (xoá theo tuổi chạy cả khi `pg_dump` lỗi). Thư mục `backups/` 700. Không mã hoá thêm file dump: khi có dữ liệu thu nhập, các trường tiền được server mã hoá trước khi lưu nên trong dump chỉ là ciphertext |
 | Env | `/etc/hanhtrinh/production.env` (640 `root:hanhtrinh`), nguồn ở thư mục env iCloud `ENV production/hanhtrinh-next/` |
 | nginx | `/etc/nginx/conf.d/hanhtrinh.hoandat.com.conf` (từ `infra/nginx/`), activate cài khi đổi, `nginx -t` trước khi reload |
 | User deploy | `hanhtrinh-deploy`: khoá ed25519 `restrict`, chỉ ghi `/var/www/hanhtrinh/ci-incoming`, sudo đúng một lệnh `/usr/local/sbin/hanhtrinh-activate-incoming` |

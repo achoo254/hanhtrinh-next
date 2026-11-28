@@ -49,7 +49,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const e = parsed.data;
   const production = e.NODE_ENV === 'production';
   if (production) {
-    const missing = [!e.DATABASE_URL && 'DATABASE_URL', !e.AUTH_CLIENT_SECRET && 'AUTH_CLIENT_SECRET', !env.PUBLIC_URL && 'PUBLIC_URL'].filter(Boolean);
+    const missing = [!env.PORT && 'PORT', !e.DATABASE_URL && 'DATABASE_URL', !e.AUTH_CLIENT_SECRET && 'AUTH_CLIENT_SECRET', !env.PUBLIC_URL && 'PUBLIC_URL'].filter(Boolean);
     if (missing.length > 0) throw new Error(`Invalid server env: ${missing.join(', ')} required in production`);
   }
   const publicUrl = e.PUBLIC_URL.replace(/\/+$/, '');

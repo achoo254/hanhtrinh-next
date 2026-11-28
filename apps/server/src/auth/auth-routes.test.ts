@@ -71,7 +71,7 @@ describe('sign-in with the account service', () => {
     app = await startTestApp({ auth: base.auth });
     const http = app.http();
 
-    const login = await http.get('/auth/login?return=/video&lang=en');
+    const login = await http.get('/auth/login?return=/plans&lang=en');
     expect(login.status).toBe(302);
     const authorize = new URL(login.headers.location ?? '');
     expect(authorize.origin + authorize.pathname).toBe(`${idp.issuer}/auth`);
@@ -88,14 +88,14 @@ describe('sign-in with the account service', () => {
     idp.nonce = q.get('nonce') ?? '';
 
     // A callback with another state is refused (back on the page it started from, with the failure noted).
-    expect((await http.get('/auth/callback?state=wrong&code=c1')).headers.location).toBe('/video?login=fail');
+    expect((await http.get('/auth/callback?state=wrong&code=c1')).headers.location).toBe('/plans?login=fail');
     expect(idp.tokenRequests).toHaveLength(0);
     // The refused attempt cleared the state cookie: start again.
-    const again = new URL((await http.get('/auth/login?return=/video&lang=en')).headers.location ?? '');
+    const again = new URL((await http.get('/auth/login?return=/plans&lang=en')).headers.location ?? '');
     idp.nonce = again.searchParams.get('nonce') ?? '';
     const callback = await http.get(`/auth/callback?state=${again.searchParams.get('state') ?? ''}&code=c1`);
     expect(callback.status).toBe(302);
-    expect(callback.headers.location).toBe('/video');
+    expect(callback.headers.location).toBe('/plans');
 
     const [request] = idp.tokenRequests;
     expect(request?.authorization).toBe(`Basic ${Buffer.from(`hanhtrinh-web:${SECRET}`).toString('base64')}`);
@@ -111,7 +111,9 @@ describe('sign-in with the account service', () => {
     });
 
     expect((await http.post('/auth/logout').set('Origin', 'http://localhost:5337')).status).toBe(204);
-    expect((await http.get('/api/me')).body).toEqual({ signedIn: false, signInAvailable: true, name: null, picture: null, email: null });
+    const me = await http.get('/api/me');
+    expect(me.headers['cache-control']).toBe('no-store');
+    expect(me.body).toEqual({ signedIn: false, signInAvailable: true, name: null, picture: null, email: null });
   });
 
   it('opens the account service on making an account when a sign-up button sent the person', async () => {

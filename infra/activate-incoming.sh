@@ -51,16 +51,26 @@ mv incoming app
 # The backups directory (the timer's dumps) belongs to the app user and nobody else.
 install -d -m 700 -o hanhtrinh -g hanhtrinh "$ROOT/backups"
 
+# Units this release changes are copied to units.prev first, so a release that fails its health check gets
+# the previous units back along with the previous app (a new unit could point at files only the new app has).
+rm -rf units.prev && mkdir units.prev
 changed=0
 for unit in app/infra/systemd/*; do
 	name="$(basename "$unit")"
-	cmp -s "$unit" "/etc/systemd/system/$name" || { install -m 644 "$unit" "/etc/systemd/system/$name"; changed=1; }
+	if ! cmp -s "$unit" "/etc/systemd/system/$name"; then
+		if [ -f "/etc/systemd/system/$name" ]; then cp -p "/etc/systemd/system/$name" units.prev/; else touch "units.prev/$name.new"; fi
+		install -m 644 "$unit" "/etc/systemd/system/$name"
+		changed=1
+	fi
 done
 if [ "$changed" = 1 ]; then systemctl daemon-reload; fi
 systemctl enable --now hanhtrinh-db-backup.timer >/dev/null
 
 conf=/etc/nginx/conf.d/hanhtrinh.hoandat.com.conf
+nginx_changed=0
+rm -f "$conf.prev"
 if ! cmp -s app/infra/nginx/hanhtrinh.hoandat.com.conf "$conf"; then
+	nginx_changed=1
 	if [ -f "$conf" ]; then cp "$conf" "$conf.prev"; fi
 	cp app/infra/nginx/hanhtrinh.hoandat.com.conf "$conf"
 	if ! nginx -t; then
@@ -71,6 +81,24 @@ if ! cmp -s app/infra/nginx/hanhtrinh.hoandat.com.conf "$conf"; then
 	systemctl reload nginx
 	echo "nginx config installed and reloaded"
 fi
+
+# Puts back the units and the nginx site this release replaced (see units.prev above).
+restore_previous_units() {
+	local saved name
+	for saved in units.prev/*; do
+		[ -e "$saved" ] || continue
+		name="$(basename "$saved")"
+		case "$name" in
+		*.new) rm -f "/etc/systemd/system/${name%.new}" ;;
+		*) install -m 644 "$saved" "/etc/systemd/system/$name" ;;
+		esac
+	done
+	systemctl daemon-reload
+	if [ "$nginx_changed" = 1 ]; then
+		if [ -f "$conf.prev" ]; then mv "$conf.prev" "$conf"; else rm -f "$conf"; fi
+		nginx -t && systemctl reload nginx
+	fi
+}
 
 healthy() {
 	for _ in $(seq 1 20); do
@@ -86,6 +114,7 @@ if ! healthy; then
 	if [ -d app.prev ]; then
 		echo "healthz failed: switching back to the previous release" >&2
 		rm -rf app.failed && mv app app.failed && mv app.prev app
+		restore_previous_units
 		systemctl restart hanhtrinh-server
 		if healthy; then echo "previous release is back and healthy" >&2; else echo "previous release is not healthy either" >&2; fi
 	fi
