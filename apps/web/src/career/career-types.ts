@@ -362,6 +362,8 @@ export interface PublicCv {
   readonly positions?: readonly PublicPosition[];
   readonly skills?: readonly { readonly name: string; readonly level: number }[];
   readonly certifications?: readonly { readonly name: string; readonly issuer: string | null; readonly issuedOn: string | null }[];
+  /** The newest drawn picture of the shown jobs (same-origin), for the page's hero. */
+  readonly heroUrl?: string;
 }
 
 /** `key` read by `read` when the body has it; omitted otherwise. */
@@ -411,5 +413,6 @@ export function readPublicCv(value: unknown): PublicCv {
     ...(positions ? { positions } : {}),
     ...(skills ? { skills } : {}),
     ...(certifications ? { certifications } : {}),
+    ...(typeof o.heroUrl === 'string' && o.heroUrl.startsWith('/') ? { heroUrl: o.heroUrl } : {}),
   };
 }

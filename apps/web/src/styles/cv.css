@@ -1,15 +1,20 @@
 /* The public CV (/@slug) and its settings on /profile. The CV's two looks (paper, ink) and its print colours are
-   token blocks [4] and [5] of tokens.css on `.cv[data-cv-theme]`; this file only lays it out. Printing gives a plain
-   one-column CV: no app header or footer, no pictures or buttons, black on white, A4, a QR code back to the page. */
+   token blocks [4] and [5] of tokens.css on `.cv[data-cv-theme]`; this file only lays it out. On screen: a hero with
+   the name, figures and the newest AI picture, then numbered sections (a glowing timeline, skill chips in bands,
+   certification cards). Printing gives a plain one-column CV: no app header or footer, no pictures or buttons, black
+   on white, A4, a QR code back to the page. */
 
 .cv {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-6);
-	padding: var(--space-6);
-	border: 1px solid var(--c-border);
+	gap: calc(var(--space-6) * 2);
+	padding: calc(var(--space-6) * 1.5);
+	border: 1px solid var(--c-border-subtle);
 	border-radius: var(--radius-md);
-	background: var(--c-bg);
+	background:
+		radial-gradient(60rem 30rem at 85% -10%, color-mix(in srgb, var(--c-primary) 14%, transparent), transparent 70%),
+		radial-gradient(40rem 24rem at -10% 40%, color-mix(in srgb, var(--c-accent) 8%, transparent), transparent 70%),
+		var(--c-bg);
 	color: var(--c-text);
 }
 
@@ -18,18 +23,137 @@
 	outline-offset: 2px;
 }
 
-.cv-head {
+.cv-mono {
+	font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+	font-size: 0.8125rem;
+	letter-spacing: 0.01em;
+}
+
+/* Hero: the name large, the figures, the newest AI picture in a glowing frame. */
+.cv-hero {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: center;
+	gap: calc(var(--space-6) * 1.5);
+}
+
+@media (min-width: 900px) {
+	.cv-hero-with-art {
+		grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+	}
+}
+
+.cv-hero-text {
 	display: flex;
-	flex-wrap: wrap;
-	align-items: flex-start;
-	justify-content: space-between;
+	flex-direction: column;
 	gap: var(--space-4);
+	min-width: 0;
+}
+
+.cv-eyebrow {
+	margin: 0;
+	color: var(--c-accent);
+	font-size: 0.8125rem;
+	font-weight: 600;
+	letter-spacing: 0.16em;
+	text-transform: uppercase;
+}
+
+.cv-name {
+	margin: 0;
+	font-size: clamp(2.5rem, 1.6rem + 3.6vw, 4.25rem);
+	font-weight: 800;
+	line-height: 1.02;
+	letter-spacing: -0.02em;
 }
 
 .cv-headline {
-	margin: var(--space-2) 0 0;
+	margin: 0;
+	max-width: 40ch;
 	color: var(--c-text-muted);
-	font-size: 1.125rem;
+	font-size: 1.1875rem;
+	line-height: 1.5;
+}
+
+.cv-stats {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+	gap: var(--space-3);
+	margin: var(--space-2) 0 0;
+}
+
+.cv-stat {
+	display: flex;
+	flex-direction: column-reverse;
+	gap: var(--space-1);
+	padding: var(--space-3) var(--space-4);
+	border: 1px solid var(--c-border-subtle);
+	border-radius: var(--radius-md);
+	background: color-mix(in srgb, var(--c-surface) 70%, transparent);
+}
+
+.cv-stat-value {
+	margin: 0;
+	color: var(--c-primary);
+	font-size: 2rem;
+	font-weight: 800;
+	line-height: 1;
+	font-variant-numeric: tabular-nums;
+}
+
+.cv-stat-label {
+	color: var(--c-text-muted);
+	font-size: 0.8125rem;
+	line-height: 1.3;
+}
+
+.cv-hero-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-3);
+}
+
+.cv-hero-art {
+	margin: 0;
+	padding: 1px;
+	border-radius: var(--radius-md);
+	background: linear-gradient(135deg, var(--c-primary), var(--c-accent));
+	box-shadow:
+		0 0 0 var(--space-1) color-mix(in srgb, var(--c-primary) 10%, transparent),
+		0 var(--space-5) calc(var(--space-6) * 2.5) color-mix(in srgb, var(--c-primary) 28%, transparent);
+}
+
+.cv-hero-art img {
+	display: block;
+	width: 100%;
+	height: auto;
+	aspect-ratio: 16 / 10;
+	object-fit: cover;
+	border-radius: calc(var(--radius-md) - 1px);
+}
+
+/* Sections: a mono index before each title, a hairline under it. */
+.cv-section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-5);
+}
+
+.cv-section-title {
+	display: flex;
+	align-items: baseline;
+	gap: var(--space-3);
+	margin: 0;
+	padding-bottom: var(--space-3);
+	border-bottom: 1px solid var(--c-border-subtle);
+	font-size: 1.5rem;
+	font-weight: 800;
+	letter-spacing: -0.01em;
+}
+
+.cv-section-index {
+	color: var(--c-accent);
+	font-weight: 600;
 }
 
 .cv-bio {
@@ -37,30 +161,213 @@
 	max-width: 70ch;
 }
 
-.cv-list {
+/* Timeline: a glowing rail, year pills, cards with the picture on the left. */
+.cv .cv-years::before {
+	width: 2px;
+	background: linear-gradient(to bottom, var(--c-primary), var(--c-accent) 60%, transparent);
+	box-shadow: 0 0 var(--space-3) color-mix(in srgb, var(--c-primary) 45%, transparent);
+}
+
+.cv .tl-year::before {
+	background: var(--c-accent);
+	box-shadow:
+		0 0 0 var(--space-1) var(--c-bg),
+		0 0 var(--space-3) var(--c-accent);
+}
+
+.cv .cv-year-label {
+	display: inline-flex;
+	width: fit-content;
+	padding: var(--space-1) var(--space-3);
+	border: 1px solid var(--c-border-subtle);
+	border-radius: var(--radius-full);
+	background: var(--c-surface);
+	color: var(--c-text);
+	font-size: 0.875rem;
+	font-weight: 600;
+}
+
+.cv .tl-card {
+	grid-template-columns: 15rem minmax(0, 1fr);
+	gap: var(--space-5);
+	padding: var(--space-4);
+	border: 1px solid var(--c-border-subtle);
+	border-radius: var(--radius-md);
+	background: color-mix(in srgb, var(--c-surface) 82%, transparent);
+	transition:
+		border-color 200ms ease,
+		transform 200ms ease;
+}
+
+.cv .tl-card:hover {
+	border-color: color-mix(in srgb, var(--c-primary) 55%, var(--c-border));
+	transform: translateY(-1px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.cv .tl-card {
+		transition: none;
+	}
+
+	.cv .tl-card:hover {
+		transform: none;
+	}
+}
+
+@media (max-width: 720px) {
+	.cv .tl-card {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.cv .tl-visual {
+		max-width: none;
+	}
+}
+
+.cv .record-title {
+	font-size: 1.125rem;
+	line-height: 1.35;
+}
+
+.cv .record-meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+	color: var(--c-text-muted);
+}
+
+.cv .tl-achievements {
 	display: flex;
 	flex-direction: column;
+	gap: var(--space-3);
+	margin: var(--space-4) 0 0;
+	padding: var(--space-4) 0 0;
+	border-top: 1px dashed var(--c-border-subtle);
+	list-style: none;
+}
+
+.cv .tl-achievements li {
+	position: relative;
+	margin: 0;
+	padding-left: var(--space-4);
+}
+
+.cv .tl-achievements li::before {
+	content: "";
+	position: absolute;
+	top: 0.6em;
+	left: 0;
+	width: 0.375rem;
+	height: 0.375rem;
+	border-radius: var(--radius-full);
+	background: var(--c-primary);
+}
+
+.cv-achievement-title {
+	margin-right: var(--space-2);
+}
+
+.cv-achievement-date {
+	color: var(--c-text-muted);
+}
+
+.cv-achievement-desc {
+	display: block;
+	margin-top: var(--space-1);
+	color: var(--c-text-muted);
+	white-space: pre-line;
+}
+
+/* Skills: bands of chips, strongest first. */
+.cv-bands {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-5);
+}
+
+.cv-band-title {
+	margin: 0 0 var(--space-3);
+	color: var(--c-text-muted);
+	font-size: 0.8125rem;
+	font-weight: 600;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+}
+
+.cv-chips {
+	display: flex;
+	flex-wrap: wrap;
 	gap: var(--space-2);
 	margin: 0;
 	padding: 0;
 	list-style: none;
 }
 
-.cv-skills li {
-	display: flex;
-	flex-wrap: wrap;
+.cv-chip {
+	display: inline-flex;
 	align-items: center;
 	gap: var(--space-2);
+	padding: var(--space-2) var(--space-3);
+	border: 1px solid var(--c-border-subtle);
+	border-radius: var(--radius-full);
+	background: var(--c-surface);
+	font-size: 0.9375rem;
 }
 
-.cv-skills .level {
-	margin-top: 0;
+[data-id="public-cv-band-expert"] .cv-chip {
+	border-color: color-mix(in srgb, var(--c-primary) 50%, var(--c-border-subtle));
+	background: color-mix(in srgb, var(--c-primary) 12%, var(--c-surface));
 }
 
-.cv-achievement-desc {
-	display: block;
+.cv-pips {
+	display: inline-flex;
+	gap: 0.125rem;
+}
+
+.cv-pip {
+	width: 0.3125rem;
+	height: 0.75rem;
+	border-radius: var(--radius-sm);
+	background: var(--c-border);
+}
+
+.cv-pip-on {
+	background: var(--c-accent);
+}
+
+/* Certifications: a grid of small cards, newest first. */
+.cv-certs {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+	gap: var(--space-3);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.cv-cert {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	padding: var(--space-4);
+	border: 1px solid var(--c-border-subtle);
+	border-left: 3px solid var(--c-primary);
+	border-radius: var(--radius-md);
+	background: var(--c-surface);
+}
+
+.cv-cert-name {
+	line-height: 1.4;
+}
+
+.cv-cert-issuer {
 	color: var(--c-text-muted);
-	white-space: pre-line;
+	font-size: 0.9375rem;
+}
+
+.cv-cert-date {
+	color: var(--c-accent);
 }
 
 .cv-print-only {
@@ -91,6 +398,7 @@
 
 @media (max-width: 480px) {
 	.cv {
+		gap: calc(var(--space-6) * 1.5);
 		padding: var(--space-4);
 	}
 }
@@ -169,11 +477,12 @@
 		padding: 0;
 		border: 0;
 		border-radius: 0;
+		background: none;
 		font-size: 10.5pt;
 		line-height: 1.4;
 	}
 
-	.cv .page-title {
+	.cv .cv-name {
 		font-size: 20pt;
 	}
 
@@ -227,8 +536,71 @@
 		background: none;
 	}
 
-	.cv .level-dots {
+	.cv .tl-achievements {
+		gap: var(--space-1);
+		margin-top: var(--space-2);
+		padding-top: 0;
+		border-top: 0;
+	}
+
+	.cv .tl-achievements li::before {
 		display: none;
+	}
+
+	.cv .tl-achievements li {
+		padding-left: 0;
+	}
+
+	.cv .level-dots,
+	.cv-pips {
+		display: none;
+	}
+
+	.cv .cv-bands {
+		gap: var(--space-2);
+	}
+
+	.cv .cv-band-title {
+		margin-bottom: 0;
+	}
+
+	.cv .cv-chips {
+		display: block;
+	}
+
+	.cv .cv-chip {
+		display: inline;
+		padding: 0;
+		border: 0;
+		background: none;
+		font-size: inherit;
+	}
+
+	.cv .cv-chip:not(:last-child)::after {
+		content: ", ";
+	}
+
+	.cv .cv-certs {
+		display: block;
+	}
+
+	.cv .cv-cert {
+		display: block;
+		margin-bottom: var(--space-1);
+		padding: 0;
+		border: 0;
+		background: none;
+	}
+
+	.cv .cv-cert-issuer,
+	.cv .cv-cert-date {
+		display: inline;
+		color: var(--c-text-muted);
+	}
+
+	.cv .cv-cert-issuer::before,
+	.cv .cv-cert-date::before {
+		content: " · ";
 	}
 
 	.cv-qr {

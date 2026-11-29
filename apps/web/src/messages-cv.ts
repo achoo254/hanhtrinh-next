@@ -37,6 +37,15 @@ export const cvVi = {
   'publicCv.pictureAlt': 'Ảnh minh hoạ: {subject}',
   'publicCv.qrLabel': 'Mã QR dẫn tới {url}',
   'publicCv.qrCaption': 'Quét mã để xem bản mới nhất: {url}',
+  'publicCv.eyebrow': 'Hồ sơ nghề nghiệp',
+  'publicCv.stat.years': 'năm đi làm',
+  'publicCv.stat.roles': 'vai trò',
+  'publicCv.stat.projects': 'dự án và thành tích',
+  'publicCv.stat.skills': 'kỹ năng',
+  'publicCv.band.expert': 'Chuyên sâu',
+  'publicCv.band.solid': 'Thành thạo',
+  'publicCv.band.basic': 'Nền tảng',
+  'publicCv.heroAlt': 'Ảnh minh hoạ AI của {name}',
 } as const;
 
 type CvKey = keyof typeof cvVi;
@@ -78,6 +87,15 @@ export const cvEn: Readonly<Record<CvKey, string>> = {
   'publicCv.pictureAlt': 'Illustration: {subject}',
   'publicCv.qrLabel': 'QR code to {url}',
   'publicCv.qrCaption': 'Scan for the latest version: {url}',
+  'publicCv.eyebrow': 'Career profile',
+  'publicCv.stat.years': 'years at work',
+  'publicCv.stat.roles': 'roles',
+  'publicCv.stat.projects': 'projects and achievements',
+  'publicCv.stat.skills': 'skills',
+  'publicCv.band.expert': 'Deep expertise',
+  'publicCv.band.solid': 'Proficient',
+  'publicCv.band.basic': 'Foundations',
+  'publicCv.heroAlt': 'AI illustration of {name}',
 };
 
 export const cvZhCN: Readonly<Record<CvKey, string>> = {
@@ -117,4 +135,13 @@ export const cvZhCN: Readonly<Record<CvKey, string>> = {
   'publicCv.pictureAlt': '插画：{subject}',
   'publicCv.qrLabel': '指向 {url} 的二维码',
   'publicCv.qrCaption': '扫码查看最新版本：{url}',
+  'publicCv.eyebrow': '职业档案',
+  'publicCv.stat.years': '年工作经历',
+  'publicCv.stat.roles': '个职位',
+  'publicCv.stat.projects': '个项目与成就',
+  'publicCv.stat.skills': '项技能',
+  'publicCv.band.expert': '精通',
+  'publicCv.band.solid': '熟练',
+  'publicCv.band.basic': '基础',
+  'publicCv.heroAlt': '{name} 的 AI 插画',
 };

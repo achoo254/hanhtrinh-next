@@ -16,8 +16,9 @@ import { TimelineVisual } from '../dashboard/timeline-visual';
 import { useI18n } from '../i18n';
 import { isValidSlug } from '../pages/profile-page';
 import { PositionPeriod } from '../pages/positions-page';
-import { LevelMeter } from '../pages/records-pages';
+import { CvHero } from './cv-hero';
 import { CvQr } from './cv-qr';
+import { CvCertifications, CvSkills } from './cv-skills-and-certifications';
 import { publicCvUrl } from './public-cv-url';
 
 type CvLoad =
@@ -89,7 +90,7 @@ function CvPosition({ position }: { readonly position: PublicPosition }): ReactN
         <h3 className="record-title">
           {position.title} <span className="record-sub">· {position.company}</span>
         </h3>
-        <p className="record-meta">
+        <p className="record-meta cv-mono">
           <PositionPeriod position={position} />
           {position.endDate === null ? <span className="badge">{t('timeline.current')}</span> : null}
         </p>
@@ -98,8 +99,8 @@ function CvPosition({ position }: { readonly position: PublicPosition }): ReactN
           <ul className="tl-achievements" aria-label={t('timeline.achievements')} data-id="public-cv-achievements">
             {position.achievements.map((a, index) => (
               <li key={`${a.title}-${index}`}>
-                <b>{a.title}</b>
-                {a.achievedOn ? <span className="muted"> · {formatDate(a.achievedOn, locale)}</span> : null}
+                <b className="cv-achievement-title">{a.title}</b>
+                {a.achievedOn ? <span className="cv-mono cv-achievement-date">{formatDate(a.achievedOn, locale)}</span> : null}
                 {a.description ? <span className="cv-achievement-desc">{a.description}</span> : null}
               </li>
             ))}
@@ -110,10 +111,13 @@ function CvPosition({ position }: { readonly position: PublicPosition }): ReactN
   );
 }
 
-function CvSection({ id, title, children }: { readonly id: string; readonly title: string; readonly children: ReactNode }): ReactNode {
+function CvSection({ id, index, title, children }: { readonly id: string; readonly index: number; readonly title: string; readonly children: ReactNode }): ReactNode {
   return (
     <section className="cv-section" aria-labelledby={`cv-${id}-title`} data-id={`public-cv-${id}`}>
-      <h2 className="section-title" id={`cv-${id}-title`}>
+      <h2 className="section-title cv-section-title" id={`cv-${id}-title`}>
+        <span className="cv-section-index cv-mono cv-screen-only" aria-hidden="true">
+          {String(index).padStart(2, '0')}
+        </span>
         {title}
       </h2>
       {children}
@@ -122,73 +126,45 @@ function CvSection({ id, title, children }: { readonly id: string; readonly titl
 }
 
 function CvBody({ cv }: { readonly cv: PublicCv }): ReactNode {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const name = cv.displayName ?? cv.slug;
   const url = publicCvUrl(cv.slug);
   const { positions, skills, certifications } = cv;
   const empty = !cv.headline && !cv.bio && !positions?.length && !skills?.length && !certifications?.length;
+  const sections: { id: string; title: string; content: ReactNode }[] = [];
+  if (cv.bio) sections.push({ id: 'bio', title: t('publicCv.bio'), content: <p className="record-desc cv-bio">{cv.bio}</p> });
+  if (positions && positions.length > 0) {
+    sections.push({
+      id: 'positions',
+      title: t('publicCv.positions'),
+      content: (
+        <ol className="tl-years cv-years">
+          {byStartYear(positions).map((entry) => (
+            <li key={entry.year} className="tl-year" data-id={`public-cv-year-${entry.year}`}>
+              <h3 className="tl-year-label cv-year-label cv-mono cv-screen-only">{entry.year}</h3>
+              <div className="tl-year-body">
+                {entry.positions.map((position, index) => (
+                  <CvPosition key={`${position.startDate}-${index}`} position={position} />
+                ))}
+              </div>
+            </li>
+          ))}
+        </ol>
+      ),
+    });
+  }
+  if (skills && skills.length > 0) sections.push({ id: 'skills', title: t('publicCv.skills'), content: <CvSkills skills={skills} /> });
+  if (certifications && certifications.length > 0) {
+    sections.push({ id: 'certifications', title: t('publicCv.certifications'), content: <CvCertifications certifications={certifications} /> });
+  }
   return (
     <article className="cv" data-cv-theme={cv.theme} data-id="public-cv" aria-labelledby="cv-name">
-      <div className="cv-head">
-        <div>
-          <h1 className="page-title" id="cv-name">
-            {name}
-          </h1>
-          {cv.headline ? (
-            <p className="cv-headline" data-id="public-cv-headline">
-              {cv.headline}
-            </p>
-          ) : null}
-        </div>
-        <button type="button" className="shell-btn btn-secondary cv-screen-only" onClick={() => window.print()} data-id="public-cv-print">
-          {t('publicCv.download')}
-        </button>
-      </div>
-      {cv.bio ? (
-        <CvSection id="bio" title={t('publicCv.bio')}>
-          <p className="record-desc cv-bio">{cv.bio}</p>
+      <CvHero cv={cv} name={name} />
+      {sections.map((section, index) => (
+        <CvSection key={section.id} id={section.id} index={index + 1} title={section.title}>
+          {section.content}
         </CvSection>
-      ) : null}
-      {positions && positions.length > 0 ? (
-        <CvSection id="positions" title={t('publicCv.positions')}>
-          <ol className="tl-years">
-            {byStartYear(positions).map((entry) => (
-              <li key={entry.year} className="tl-year" data-id={`public-cv-year-${entry.year}`}>
-                <h3 className="tl-year-label cv-screen-only">{entry.year}</h3>
-                <div className="tl-year-body">
-                  {entry.positions.map((position, index) => (
-                    <CvPosition key={`${position.startDate}-${index}`} position={position} />
-                  ))}
-                </div>
-              </li>
-            ))}
-          </ol>
-        </CvSection>
-      ) : null}
-      {skills && skills.length > 0 ? (
-        <CvSection id="skills" title={t('publicCv.skills')}>
-          <ul className="cv-list cv-skills">
-            {skills.map((skill) => (
-              <li key={skill.name}>
-                <b>{skill.name}</b> <LevelMeter level={skill.level} />
-              </li>
-            ))}
-          </ul>
-        </CvSection>
-      ) : null}
-      {certifications && certifications.length > 0 ? (
-        <CvSection id="certifications" title={t('publicCv.certifications')}>
-          <ul className="cv-list">
-            {certifications.map((c, index) => (
-              <li key={`${c.name}-${index}`}>
-                <b>{c.name}</b>
-                {c.issuer ? <span className="muted"> · {c.issuer}</span> : null}
-                {c.issuedOn ? <span className="muted"> · {formatDate(c.issuedOn, locale)}</span> : null}
-              </li>
-            ))}
-          </ul>
-        </CvSection>
-      ) : null}
+      ))}
       {empty ? (
         <p className="records-empty" data-id="public-cv-empty">
           {t('publicCv.empty')}

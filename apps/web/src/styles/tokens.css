@@ -117,21 +117,21 @@
 
 .cv[data-cv-theme="ink"] {
 	color-scheme: dark;
-	--c-bg: #121417;
-	--c-grid: #23262b;
-	--c-surface: #1b1e23;
-	--c-surface-subtle: #121417;
-	--c-text: #ebe7df;
-	--c-text-muted: #b4ada2;
-	--c-icon-muted: #b4ada2;
-	--c-border-strong: #737a85;
-	--c-border: #3b4048;
-	--c-border-subtle: #2e3238;
-	--c-primary: #e6b673;
-	--c-primary-solid: #8a5a1c;
-	--c-primary-solid-hover: #7a4f18;
+	--c-bg: #0a0e1f;
+	--c-grid: #161d3a;
+	--c-surface: #111834;
+	--c-surface-subtle: #0d1329;
+	--c-text: #e9ecff;
+	--c-text-muted: #a9b1d8;
+	--c-icon-muted: #a9b1d8;
+	--c-border-strong: #6f7bb8;
+	--c-border: #2f3a6b;
+	--c-border-subtle: #222b55;
+	--c-primary: #b3a6ff;
+	--c-primary-solid: #6a52e6;
+	--c-primary-solid-hover: #5c45d4;
 	--c-on-primary: #ffffff;
-	--c-accent: #d99a8a;
+	--c-accent: #4fd6f0;
 	--c-warning: #f0c040;
 	--c-error: #ff9592;
 	--c-chart-salary: #4ccce6;

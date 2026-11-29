@@ -127,7 +127,11 @@ describe('public CV page', () => {
     expect(jobs[1]?.querySelector('[data-id="timeline-visual"]')).not.toBeNull();
     expect(byDataId('public-cv-achievements').textContent).toContain('Cổng thanh toán mới');
     expect(byDataId('public-cv-skills').textContent).toContain('Go');
-    expect(byDataId('public-cv-certifications').textContent).toContain('AWS SAA · Amazon');
+    const cert = byDataId('public-cv-certifications').querySelector('.cv-cert');
+    expect(cert?.querySelector('.cv-cert-name')?.textContent).toBe('AWS SAA');
+    expect(cert?.querySelector('.cv-cert-issuer')?.textContent).toBe('Amazon');
+    expect(byDataId('public-cv-stats').textContent).toContain('2');
+    expect(byDataId('public-cv-band-expert').querySelector('.cv-chip')).not.toBeNull();
     expect(document.querySelector('[data-id="public-cv-empty"]')).toBeNull();
     // No amount anywhere on the page.
     expect(page.textContent).not.toMatch(/₫|VND/);
