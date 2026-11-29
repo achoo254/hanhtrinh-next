@@ -139,6 +139,16 @@ async function picturesOfPositions(db: Db, accountId: string): Promise<Map<strin
   return byPosition;
 }
 
+const hasText = (text: string | null | undefined): boolean => typeof text === 'string' && text.trim() !== '';
+
+/**
+ * The translatable fields of `record` whose original still has text. A translation only stands in for its original:
+ * once the owner clears a text (say, to take something off the CV), its translations leave the public CV too.
+ */
+function withOriginal<F extends string>(record: { readonly [K in F]?: string | null }, fields: readonly F[]): F[] {
+  return fields.filter((field) => hasText(record[field]));
+}
+
 /** The public CV of a slug; null when no CV is public at that address. */
 export async function publicCv(db: Db, slug: string): Promise<PublicCv | null> {
   const profile = await publicProfile(db, slug);
@@ -151,8 +161,8 @@ export async function publicCv(db: Db, slug: string): Promise<PublicCv | null> {
       ...cv,
       headline: profile.headline,
       bio: profile.bio,
-      headlineTranslations: readTranslations(profile.headlineTranslations),
-      bioTranslations: readTranslations(profile.bioTranslations),
+      headlineTranslations: hasText(profile.headline) ? readTranslations(profile.headlineTranslations) : null,
+      bioTranslations: hasText(profile.bio) ? readTranslations(profile.bioTranslations) : null,
     };
   }
 
@@ -189,12 +199,12 @@ export async function publicCv(db: Db, slug: string): Promise<PublicCv | null> {
     const shownAchievements = (positionId: string): PublicAchievement[] =>
       achievements
         .filter((a) => a.positionId === positionId)
-        .map(({ positionId: _positionId, translations, ...a }) => ({ ...a, translations: readFieldTranslations(translations, ACHIEVEMENT_TRANSLATED_FIELDS) }));
+        .map(({ positionId: _positionId, translations, ...a }) => ({ ...a, translations: readFieldTranslations(translations, withOriginal(a, ACHIEVEMENT_TRANSLATED_FIELDS)) }));
     const shown: PublicPosition[] = jobs.map(({ id, translations, ...job }) => {
       const picture = pictures.get(id);
       return {
         ...job,
-        translations: readFieldTranslations(translations, POSITION_TRANSLATED_FIELDS),
+        translations: readFieldTranslations(translations, withOriginal(job, POSITION_TRANSLATED_FIELDS)),
         ...(profile.showAchievements ? { achievements: shownAchievements(id) } : {}),
         ...(picture ? { pictureUrl: publicArtUrl(profile.slug, picture) } : {}),
       };
@@ -209,7 +219,7 @@ export async function publicCv(db: Db, slug: string): Promise<PublicCv | null> {
       .from(skills)
       .where(eq(skills.accountId, accountId))
       .orderBy(desc(skills.level), asc(skills.name));
-    cv = { ...cv, skills: rows.map((s) => ({ ...s, translations: readFieldTranslations(s.translations, SKILL_TRANSLATED_FIELDS) })) };
+    cv = { ...cv, skills: rows.map((s) => ({ ...s, translations: readFieldTranslations(s.translations, withOriginal(s, SKILL_TRANSLATED_FIELDS)) })) };
   }
   if (profile.showCertifications) {
     const rows = await db
@@ -217,7 +227,7 @@ export async function publicCv(db: Db, slug: string): Promise<PublicCv | null> {
       .from(certifications)
       .where(eq(certifications.accountId, accountId))
       .orderBy(desc(certifications.issuedOn));
-    cv = { ...cv, certifications: rows.map((c) => ({ ...c, translations: readFieldTranslations(c.translations, CERTIFICATION_TRANSLATED_FIELDS) })) };
+    cv = { ...cv, certifications: rows.map((c) => ({ ...c, translations: readFieldTranslations(c.translations, withOriginal(c, CERTIFICATION_TRANSLATED_FIELDS)) })) };
   }
   return cv;
 }

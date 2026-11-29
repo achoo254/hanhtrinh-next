@@ -2,7 +2,9 @@
  * The folded "Translations (English, 中文)" group of a record form: for each translated field, one box per language.
  * It starts open only when the record already has a translation (or the server refused one of its boxes), so the main
  * form stays short. A blank box saves as null: the public CV then shows the Vietnamese original. Each box is named as
- * the API names it ("translations.en.title"), so a server refusal lands under it.
+ * the API names it ("translations.en.title"), so a server refusal lands under it. Only the boxes the person changed are
+ * sent: the server keeps every field left out, so a translation the owner's AI wrote meanwhile (over MCP) survives a
+ * save that never touched it.
  */
 import { useCallback, useState, type ReactNode } from 'react';
 import type { FieldTranslationsInput } from '../career/career-api';
@@ -31,7 +33,7 @@ export const translationFieldNames = (fields: readonly string[]): string[] => TR
 export interface TranslationDraftState<F extends string> {
   readonly draft: TranslationDraft<F>;
   setText(locale: TranslationLocale, field: F, value: string): void;
-  /** Every box of every language, blank as null, for the request body. */
+  /** The boxes changed since the form opened, blank as null, for the request body (the rest stay as stored). */
   input(): FieldTranslationsInput<F>;
 }
 
@@ -41,10 +43,18 @@ export function useTranslationDraft<F extends string>(fields: readonly F[], stor
   const input = (): FieldTranslationsInput<F> => {
     const textsOf = (locale: TranslationLocale): { [K in F]?: string | null } => {
       const texts: { [K in F]?: string | null } = {};
-      for (const field of fields) texts[field] = textOrNull(draft[locale][field] ?? '');
+      for (const field of fields) {
+        const text = textOrNull(draft[locale][field] ?? '');
+        if (text !== textOrNull(stored?.[locale]?.[field] ?? '')) texts[field] = text;
+      }
       return texts;
     };
-    return { en: textsOf('en'), 'zh-CN': textsOf('zh-CN') };
+    const input: { [L in TranslationLocale]?: { [K in F]?: string | null } } = {};
+    for (const locale of TRANSLATION_LOCALES) {
+      const texts = textsOf(locale);
+      if (Object.keys(texts).length > 0) input[locale] = texts;
+    }
+    return input;
   };
   return { draft, setText, input };
 }

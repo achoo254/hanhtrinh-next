@@ -109,7 +109,7 @@ describe('public CV page', () => {
 });
 
 describe('record forms', () => {
-  it('a job with a translation opens the group with it, and sends every box, blank as null', async () => {
+  it('a job with a translation opens the group with it, and sends only the boxes changed, blank as null', async () => {
     const fetchMock = mockApi({
       'GET /api/positions': () => ({ body: { items: [POSITION] } }),
       [`PATCH /api/positions/${POSITION.id}`]: () => ({ body: POSITION }),
@@ -123,10 +123,10 @@ describe('record forms', () => {
     typeInto('position-form-translations.zh-CN.description', ' 支付接口 ');
     fireEvent.click(byDataId('position-form-save'));
     await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'PATCH')).toBe(true));
-    expect(sentBody(fetchMock, 'PATCH')).toMatchObject({
-      title: 'Kỹ sư phần mềm',
-      translations: { en: { title: null, description: null }, 'zh-CN': { title: null, description: '支付接口' } },
-    });
+    const sent = sentBody(fetchMock, 'PATCH') as { title: string; translations: unknown };
+    expect(sent.title).toBe('Kỹ sư phần mềm');
+    // Boxes left alone are not sent: the server keeps them, so a translation written meanwhile over MCP survives.
+    expect(sent.translations).toEqual({ en: { title: null }, 'zh-CN': { description: '支付接口' } });
   });
 
   it('a certification without translations keeps the group folded, and a refused box shows its error', async () => {
@@ -146,7 +146,7 @@ describe('record forms', () => {
       name: 'AWS SAA',
       issuer: null,
       issuedOn: null,
-      translations: { en: { name: 'AWS Solutions Architect', issuer: null }, 'zh-CN': { name: null, issuer: null } },
+      translations: { en: { name: 'AWS Solutions Architect' } },
     });
   });
 });

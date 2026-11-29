@@ -209,6 +209,7 @@ describe('GET /api/public/:slug and /@:slug', () => {
     const achievement = await write('POST', `/api/positions/${positionId}/achievements`, {
       kind: 'achievement',
       title: 'Giảm 30% chi phí',
+      description: 'Giảm chi phí hạ tầng.',
       translations: { en: { title: 'Cut costs by 30%' }, 'zh-CN': { description: '成本降低三成' } },
     });
     expect(achievement.status).toBe(201);
@@ -241,6 +242,20 @@ describe('GET /api/public/:slug and /@:slug', () => {
     await app.handle.db.update(certifications).set({ translations: null }).where(eq(certifications.accountId, owner.accountId));
     const added = achievement.body as { id: string };
     expect((await apiRequest(app, owner.cookie, 'DELETE', `/api/positions/${positionId}/achievements/${added.id}`)).status).toBe(204);
+  });
+
+  it('drop the translations of a text the owner cleared, so taking it off the CV takes it off in every language', async () => {
+    await setProfile({ cvPublic: true, ...switches(false), showBio: true, showPositions: true, bio: null, bioTranslations: { en: 'Likes building systems.' } });
+    const patch = { description: null, translations: { en: { title: 'Software engineer', description: 'Built payment APIs.' } } };
+    expect((await apiRequest(app, owner.cookie, 'PATCH', `/api/positions/${positionId}`, patch)).status).toBe(200);
+
+    const res = await app.http().get(`/api/public/${slug}`);
+    expect(res.body).toMatchObject({ bioTranslations: null, positions: [{ description: null, translations: { en: { title: 'Software engineer' } } }] });
+    for (const text of ['Likes building', 'Built payment']) expect(res.text).not.toContain(text);
+
+    // Back as the other tests expect it.
+    await setProfile({ bio: 'Thích làm hệ thống.', bioTranslations: null });
+    await apiRequest(app, owner.cookie, 'PATCH', `/api/positions/${positionId}`, { description: 'Làm API thanh toán.', translations: null });
   });
 
   it('send each shown skill with the translations of its name, only the known languages', async () => {

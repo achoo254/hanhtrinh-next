@@ -66,7 +66,7 @@ describe('translations helpers', () => {
 });
 
 describe('profile form', () => {
-  it('shows the saved translations and sends every language with the originals, blank as null', async () => {
+  it('shows the saved translations and sends the languages changed with the originals, blank as null', async () => {
     const fetchMock = mockApi({
       'GET /api/profile': () => ({ body: PROFILE }),
       'PUT /api/profile': () => ({ body: PROFILE }),
@@ -89,7 +89,7 @@ describe('profile form', () => {
       headline: 'Kỹ sư backend',
       bio: 'Tám năm làm thanh toán.',
       headlineTranslations: { en: null, 'zh-CN': '后端工程师' },
-      bioTranslations: { en: 'Eight years on payments.', 'zh-CN': null },
+      bioTranslations: { en: 'Eight years on payments.' },
     });
   });
 

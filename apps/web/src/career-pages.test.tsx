@@ -113,7 +113,7 @@ describe('forms', () => {
       name: 'TypeScript',
       startedYear: 2019,
       level: 4,
-      translations: { en: { name: null }, 'zh-CN': { name: null } },
+      translations: {},
     });
     expect(byDataId('skill-item').textContent).toContain('TypeScript');
     expect(byDataId('skill-item').textContent).toContain('Mức 4/5: Giỏi');

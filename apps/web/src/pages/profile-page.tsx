@@ -1,8 +1,9 @@
 /** /profile: display name, headline, bio (with their English and Chinese versions for the public CV) and the link name (slug); below, the public CV settings, the Telegram reminders and the portrait for the AI pictures. */
 import { useState, type ReactNode } from 'react';
 import { PortraitPanel } from '../art/portrait-panel';
-import { getProfile, updateProfile, type ProfileInput } from '../career/career-api';
+import { getProfile, updateProfile, type ProfileInput, type TranslationsInput } from '../career/career-api';
 import type { Profile } from '../career/career-types';
+import { TRANSLATION_LOCALES, type TranslationLocale, type Translations } from '../career/translations';
 import { useLoader } from '../career/use-loader';
 import { CareerPage, LoadState } from '../components/career-page';
 import { FormActions, TextAreaField, TextField } from '../components/form-fields';
@@ -16,6 +17,19 @@ import { TelegramReminders } from '../reminders/telegram-reminders';
 const TRANSLATION_FIELDS = ['headlineTranslations.en', 'headlineTranslations.zh-CN', 'bioTranslations.en', 'bioTranslations.zh-CN'] as const;
 
 export const isValidSlug = (value: string): boolean => value.length >= 3 && value.length <= 30 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
+
+/**
+ * The translation boxes changed since the form opened, blank as null. The server keeps every language left out, so a
+ * translation the owner's AI wrote meanwhile (over MCP) survives a save that never touched its box.
+ */
+function changedTranslations(stored: Translations | null, boxes: Readonly<Record<TranslationLocale, string>>): TranslationsInput {
+  const changed: { [L in TranslationLocale]?: string | null } = {};
+  for (const locale of TRANSLATION_LOCALES) {
+    const text = textOrNull(boxes[locale]);
+    if (text !== textOrNull(stored?.[locale] ?? '')) changed[locale] = text;
+  }
+  return changed;
+}
 
 function ProfileForm({ profile, saved }: { readonly profile: Profile; readonly saved: () => void }): ReactNode {
   const { t } = useI18n();
@@ -42,8 +56,8 @@ function ProfileForm({ profile, saved }: { readonly profile: Profile; readonly s
       displayName: textOrNull(v.displayName),
       headline: textOrNull(v.headline),
       bio: textOrNull(v.bio),
-      headlineTranslations: { en: textOrNull(v.headlineEn), 'zh-CN': textOrNull(v.headlineZh) },
-      bioTranslations: { en: textOrNull(v.bioEn), 'zh-CN': textOrNull(v.bioZh) },
+      headlineTranslations: changedTranslations(profile.headlineTranslations, { en: v.headlineEn, 'zh-CN': v.headlineZh }),
+      bioTranslations: changedTranslations(profile.bioTranslations, { en: v.bioEn, 'zh-CN': v.bioZh }),
       ...(slug === profile.slug ? {} : { slug }),
     };
     const ok = await submit(errors, async () => {
