@@ -1,7 +1,11 @@
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Agent } from './agent';
+import type { CleanupDirs } from './comfy-cleanup';
 import type { ConfigResult } from './config';
 
 const TOKEN = 'test-token-0123456789abcdef0123456789';
@@ -64,6 +68,8 @@ interface ComfyOptions {
   /** History polls before the prompt completes; Infinity never completes. */
   pollsUntilDone?: number;
   output?: { filename: string; bytes: Buffer };
+  /** Answer of /upload/image; default a bare `uploaded.png`. */
+  uploaded?: { name: string; subfolder: string };
 }
 
 async function fakeComfy(opts: ComfyOptions = {}): Promise<{ url: string; log: Recorded[] }> {
@@ -79,7 +85,7 @@ async function fakeComfy(opts: ComfyOptions = {}): Promise<{ url: string; log: R
       const busy = opts.busy ? [[1, 'someone-else', {}, {}, []]] : [];
       return json(res, 200, { queue_running: running ? [[2, running, {}, {}, []]] : busy, queue_pending: [] });
     }
-    if (req.path === '/upload/image') return json(res, 200, { name: 'uploaded.png', subfolder: '', type: 'input' });
+    if (req.path === '/upload/image') return json(res, 200, { ...(opts.uploaded ?? { name: 'uploaded.png', subfolder: '' }), type: 'input' });
     if (req.path === '/prompt') {
       const answer = opts.promptAnswer ?? { status: 200, body: { prompt_id: 'p1', number: 1, node_errors: {} } };
       const body = answer.body as { prompt_id?: string };
@@ -113,12 +119,14 @@ async function fakeComfy(opts: ComfyOptions = {}): Promise<{ url: string; log: R
 interface ApiOptions {
   job?: Record<string, unknown>;
   heartbeatStatus?: number;
+  resultStatus?: number;
 }
 
 async function fakeApi(opts: ApiOptions = {}): Promise<{ url: string; log: Recorded[] }> {
   const log: Recorded[] = [];
   let handedOut = false;
   let base = '';
+  const jobId = typeof opts.job?.id === 'string' ? opts.job.id : 'job-1';
   base = await serve((req, res) => {
     const authed = req.headers.authorization === `Bearer ${TOKEN}`;
     if (req.path === '/api/agent/claim') {
@@ -139,22 +147,25 @@ async function fakeApi(opts: ApiOptions = {}): Promise<{ url: string; log: Recor
           width: 768,
           height: 1024,
           frames: null,
-          inputUrl: `${base}/api/agent/inputs/job-1?attempt=2&exp=1&sig=abc`,
+          inputUrl: `${base}/api/agent/inputs/${jobId}?attempt=2&exp=1&sig=abc`,
           leaseUntil: new Date(Date.now() + 900_000).toISOString(),
           ...opts.job,
         },
       });
     }
-    if (req.path === '/api/agent/inputs/job-1') {
+    if (req.path === `/api/agent/inputs/${jobId}`) {
       res.writeHead(200, { 'Content-Type': 'image/png' });
       return res.end(PNG);
     }
     if (!authed) return json(res, 401, { error: 'unauthorized' });
-    if (req.path === '/api/agent/jobs/job-1/heartbeat') {
+    if (req.path === `/api/agent/jobs/${jobId}/heartbeat`) {
       const status = opts.heartbeatStatus ?? 200;
       return json(res, status, status === 409 ? { error: 'lease-lost' } : { leaseUntil: new Date().toISOString() });
     }
-    if (req.path === '/api/agent/jobs/job-1/result' || req.path === '/api/agent/jobs/job-1/fail') {
+    if (req.path === `/api/agent/jobs/${jobId}/result` && opts.resultStatus !== undefined) {
+      return json(res, opts.resultStatus, { error: 'storage' });
+    }
+    if (req.path === `/api/agent/jobs/${jobId}/result` || req.path === `/api/agent/jobs/${jobId}/fail`) {
       res.writeHead(204);
       return res.end();
     }
@@ -163,9 +174,9 @@ async function fakeApi(opts: ApiOptions = {}): Promise<{ url: string; log: Recor
   return { url: base, log };
 }
 
-function agentFor(serverUrl: string, comfyUrl: string, heartbeatMs = 60_000): Agent {
+function agentFor(serverUrl: string, comfyUrl: string, heartbeatMs = 60_000, cleanupDirs: CleanupDirs | null = null): Agent {
   const config: ConfigResult = { ok: true, config: { serverUrl, token: TOKEN, comfyUrl } };
-  return new Agent({ loadConfig: async () => config, timings: { heartbeatMs, comfyPollMs: 10 } });
+  return new Agent({ loadConfig: async () => config, cleanupDirs, timings: { heartbeatMs, comfyPollMs: 10 } });
 }
 
 const paths = (log: Recorded[]): string[] => log.map((r) => r.path);
@@ -314,10 +325,72 @@ describe('Agent.tick', () => {
   });
 
   it('stays unconfigured and never polls without a config', async () => {
-    const agent = new Agent({ loadConfig: async () => ({ ok: false, reason: 'thiếu HANHTRINH_URL' }) });
+    const agent = new Agent({ loadConfig: async () => ({ ok: false, reason: 'thiếu HANHTRINH_URL' }), cleanupDirs: null });
 
     expect(await agent.tick()).toBe('not-configured');
     expect(agent.status()).toMatchObject({ configured: false, job: null });
     expect(agent.status().lastError).toContain('chưa cấu hình');
+  });
+});
+
+describe('Agent cleanup of ComfyUI files', () => {
+  const JOB_ID = '3f2b6c1e-8a4d-4e7b-9c0f-1a2b3c4d5e6f';
+  const INPUT_NAME = `hanhtrinh-${JOB_ID}-2.png`;
+  const roots: string[] = [];
+
+  afterEach(async () => {
+    await Promise.all(roots.splice(0).map((r) => rm(r, { recursive: true, force: true })));
+  });
+
+  /** A fake ComfyUI tree: our output and input, plus a file another tool saved under the same prefix. */
+  async function comfyTree(): Promise<CleanupDirs> {
+    const root = await mkdtemp(path.join(tmpdir(), 'pc-agent-agent-cleanup-'));
+    roots.push(root);
+    const outputDir = path.join(root, 'output', 'artgen');
+    const inputDir = path.join(root, 'input');
+    await mkdir(outputDir, { recursive: true });
+    await mkdir(inputDir, { recursive: true });
+    await writeFile(path.join(outputDir, 'klein-edit_00627_.png'), OUTPUT_PNG);
+    await writeFile(path.join(outputDir, 'klein-edit_00001_.png'), OUTPUT_PNG);
+    await writeFile(path.join(inputDir, INPUT_NAME), PNG);
+    return { outputDir, inputDir };
+  }
+
+  const comfyForJob = (): Promise<{ url: string; log: Recorded[] }> =>
+    fakeComfy({ output: { filename: 'klein-edit_00627_.png', bytes: OUTPUT_PNG }, uploaded: { name: INPUT_NAME, subfolder: '' } });
+
+  it('deletes the job output and input after the result is uploaded, and nothing else', async () => {
+    const dirs = await comfyTree();
+    const comfy = await comfyForJob();
+    const api = await fakeApi({ job: { id: JOB_ID } });
+
+    expect(await agentFor(api.url, comfy.url, 60_000, dirs).tick()).toBe('worked');
+
+    expect(paths(api.log)).toContain(`/api/agent/jobs/${JOB_ID}/result`);
+    expect(await readdir(dirs.outputDir)).toEqual(['klein-edit_00001_.png']);
+    expect(await readdir(dirs.inputDir)).toEqual([]);
+  });
+
+  it('keeps every file when the result upload fails', async () => {
+    const dirs = await comfyTree();
+    const comfy = await comfyForJob();
+    const api = await fakeApi({ job: { id: JOB_ID }, resultStatus: 500 });
+
+    expect(await agentFor(api.url, comfy.url, 60_000, dirs).tick()).toBe('worked');
+
+    expect(paths(api.log)).toContain(`/api/agent/jobs/${JOB_ID}/fail`);
+    expect((await readdir(dirs.outputDir)).sort()).toEqual(['klein-edit_00001_.png', 'klein-edit_00627_.png']);
+    expect(await readdir(dirs.inputDir)).toEqual([INPUT_NAME]);
+  });
+
+  it('keeps every file when cleanup is off', async () => {
+    const dirs = await comfyTree();
+    const comfy = await comfyForJob();
+    const api = await fakeApi({ job: { id: JOB_ID } });
+
+    expect(await agentFor(api.url, comfy.url, 60_000, null).tick()).toBe('worked');
+
+    expect((await readdir(dirs.outputDir)).sort()).toEqual(['klein-edit_00001_.png', 'klein-edit_00627_.png']);
+    expect(await readdir(dirs.inputDir)).toEqual([INPUT_NAME]);
   });
 });

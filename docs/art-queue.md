@@ -110,5 +110,7 @@ Chạy như service thứ ba của `tools/ai-tray` trong workspace `hoandat-app`
 - cứ 30 giây kiểm ComfyUI (`/system_stats` có GPU CUDA, `/queue` trống) rồi mới claim; ComfyUI tắt, không có GPU hay
   đang bận việc khác thì không claim, job nằm chờ;
 - tải ảnh đầu vào lên ComfyUI (`/upload/image`), chạy workflow, đợi `/history`, tải kết quả lên server;
+- tải kết quả thành công thì xoá file kết quả của chính prompt trong `ComfyUI\output\artgen` và ảnh đầu vào vừa upload
+  trong `ComfyUI\input` (thư mục cố định, đúng tên ComfyUI trả về; chi tiết ở README của agent); job hỏng thì giữ;
 - gửi heartbeat mỗi 5 phút khi đang vẽ;
 - trả lời `GET http://127.0.0.1:8190/health` cho tray (trạng thái, lần kéo cuối, job đang làm).

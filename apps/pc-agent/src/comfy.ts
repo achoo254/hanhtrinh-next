@@ -11,6 +11,18 @@ export interface OutputFile {
   type: string;
 }
 
+/** Where ComfyUI stored an uploaded input image (it may rename it on a clash). */
+export interface UploadedImage {
+  name: string;
+  /** Subfolder of ComfyUI's input folder, '' for the folder itself. */
+  subfolder: string;
+}
+
+/** The value a LoadImage node takes for an uploaded image. */
+export function loadImageValue(image: UploadedImage): string {
+  return image.subfolder !== '' ? `${image.subfolder}/${image.name}` : image.name;
+}
+
 const SMALL_TIMEOUT_MS = 10_000;
 const UPLOAD_TIMEOUT_MS = 60_000;
 const VIEW_TIMEOUT_MS = 600_000;
@@ -110,8 +122,8 @@ export class ComfyClient {
     }
   }
 
-  /** Uploads the input image; returns the value a LoadImage node takes. */
-  async upload(bytes: Uint8Array, filename: string, contentType: string, signal?: AbortSignal): Promise<string> {
+  /** Uploads the input image; returns where ComfyUI stored it (see loadImageValue for the workflow value). */
+  async upload(bytes: Uint8Array, filename: string, contentType: string, signal?: AbortSignal): Promise<UploadedImage> {
     const form = new FormData();
     form.append('image', new Blob([bytes], { type: contentType }), filename);
     form.append('overwrite', 'true');
@@ -120,7 +132,7 @@ export class ComfyClient {
     if (!res.ok || !isRecord(body) || typeof body.name !== 'string' || body.name === '') {
       throw new JobError(`ComfyUI upload failed (HTTP ${res.status})`);
     }
-    return typeof body.subfolder === 'string' && body.subfolder !== '' ? `${body.subfolder}/${body.name}` : body.name;
+    return { name: body.name, subfolder: typeof body.subfolder === 'string' ? body.subfolder : '' };
   }
 
   /** Queues the workflow and returns its prompt id; node errors fail the job like artgen does. */

@@ -11,6 +11,13 @@ lên. Server không bao giờ gọi vào PC; PC tắt thì job nằm chờ. Hợ
   URL phải cùng origin với `HANHTRINH_URL`), đưa lên ComfyUI (`/upload/image`), điền workflow (`workflows/klein-edit`
   cho ảnh, `workflows/wan-i2v` cho clip, chép từ `tools/artgen` của workspace và đóng gói vào bundle), chạy, đợi
   `/history` (tối đa 10 phút với ảnh, 30 phút với clip), lấy kết quả qua `/view` rồi tải lên `/result`.
+- Tải kết quả lên server thành công thì xoá ngay file của chính job đó trên PC: các file `/history` của prompt liệt kê
+  trong `output\artgen` (tên `klein-edit_NNNNN_.*` hay `wan_NNNNN_.*`, thư mục con đúng `artgen`) và ảnh chân dung
+  đã upload vào `input` (đúng tên ComfyUI trả về, dạng `hanhtrinh-<id job>-<lần>.<đuôi>`, không có thư mục con). Hai
+  thư mục là đường dẫn tuyệt đối cố định `C:\AI\ComfyUI_windows_portable\ComfyUI\output\artgen` và `...\ComfyUI\input`;
+  chỉ xoá từng file thường bằng `unlink` (không symlink, không thư mục, không xoá đệ quy hay theo mẫu), file khác
+  trong thư mục (của công cụ khác dùng cùng tiền tố) không bị đụng. Mỗi file xoá ghi một dòng `đã xoá <đường dẫn>`;
+  xoá lỗi chỉ ghi log, job vẫn xong. Job hỏng, lease-lost hay tải kết quả lỗi thì không xoá gì.
 - Heartbeat mỗi 5 phút khi đang vẽ. Server trả `409 lease-lost` thì bỏ việc, dừng prompt trong ComfyUI, không gửi kết
   quả. Hỏng thì gửi `/fail` với một dòng lỗi ngắn (giai đoạn + loại lỗi, không có prompt hay dữ liệu người dùng; chi
   tiết chỉ ghi vào log trên PC). Mỗi lúc một job.
@@ -29,6 +36,12 @@ trường cùng tên đè lên file:
 | `HANHTRINH_URL` | Địa chỉ server, `https://…` |
 | `HANHTRINH_AGENT_TOKEN` | Token agent (≥ 32 ký tự), bản gốc ở iCloud `ENV production/hanhtrinh-next/` |
 | `COMFY_URL` | ComfyUI, mặc định `http://127.0.0.1:8188` |
+| `COMFY_OUTPUT_DIR` | Chỉ để test hay máy khác: thư mục `output\artgen` của ComfyUI cần dọn. Chỉ đọc từ biến môi trường, lúc khởi động |
+| `COMFY_INPUT_DIR` | Như trên, cho thư mục `input` |
+
+Hai biến `COMFY_*_DIR` khi đặt phải là đường dẫn tuyệt đối tới thư mục có thật (không phải symlink/junction), kết thúc
+bằng `\output\artgen` và `\input`. Sai hay rỗng thì agent tắt dọn dẹp cho cả lượt chạy và ghi một dòng
+`tắt dọn file ComfyUI: …`, không bao giờ lùi về thư mục khác.
 
 Thiếu cấu hình thì agent vẫn chạy, `/health` báo `configured: false` và lý do trong `lastError`; mỗi vòng agent đọc lại
 file nên sửa file xong không cần khởi động lại.

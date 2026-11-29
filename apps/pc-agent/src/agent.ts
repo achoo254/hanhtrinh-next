@@ -1,5 +1,6 @@
 // The agent loop: check ComfyUI, claim one job, draw it, upload the result. One job at a time.
-import { ComfyClient, type ComfyState, outputFiles } from './comfy';
+import { ComfyClient, type ComfyState, loadImageValue, outputFiles } from './comfy';
+import { type CleanupDirs, cleanupJobFiles } from './comfy-cleanup';
 import type { ConfigResult } from './config';
 import { JobError, LeaseLostError, describeError } from './http';
 import { logError, logInfo } from './log';
@@ -35,6 +36,8 @@ export interface HealthStatus {
 
 export interface AgentDeps {
   loadConfig: () => Promise<ConfigResult>;
+  /** ComfyUI folders to delete a job's files from after its result is uploaded; null turns cleanup off. */
+  cleanupDirs: CleanupDirs | null;
   timings?: Partial<AgentTimings>;
 }
 
@@ -157,7 +160,7 @@ export class Agent {
     try {
       const input = await server.downloadInput(job, abort.signal);
       stage = 'upload input to ComfyUI';
-      const ref = await comfy.upload(input.bytes, `hanhtrinh-${job.id}-${job.attempt}.${input.ext}`, input.contentType, abort.signal);
+      const uploaded = await comfy.upload(input.bytes, `hanhtrinh-${job.id}-${job.attempt}.${input.ext}`, input.contentType, abort.signal);
       const workflow = buildWorkflow(job.workflow, {
         prompt: job.prompt,
         negative: job.negative,
@@ -165,7 +168,7 @@ export class Agent {
         width: job.width,
         height: job.height,
         frames: job.frames,
-        ref,
+        ref: loadImageValue(uploaded),
       });
       const video = isVideoWorkflow(job.workflow);
       if (video) await comfy.free(); // drop image models first, like artgen
@@ -175,7 +178,8 @@ export class Agent {
       const entry = await comfy.waitFor(promptId, video ? this.timings.clipTimeoutMs : this.timings.imageTimeoutMs, abort.signal);
       stage = 'fetch output';
       const wanted = job.kind === 'clip' ? 'video/' : 'image/';
-      const output = outputFiles(entry).find((f) => resultContentType(f.filename)?.startsWith(wanted));
+      const outputs = outputFiles(entry);
+      const output = outputs.find((f) => resultContentType(f.filename)?.startsWith(wanted));
       if (!output) throw new JobError(`workflow finished without a ${job.kind === 'clip' ? 'video' : 'image'} output`);
       const contentType = resultContentType(output.filename) ?? 'application/octet-stream';
       const bytes = await comfy.download(output, MAX_RESULT_BYTES, abort.signal);
@@ -184,6 +188,8 @@ export class Agent {
       const seconds = Math.round((Date.now() - startedAt.getTime()) / 1000);
       logInfo(`xong job ${job.id}: ${contentType}, ${bytes.byteLength} byte, ${seconds} giây`);
       this.lastError = null;
+      // Only now, with the result on the server: a failed, lost or not uploaded job keeps its files.
+      if (this.deps.cleanupDirs) await cleanupJobFiles(this.deps.cleanupDirs, uploaded, outputs);
     } catch (err) {
       if (promptId) await comfy.cancel(promptId);
       if (leaseLost || err instanceof LeaseLostError) {

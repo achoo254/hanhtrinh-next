@@ -1,11 +1,16 @@
 // Entry point of the PC agent (bundled to dist/hanhtrinh-agent.cjs, then to a single .exe for the tray).
 import { Agent } from './agent';
+import { resolveCleanupDirs } from './comfy-cleanup';
 import { loadConfig } from './config';
 import { HEALTH_HOST, HEALTH_PORT, startHealthServer } from './health-server';
 import { logError, logInfo } from './log';
 
 async function main(): Promise<void> {
-  const agent = new Agent({ loadConfig: () => loadConfig(process.env) });
+  // Read once at start; a wrong override turns cleanup off for this run and is logged here, once.
+  const cleanup = await resolveCleanupDirs(process.env);
+  if (cleanup.ok) logInfo(`dọn file ComfyUI sau khi tải kết quả: ${cleanup.dirs.outputDir}, ${cleanup.dirs.inputDir}`);
+  else logError(`tắt dọn file ComfyUI: ${cleanup.reason}`);
+  const agent = new Agent({ loadConfig: () => loadConfig(process.env), cleanupDirs: cleanup.ok ? cleanup.dirs : null });
   try {
     await startHealthServer(() => agent.status());
   } catch (err) {
