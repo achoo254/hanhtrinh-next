@@ -1,0 +1,14 @@
+{
+ "prompt": "74.text",
+ "seed": "73.noise_seed",
+ "width": [
+  "66.width",
+  "62.width"
+ ],
+ "height": [
+  "66.height",
+  "62.height"
+ ],
+ "steps": "62.steps",
+ "ref": "81.image"
+}

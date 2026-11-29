@@ -1,0 +1,16 @@
+{
+  "name": "@hanhtrinh/pc-agent",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "build": "tsx scripts/bundle.ts",
+    "build:exe": "tsx scripts/bundle.ts && tsx scripts/build-exe.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "postject": "1.0.0-alpha.6"
+  }
+}

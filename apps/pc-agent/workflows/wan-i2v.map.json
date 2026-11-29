@@ -1,0 +1,10 @@
+{
+ "video": true,
+ "prompt": "9.text",
+ "negative": "10.text",
+ "seed": "13.noise_seed",
+ "width": "12.width",
+ "height": "12.height",
+ "frames": "12.length",
+ "ref": "1.image"
+}
