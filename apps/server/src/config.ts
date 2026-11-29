@@ -2,6 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ephemeralKeyring, parseKeyring, type Keyring } from '@hanhtrinh/crypto';
 import { z } from 'zod';
+import type { TelegramBotConfig } from './reminders/telegram-bot';
 
 const emptyIsUnset = (value: unknown): unknown => (value === '' ? undefined : value);
 
@@ -37,6 +38,11 @@ const Env = z.object({
   ART_DIR: z.preprocess(emptyIsUnset, z.string().min(1).optional()),
   /** Bearer token of the PC agent that draws the pictures (docs/art-queue.md). Unset: the agent API answers 503. */
   AGENT_TOKEN: z.preprocess(emptyIsUnset, z.string().min(32).optional()),
+  /** The app's Telegram bot for reminders (docs/reminders.md): all three or none; unset, reminders go only as banners. */
+  TELEGRAM_BOT_TOKEN: z.preprocess(emptyIsUnset, z.string().regex(/^\d+:[A-Za-z0-9_-]{30,}$/).optional()),
+  TELEGRAM_BOT_USERNAME: z.preprocess(emptyIsUnset, z.string().regex(/^[A-Za-z0-9_]{5,32}$/).optional()),
+  TELEGRAM_WEBHOOK_SECRET: z.preprocess(emptyIsUnset, z.string().regex(/^[A-Za-z0-9_-]{32,256}$/).optional()),
+  TELEGRAM_API_URL: z.preprocess(emptyIsUnset, z.url().default('https://api.telegram.org')),
 });
 
 export interface AuthConfig {
@@ -63,6 +69,8 @@ export interface ServerConfig {
   readonly agentToken: string | null;
   /** The built index.html of the web app (apps/web/dist). */
   readonly webIndexHtml: string;
+  /** The reminder bot; null when TELEGRAM_* is not set. */
+  readonly telegram: TelegramBotConfig | null;
 }
 
 /** Validates env once at startup; throws with the offending keys so the process fails fast. */
@@ -94,6 +102,11 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   if (e.MONEY_KEYS === undefined && e.DATABASE_URL !== undefined) {
     throw new Error('Invalid server env: MONEY_KEYS required when DATABASE_URL is set (Postgres); a random keyring is only for PGlite');
   }
+  const telegramKeys = [e.TELEGRAM_BOT_TOKEN, e.TELEGRAM_BOT_USERNAME, e.TELEGRAM_WEBHOOK_SECRET];
+  const telegramSet = telegramKeys.filter((value) => value !== undefined).length;
+  if (telegramSet !== 0 && telegramSet !== telegramKeys.length) {
+    throw new Error('Invalid server env: TELEGRAM_BOT_TOKEN, TELEGRAM_BOT_USERNAME and TELEGRAM_WEBHOOK_SECRET go together');
+  }
   // Never echo the value: it is key material.
   const moneyKeys = e.MONEY_KEYS === undefined ? ephemeralKeyring() : parseKeyring(e.MONEY_KEYS);
   if (!moneyKeys) throw new Error('Invalid server env: MONEY_KEYS must be kid:base64(32 bytes)[,kid:base64(32 bytes)…]');
@@ -110,5 +123,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     artDir: path.resolve(e.ART_DIR ?? DEV_ART_DIR),
     agentToken: e.AGENT_TOKEN ?? null,
     webIndexHtml: WEB_INDEX_HTML,
+    telegram:
+      e.TELEGRAM_BOT_TOKEN && e.TELEGRAM_BOT_USERNAME && e.TELEGRAM_WEBHOOK_SECRET
+        ? { token: e.TELEGRAM_BOT_TOKEN, username: e.TELEGRAM_BOT_USERNAME, webhookSecret: e.TELEGRAM_WEBHOOK_SECRET, apiBaseUrl: e.TELEGRAM_API_URL.replace(/\/+$/, '') }
+        : null,
   };
 }

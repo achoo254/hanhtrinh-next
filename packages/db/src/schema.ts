@@ -431,3 +431,51 @@ export const artJobs = pgTable(
       .where(sql`${t.status} in ('pending', 'working')`),
   ],
 );
+
+// Reminders ------------------------------------------------------------------------------------------------------------
+
+/**
+ * The private Telegram chat an account receives its reminders in. `chatId` is null after the bot was blocked
+ * (Telegram answered 403): the link is gone, and `lostAt` tells the app to suggest linking again.
+ */
+export const telegramLinks = pgTable('telegram_links', {
+  accountId: uuid('account_id')
+    .primaryKey()
+    .references(() => accounts.id, { onDelete: 'cascade' }),
+  chatId: text('chat_id'),
+  linkedAt: timestamp('linked_at', { withTimezone: true }),
+  lostAt: timestamp('lost_at', { withTimezone: true }),
+});
+
+/** A one-time code behind the `t.me/<bot>?start=<code>` button: only its sha256 is kept, valid 10 minutes. */
+export const telegramLinkCodes = pgTable(
+  'telegram_link_codes',
+  {
+    codeHash: text('code_hash').primaryKey(),
+    accountId: ownerAccountId(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [index('telegram_link_codes_account_idx').on(t.accountId)],
+);
+
+/** One row per account and reminder period (`2026-Q4`, `2027-new-year`): a reminder is sent at most once. */
+export const reminderSends = pgTable(
+  'reminder_sends',
+  {
+    accountId: ownerAccountId(),
+    period: text('period').notNull(),
+    sentAt: timestamp('sent_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.accountId, t.period] })],
+);
+
+/** In-app banners a person closed, by banner id (a period, or `telegram-lost`). */
+export const bannerDismissals = pgTable(
+  'banner_dismissals',
+  {
+    accountId: ownerAccountId(),
+    bannerId: text('banner_id').notNull(),
+    dismissedAt: timestamp('dismissed_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.accountId, t.bannerId] })],
+);

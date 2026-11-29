@@ -1,4 +1,4 @@
-/** /profile: display name, headline, bio and the link name (slug); below, the public CV settings and the portrait for the AI pictures. */
+/** /profile: display name, headline, bio and the link name (slug); below, the public CV settings, the Telegram reminders and the portrait for the AI pictures. */
 import { useState, type ReactNode } from 'react';
 import { PortraitPanel } from '../art/portrait-panel';
 import { getProfile, updateProfile, type ProfileInput } from '../career/career-api';
@@ -9,6 +9,7 @@ import { FormActions, TextAreaField, TextField } from '../components/form-fields
 import { textOrNull, useFormSubmit, useFormValues } from '../components/use-form-submit';
 import { useI18n } from '../i18n';
 import { PublicCvSettings } from '../public-cv/public-cv-settings';
+import { TelegramReminders } from '../reminders/telegram-reminders';
 
 /** Same rule as the server: lowercase letters and digits, single hyphens between, 3–30 characters. */
 export const isValidSlug = (value: string): boolean => value.length >= 3 && value.length <= 30 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
@@ -84,6 +85,7 @@ export function ProfilePage(): ReactNode {
       ) : (
         <LoadState loaded={loaded} onRetry={reload} />
       )}
+      <TelegramReminders />
       <PortraitPanel />
     </CareerPage>
   );

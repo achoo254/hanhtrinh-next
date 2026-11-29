@@ -23,6 +23,14 @@ describe('loadConfig', () => {
     expect(config.agentToken).toBeNull();
   });
 
+  it('takes the Telegram bot only with its token, username and webhook secret together', () => {
+    const bot = { TELEGRAM_BOT_TOKEN: `123456:${'a'.repeat(35)}`, TELEGRAM_BOT_USERNAME: 'hanhtrinh_bot', TELEGRAM_WEBHOOK_SECRET: 's'.repeat(40) };
+    expect(loadConfig({ ...PRODUCTION, ...bot }).telegram).toMatchObject({ username: 'hanhtrinh_bot', apiBaseUrl: 'https://api.telegram.org' });
+    expect(loadConfig(PRODUCTION).telegram).toBeNull();
+    expect(() => loadConfig({ ...PRODUCTION, ...bot, TELEGRAM_WEBHOOK_SECRET: undefined })).toThrow(/go together/);
+    expect(() => loadConfig({ ...PRODUCTION, ...bot, TELEGRAM_BOT_TOKEN: 'not-a-token' })).toThrow(/TELEGRAM_BOT_TOKEN/);
+  });
+
   it('takes the art folder and the PC agent token, refusing a short token', () => {
     const config = loadConfig({ ...PRODUCTION, AGENT_TOKEN: 'a'.repeat(40) });
     expect(config.artDir).toBe('/var/lib/hanhtrinh/art');

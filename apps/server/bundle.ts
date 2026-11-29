@@ -3,12 +3,14 @@
 import { build } from 'esbuild';
 
 await build({
-  entryPoints: ['src/server.ts'],
+  // The server, and the dev command that sends one reminder (src/remind.ts).
+  entryPoints: { server: 'src/server.ts', remind: 'src/remind.ts' },
   bundle: true,
   platform: 'node',
   format: 'esm',
   target: 'node22',
-  outfile: 'dist/server.mjs',
+  outdir: 'dist',
+  outExtension: { '.js': '.mjs' },
   // PGlite is dev/test only and loaded on demand; pg-native is an optional driver pg never needs here.
   external: ['@electric-sql/pglite', 'drizzle-orm/pglite', 'drizzle-orm/pglite/migrator', 'pg-native'],
   // Inlined CommonJS packages (express, pg) still call require().

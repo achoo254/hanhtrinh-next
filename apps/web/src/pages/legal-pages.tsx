@@ -54,6 +54,11 @@ export function PrivacyPage(): ReactNode {
             nó. Ảnh đã vẽ đầu tiên được giữ làm ảnh nhân vật để các ảnh sau cùng một gương mặt. Bạn xoá được ảnh chân dung và ảnh nhân vật bất
             cứ lúc nào ở trang Hồ sơ. Ảnh được vẽ bằng máy của chính {name}, không gửi cho dịch vụ AI bên ngoài, và không ai khác xem được, trừ ảnh đã vẽ của công việc mà bạn tự chọn hiện trên trang CV công khai.
           </p>
+          <h2>Nhắc nhở Telegram</h2>
+          <p>
+            Nếu bạn liên kết Telegram, {name} lưu mã số của chat riêng giữa bạn và bot để gửi lời nhắc cuối quý và đầu năm; lời nhắc
+            không bao giờ có số tiền. Gõ /stop cho bot hoặc bấm gỡ liên kết ở trang Hồ sơ thì mã đó bị xoá ngay.
+          </p>
           <h2>AI</h2>
           <p>
             {name} không tự gọi mô hình AI nào. Phần tư vấn do AI của chính bạn làm (ví dụ Claude Code), qua token cá nhân bạn tạo và thu hồi
@@ -90,6 +95,8 @@ export function PrivacyPage(): ReactNode {
           </p>
           <h2>肖像照片</h2>
           <p>如果你上传肖像照片来为你的历程绘制插图，原图只保留到绘制完成，随后即被删除，除非你选择保留。第一张绘制好的图片会作为人物参考图保存，让之后的插图保持同一张脸。你可以随时在个人资料页删除肖像照片和人物参考图。图片由 {name} 自己的机器绘制，不会发送给外部 AI 服务，其他人也看不到；只有你自己选择在公开简历页面上显示的工作插画除外。</p>
+          <h2>Telegram 提醒</h2>
+          <p>如果你关联 Telegram，{name} 会保存你与机器人私聊的编号，用于发送季末和年初提醒；提醒中从不包含金额。向机器人发送 /stop 或在个人资料页取消关联，该编号会立即删除。</p>
           <h2>AI</h2>
           <p>{name} 本身不调用任何 AI 模型。建议来自你自己的 AI（例如 Claude Code），通过你创建、可随时撤销的个人令牌连接；只有在你允许时，数据才会发送到那个 AI。</p>
           <h2>删除账户</h2>
@@ -136,6 +143,11 @@ export function PrivacyPage(): ReactNode {
             you choose to keep it. The first drawing is kept as a character picture so later ones keep the same face. You can delete the portrait
             and the character picture at any time on the Profile page. Drawings are made on {name}&apos;s own machine, never sent to an outside AI
             service, and nobody else can see them, except the drawings of jobs you choose to show on your public CV page.
+          </p>
+          <h2>Telegram reminders</h2>
+          <p>
+            If you link Telegram, {name} keeps the id of your private chat with the bot to send the end-of-quarter and new-year reminders;
+            they never contain an amount of money. Send /stop to the bot or unlink on the Profile page and the id is deleted at once.
           </p>
           <h2>AI</h2>
           <p>

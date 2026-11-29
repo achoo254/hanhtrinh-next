@@ -2,6 +2,7 @@ import { artEn, artVi, artZhCN } from './messages-art';
 import { careerEn, careerVi, careerZhCN } from './messages-career';
 import { connectEn, connectVi, connectZhCN } from './messages-connect';
 import { cvEn, cvVi, cvZhCN } from './messages-cv';
+import { remindersEn, remindersVi, remindersZhCN } from './messages-reminders';
 import { roadmapEn, roadmapVi, roadmapZhCN } from './messages-roadmap';
 
 /** Every UI string, Vietnamese first (the default), then English and Simplified Chinese, the three languages of the shared shell. `{name}` placeholders are filled by `t`. */
@@ -32,6 +33,7 @@ const vi = {
   ...connectVi,
   ...artVi,
   ...cvVi,
+  ...remindersVi,
 } as const;
 
 export type MessageKey = keyof typeof vi;
@@ -63,6 +65,7 @@ const en: Readonly<Record<MessageKey, string>> = {
   ...connectEn,
   ...artEn,
   ...cvEn,
+  ...remindersEn,
 };
 
 const zhCN: Readonly<Record<MessageKey, string>> = {
@@ -92,6 +95,7 @@ const zhCN: Readonly<Record<MessageKey, string>> = {
   ...connectZhCN,
   ...artZhCN,
   ...cvZhCN,
+  ...remindersZhCN,
 };
 
 export type Locale = 'vi' | 'en' | 'zh-CN';

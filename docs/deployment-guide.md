@@ -43,6 +43,7 @@ AGENT_TOKEN=<≥ 32 ký tự ngẫu nhiên, cùng giá trị với HANHTRINH_AGE
 | Biến | Dạng | Ghi chú |
 |---|---|---|
 | `AGENT_TOKEN` | ≥ 32 ký tự, ví dụ `openssl rand -base64 36` | Token của agent PC vẽ ảnh ([`art-queue.md`](art-queue.md)). Bỏ trống thì `/api/agent/*` trả 503 và job ảnh nằm chờ. Bản gốc ở iCloud `ENV production/hanhtrinh-next/`, agent đọc cùng giá trị từ `C:\AI\hanhtrinh-agent.env` |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET` | token BotFather; tên bot không `@`; 32–256 ký tự `[A-Za-z0-9_-]` | Bot nhắc nhở ([`reminders.md`](reminders.md)). Ba biến đi cùng nhau, thiếu một thì server dừng; không đặt thì chỉ có banner. Đổi token thì đặt lại webhook |
 | `ART_DIR` | đường dẫn | Ảnh chân dung, ảnh nhân vật và ảnh, clip đã vẽ, mỗi tài khoản một thư mục. Unit đặt `/var/lib/hanhtrinh/art` (`StateDirectory=hanhtrinh`, 0750), nằm ngoài thư mục app nên đổi bản phát hành không đụng tới. Không có trong backup DB |
 | `MONEY_KEYS` | `kid:base64(32 byte)[,kid:base64(32 byte)…]`, `kid` gồm `[A-Za-z0-9_-]`, tối đa 32 ký tự | Khoá mã hoá số tiền (thu nhập năm, lương tháng), AES-256-GCM. Mục **đầu tiên** mã hoá, mọi mục giải mã. Mỗi tài khoản dùng khoá con HKDF-SHA256(khoá chính, salt = id tài khoản). Tạo khoá: `openssl rand -base64 32`, ví dụ `MONEY_KEYS=m1:<kết quả>`. Bản gốc lưu cùng env ở iCloud `ENV production/hanhtrinh-next/`: **mất khoá là mất mọi số tiền đã lưu** (backup DB chỉ có ciphertext) |
 

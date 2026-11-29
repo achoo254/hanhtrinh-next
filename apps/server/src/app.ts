@@ -17,15 +17,19 @@ import { mcpRoutes } from './mcp/mcp-routes';
 import { APP_NAME } from './mcp/tool-kit';
 import { tokenRoutes } from './mcp/token-routes';
 import { publicRoutes } from './public/public-routes';
+import { reminderRoutes, telegramWebhookRoute } from './reminders/reminder-routes';
+import { createTelegramBot, type TelegramBot } from './reminders/telegram-bot';
 
 export interface AppDeps {
   readonly config: ServerConfig;
   readonly db: Db;
   /** Portraits and drawn pictures; defaults to config.artDir. */
   readonly artFiles?: ArtFiles;
+  /** The reminder bot; defaults to the one of config.telegram (none when unset). */
+  readonly bot?: TelegramBot | null;
 }
 
-export function createApp({ config, db, artFiles = new ArtFiles(config.artDir) }: AppDeps): Express {
+export function createApp({ config, db, artFiles = new ArtFiles(config.artDir), bot = config.telegram ? createTelegramBot(config.telegram) : null }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
   // nginx in front (one hop): req.ip is the visitor, for the rate limits.
@@ -46,6 +50,8 @@ export function createApp({ config, db, artFiles = new ArtFiles(config.artDir) }
   app.use(mcpRoutes(db, cipher, artFiles, config.publicUrl));
   // The PC agent calls with its own bearer token (or a signed URL), from a script: no Origin check either.
   app.use(agentRoutes(config, db, artFiles));
+  // Telegram posts its updates with a secret header, without an Origin.
+  app.use(telegramWebhookRoute(db, bot, APP_NAME, config.publicUrl));
   // The public CV is read by anyone (GET only): no session, no Origin check.
   app.use(publicRoutes(config, db, artFiles, APP_NAME));
   app.use(requireAllowedOrigin(config.allowedOrigins));
@@ -53,6 +59,7 @@ export function createApp({ config, db, artFiles = new ArtFiles(config.artDir) }
   app.use(careerRoutes(config, db, cipher));
   app.use(tokenRoutes(config, db));
   app.use(artRoutes(config, db, artFiles));
+  app.use(reminderRoutes(config, db, bot));
 
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'not-found')));
 

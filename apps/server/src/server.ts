@@ -2,6 +2,10 @@ import { openPglite, openPostgres, purgeExpiredSessions } from '@hanhtrinh/db';
 import { createApp } from './app';
 import { ArtFiles } from './art/art-files';
 import { sweepArtFiles } from './art/art-repository';
+import { APP_NAME } from './mcp/tool-kit';
+import { runReminders } from './reminders/reminder-job';
+import { purgeExpiredLinkCodes } from './reminders/reminder-store';
+import { createTelegramBot } from './reminders/telegram-bot';
 import { DEV_PGLITE_DIR, loadConfig } from './config';
 
 /** How often expired and unused sessions are deleted (the privacy page promises it). */
@@ -38,15 +42,34 @@ hourly();
 const purgeTimer = setInterval(hourly, SESSION_PURGE_MS);
 purgeTimer.unref();
 
-const app = createApp({ config, db: database.db, artFiles });
+const bot = config.telegram ? createTelegramBot(config.telegram) : null;
+/** How often the reminder job looks whether a period is due (it sends each period once, from 20:00 Vietnam time). */
+const REMINDER_CHECK_MS = 10 * 60_000;
+async function remind(): Promise<void> {
+  if (!bot) return;
+  try {
+    const now = new Date();
+    await purgeExpiredLinkCodes(database.db, now);
+    const run = await runReminders(database.db, bot, now, APP_NAME, config.publicUrl);
+    if (run.sent + run.blocked + run.failed > 0) console.info(`reminders ${run.period ?? ''}: sent ${run.sent}, blocked ${run.blocked}, failed ${run.failed}`);
+  } catch (error) {
+    console.warn('reminder run failed', error instanceof Error ? error.message : String(error));
+  }
+}
+void remind();
+const reminderTimer = setInterval(() => void remind(), REMINDER_CHECK_MS);
+reminderTimer.unref();
+
+const app = createApp({ config, db: database.db, artFiles, bot });
 // Loopback only: nginx (production) or the Vite dev server (dev) is in front.
 const server = app.listen(config.port, '127.0.0.1', () => {
-  console.log(`server on 127.0.0.1:${config.port} (${config.nodeEnv}); sign-in ${config.auth ? 'on' : 'off (no AUTH_CLIENT_SECRET)'}`);
+  console.log(`server on 127.0.0.1:${config.port} (${config.nodeEnv}); sign-in ${config.auth ? 'on' : 'off (no AUTH_CLIENT_SECRET)'}; reminders ${bot ? 'on' : 'banners only (no TELEGRAM_*)'}`);
 });
 
 async function shutdown(signal: NodeJS.Signals): Promise<void> {
   console.log(`${signal}: stopping`);
   clearInterval(purgeTimer);
+  clearInterval(reminderTimer);
   server.close();
   await database.close();
   process.exit(0);

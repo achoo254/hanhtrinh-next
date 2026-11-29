@@ -1,7 +1,7 @@
 /**
- * Home for a signed-in person: the income chart and this year's card on top, then this year's plan and the
- * milestones due in the next 30 days, the journey timeline below. With no
- * data at all yet, the first-run choice instead: fill in the forms, or connect your own AI.
+ * Home for a signed-in person: the reminders due now as banners (shown whatever else loads), the income chart and
+ * this year's card on top, then this year's plan and the milestones due in the next 30 days, the journey timeline
+ * below. With no data at all yet, the first-run choice instead: fill in the forms, or connect your own AI.
  */
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { artBySubject, getArt, type ArtOverview } from '../art/art-api';
@@ -14,6 +14,7 @@ import { MoneyToggle } from '../career/money-visibility';
 import { useLoader } from '../career/use-loader';
 import { CareerPage, LoadState } from '../components/career-page';
 import { useI18n } from '../i18n';
+import { ReminderBanners } from '../reminders/reminder-banners';
 import { IncomeChart } from './income-chart';
 import { PlanCards } from './plan-cards';
 import { ThisYearCard } from './this-year-card';
@@ -101,6 +102,7 @@ export function Dashboard(): ReactNode {
   }, [waiting, reload]);
   return (
     <CareerPage id="dashboard" title={title} lede={t('home.signedInLede')} actions={loaded.state === 'ready' && !firstRun ? <MoneyToggle /> : null}>
+      <ReminderBanners />
       {loaded.state !== 'ready' ? (
         <LoadState loaded={loaded} onRetry={reload} />
       ) : firstRun ? (

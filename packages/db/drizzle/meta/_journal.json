@@ -50,6 +50,13 @@
       "when": 1795912582565,
       "tag": "0006_public-cv-sections",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795914731922,
+      "tag": "0007_reminders",
+      "breakpoints": true
     }
   ]
 }
