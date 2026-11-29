@@ -749,28 +749,10 @@ textarea.field-control {
 	border-radius: var(--radius-md);
 }
 
-.tl-sky {
-	fill: color-mix(in srgb, var(--c-primary) 14%, var(--c-surface));
-}
-
-.tl-sun {
-	fill: color-mix(in srgb, var(--c-warning) 70%, var(--c-surface));
-}
-
-.tl-hill-far {
-	fill: color-mix(in srgb, var(--c-accent) 35%, var(--c-surface));
-}
-
-.tl-hill-near {
-	fill: color-mix(in srgb, var(--c-primary) 55%, var(--c-surface));
-}
-
-.tl-road {
-	fill: none;
-	stroke: var(--c-surface);
-	stroke-width: 4;
-	stroke-linecap: round;
-	stroke-dasharray: 6 6;
+.tl-scene {
+	aspect-ratio: 16 / 10;
+	object-fit: cover;
+	background: color-mix(in srgb, var(--c-primary) 10%, var(--c-surface));
 }
 
 .tl-achievements,
