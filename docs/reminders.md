@@ -13,7 +13,7 @@ app vào cùng các kỳ.
 Server xét mỗi 10 phút (`apps/server/src/reminders/reminder-job.ts`). Mỗi kỳ, mỗi tài khoản chỉ gửi một lần (bảng
 `reminder_sends`); gửi lỗi vì lý do khác thì trả lại kỳ để lần sau thử lại. Lỡ cả buổi tối của ngày đó (server tắt) thì
 không gửi bù. Tin nhắn không bao giờ có số tiền: nhắc quý kèm số mốc còn `todo` hạn tới hết quý (cả mốc quá hạn), có
-nút mở roadmap; nhắc đầu năm có nút mở trang thu nhập.
+nút mở roadmap và dòng gợi ý chạy lại prompt `danh-gia-nang-luc` ([`assessments.md`](assessments.md)); nhắc đầu năm có nút mở trang thu nhập.
 
 ## Liên kết
 

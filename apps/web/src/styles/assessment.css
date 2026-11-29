@@ -1,0 +1,279 @@
+/* The "Năng lực" page (skill assessments) and the dashboard's new-recommendations card. Colours only through the
+   tokens of tokens.css: this assessment in the primary colour, the previous one dashed in the muted text colour. */
+
+.assessment-layout,
+.assessment-report {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-6);
+}
+
+.assessment-head {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+
+/* History: one button per assessment, the one shown filled. */
+.history-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.history-item-current {
+	background: var(--c-primary-solid);
+	color: var(--c-on-primary);
+	border-color: var(--c-primary-solid);
+}
+
+/* Domains chart. */
+.radar {
+	display: block;
+	width: 100%;
+	max-width: 32rem;
+	height: auto;
+	margin: var(--space-3) auto 0;
+}
+
+.radar-ring {
+	fill: none;
+	stroke: var(--c-border-subtle);
+	stroke-width: 1;
+}
+
+.radar-axis {
+	stroke: var(--c-border);
+	stroke-width: 1;
+}
+
+.radar-label {
+	fill: var(--c-text-muted);
+	font-size: 0.8125rem;
+}
+
+.radar-area {
+	stroke-width: 2.5;
+	stroke-linejoin: round;
+}
+
+.radar-current .radar-area {
+	fill: var(--c-primary);
+	fill-opacity: 0.18;
+	stroke: var(--c-primary);
+}
+
+.radar-current .radar-point {
+	fill: var(--c-primary);
+}
+
+.radar-previous .radar-area {
+	fill: none;
+	stroke: var(--c-text-muted);
+	stroke-dasharray: 6 5;
+}
+
+.radar-previous .radar-point {
+	fill: var(--c-text-muted);
+}
+
+.level-bars {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	margin: var(--space-3) 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.level-bar-row {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+
+.level-bar-name {
+	font-weight: 600;
+}
+
+.level-bar-track {
+	display: block;
+	height: 0.75rem;
+	border-radius: var(--radius-full);
+	background: var(--c-border-subtle);
+	overflow: hidden;
+}
+
+.level-bar {
+	display: block;
+	height: 100%;
+	border-radius: var(--radius-full);
+}
+
+.level-bar-current {
+	background: var(--c-primary);
+}
+
+.level-bar-previous {
+	background: repeating-linear-gradient(90deg, var(--c-text-muted) 0 0.5rem, transparent 0.5rem 0.75rem);
+}
+
+.legend-assessment-current {
+	border-top-color: var(--c-primary);
+}
+
+.legend-assessment-previous {
+	border-top: 3px dashed var(--c-text-muted);
+}
+
+/* Evidence chips: the kind of record, linking to its page. */
+.evidence {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-1) var(--space-2);
+	margin: var(--space-2) 0 0;
+	font-size: 0.875rem;
+}
+
+.evidence-label {
+	color: var(--c-text-muted);
+}
+
+.evidence-chip {
+	display: inline-flex;
+	align-items: center;
+	padding: 0 var(--space-2);
+	border: 1px solid var(--c-border);
+	border-radius: var(--radius-full);
+	background: var(--c-surface-subtle);
+	color: var(--c-primary);
+	line-height: 1.6;
+	text-decoration: none;
+}
+
+.evidence-chip:hover {
+	border-color: var(--c-primary);
+}
+
+/* Strengths and gaps side by side on desktop, stacked on narrow screens. */
+.point-columns {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--space-4);
+	align-items: start;
+}
+
+@media (max-width: 900px) {
+	.point-columns {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.point-column {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	margin: 0;
+	padding: var(--space-4) var(--space-5);
+}
+
+.point-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	margin: 0;
+	padding-left: var(--space-5);
+}
+
+.point-domain {
+	margin-left: var(--space-2);
+}
+
+/* Recommendations and trends. */
+.recommendation {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+
+.recommendation .record-meta {
+	margin: 0;
+}
+
+.recommendation-dismissed .record-title,
+.recommendation-done .record-title {
+	color: var(--c-text-muted);
+}
+
+.recommendation-actions {
+	margin-top: var(--space-1);
+}
+
+.link-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	margin: 0;
+	padding-left: var(--space-5);
+}
+
+.trend-sources,
+.recommendation-resources {
+	margin-top: var(--space-2);
+}
+
+.trend-sources .nested-title,
+.recommendation-resources .nested-title {
+	margin-bottom: var(--space-1);
+}
+
+.dismiss-form {
+	gap: var(--space-3);
+}
+
+/* Empty state: the steps to run an assessment and the prompt to copy. */
+.assessment-empty {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+
+.assessment-empty p {
+	margin: 0;
+}
+
+.assessment-steps {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	margin: 0;
+	padding-left: var(--space-5);
+}
+
+.prompt-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+	margin: var(--space-2) 0;
+}
+
+.prompt-text {
+	padding: var(--space-1) var(--space-3);
+	border: 1px solid var(--c-border);
+	border-radius: var(--radius-md);
+	background: var(--c-surface-subtle);
+	color: var(--c-text);
+	font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+	font-size: 0.9375rem;
+	user-select: all;
+}
+
+/* Dashboard card. */
+.new-recommendations {
+	margin-top: var(--space-4);
+}

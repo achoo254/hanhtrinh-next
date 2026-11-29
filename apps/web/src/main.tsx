@@ -11,7 +11,8 @@ import './styles/career.css';
 import './styles/roadmap.css';
 import './styles/art.css';
 import './styles/cv.css';
-import { StrictMode } from 'react';
+import './styles/assessment.css';
+import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { AccountProvider } from './account';
@@ -31,6 +32,9 @@ import { HandleRoute } from './public-cv/handle-route';
 import { CertificationsPage, JournalPage, SkillsPage } from './pages/records-pages';
 import { SalaryPage } from './pages/salary-page';
 
+/** The assessment page (radar, recommendations) loads on first visit, keeping it out of the main bundle. */
+const AssessmentPage = lazy(async () => ({ default: (await import('./pages/assessment-page')).AssessmentPage }));
+
 const container = document.getElementById('root');
 if (!container) throw new Error('#root missing in index.html');
 createRoot(container).render(
@@ -46,6 +50,14 @@ createRoot(container).render(
                 <Route path="/income" element={<IncomePage />} />
                 <Route path="/salary" element={<SalaryPage />} />
                 <Route path="/roadmap" element={<RoadmapPage />} />
+                <Route
+                  path="/assessment"
+                  element={
+                    <Suspense fallback={null}>
+                      <AssessmentPage />
+                    </Suspense>
+                  }
+                />
                 <Route path="/skills" element={<SkillsPage />} />
                 <Route path="/certifications" element={<CertificationsPage />} />
                 <Route path="/journal" element={<JournalPage />} />

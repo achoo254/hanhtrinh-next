@@ -1,4 +1,5 @@
 import { artEn, artVi, artZhCN } from './messages-art';
+import { assessmentEn, assessmentVi, assessmentZhCN } from './messages-assessment';
 import { careerEn, careerVi, careerZhCN } from './messages-career';
 import { connectEn, connectVi, connectZhCN } from './messages-connect';
 import { cvEn, cvVi, cvZhCN } from './messages-cv';
@@ -34,6 +35,7 @@ const vi = {
   ...artVi,
   ...cvVi,
   ...remindersVi,
+  ...assessmentVi,
 } as const;
 
 export type MessageKey = keyof typeof vi;
@@ -66,6 +68,7 @@ const en: Readonly<Record<MessageKey, string>> = {
   ...artEn,
   ...cvEn,
   ...remindersEn,
+  ...assessmentEn,
 };
 
 const zhCN: Readonly<Record<MessageKey, string>> = {
@@ -96,6 +99,7 @@ const zhCN: Readonly<Record<MessageKey, string>> = {
   ...artZhCN,
   ...cvZhCN,
   ...remindersZhCN,
+  ...assessmentZhCN,
 };
 
 export type Locale = 'vi' | 'en' | 'zh-CN';

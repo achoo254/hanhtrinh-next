@@ -91,7 +91,7 @@ describe('the whitelist at the source', () => {
     const dbNames = /^import \{([^}]+)\} from '@hanhtrinh\/db';$/m.exec(source)?.[1]?.split(',').map((n) => n.trim().replace(/^type /, '')) ?? [];
     expect(dbNames.sort()).toEqual(['Db', 'artJobs', 'certifications', 'positionAchievements', 'positions', 'profiles', 'skills']);
     const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-    for (const name of ['incomeYears', 'salaryChanges', 'goals', 'milestones', 'journalEntries', 'leaveReason', 'cipher', 'estimated']) expect(code).not.toContain(name);
+    for (const name of ['incomeYears', 'salaryChanges', 'goals', 'milestones', 'journalEntries', 'leaveReason', 'cipher', 'estimated', 'assessments', 'recommendations']) expect(code).not.toContain(name);
   });
 });
 

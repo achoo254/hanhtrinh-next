@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, date, foreignKey, index, integer, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, date, foreignKey, index, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 /** A hoandat.com account that signed in here, known only by the IdP's subject. */
 export const accounts = pgTable('accounts', {
@@ -478,4 +478,67 @@ export const bannerDismissals = pgTable(
     dismissedAt: timestamp('dismissed_at', { withTimezone: true }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.accountId, t.bannerId] })],
+);
+
+// Skill assessments ----------------------------------------------------------------------------------------------------
+
+export const RECOMMENDATION_KINDS = ['learn', 'change', 'try'] as const;
+export const RECOMMENDATION_STATUSES = ['new', 'accepted', 'dismissed', 'done'] as const;
+
+/**
+ * An assessment the person's own AI wrote through MCP (the app never calls a model). Its parts are fixed once saved,
+ * so they are kept as JSON checked by the server's zod schema: `domains` (area, level 1–5, judgement, evidence ids),
+ * `points` (strength or gap), `trends` (each with its sources and dates). Recommendations change status, so they have
+ * their own table. Never shown on the public CV.
+ */
+export const assessments = pgTable(
+  'assessments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    accountId: ownerAccountId(),
+    /** The model the AI says it is (free text, for the history). */
+    model: text('model').notNull(),
+    /** The field or role assessed, e.g. "Backend engineer". */
+    role: text('role').notNull(),
+    summary: text('summary').notNull(),
+    domains: jsonb('domains').notNull(),
+    points: jsonb('points').notNull(),
+    trends: jsonb('trends').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('assessments_account_idx').on(t.accountId, t.createdAt), unique('assessments_account_id_id_unique').on(t.accountId, t.id)],
+);
+
+export const recommendations = pgTable(
+  'recommendations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    accountId: ownerAccountId(),
+    assessmentId: uuid('assessment_id').notNull(),
+    /** One of RECOMMENDATION_KINDS. */
+    kind: text('kind').notNull(),
+    title: text('title').notNull(),
+    /** Why, tied to a trend or a gap. */
+    reason: text('reason').notNull(),
+    /** 1 (most important) to 3. */
+    priority: smallint('priority').notNull(),
+    /** Suggested resources: [{title, url}]. */
+    resources: jsonb('resources').notNull(),
+    /** The goal the AI suggests making of it: {skillName?, skillLevel?, targetYear, milestones: [{title, dueOn}]}. */
+    goalSuggestion: jsonb('goal_suggestion'),
+    /** One of RECOMMENDATION_STATUSES. */
+    status: text('status').notNull(),
+    /** Why the person dismissed it; the AI reads it at the next assessment. */
+    dismissReason: text('dismiss_reason'),
+    /** The goal made from it. Not a foreign key: deleting the goal leaves the recommendation's history. */
+    goalId: uuid('goal_id'),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('recommendations_account_idx').on(t.accountId, t.status),
+    foreignKey({ name: 'recommendations_assessment_fk', columns: [t.accountId, t.assessmentId], foreignColumns: [assessments.accountId, assessments.id] }).onDelete('cascade'),
+    check('recommendations_kind_allowed', sql`${t.kind} in (${sqlList(RECOMMENDATION_KINDS)})`),
+    check('recommendations_status_allowed', sql`${t.status} in (${sqlList(RECOMMENDATION_STATUSES)})`),
+    check('recommendations_priority_range', sql`${t.priority} between 1 and 3`),
+  ],
 );

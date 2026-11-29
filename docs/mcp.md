@@ -84,13 +84,15 @@ nguyên VND ("600 triệu" = `600000000`); `estimated: true` đánh dấu số h
 | `upsert_goal` | `read_write` | `id?`, `horizon` (1/3/5), `targetYear`, `title`, `kind` + tiêu chí của loại (`income`: `incomeField` `net`/`gross`, `incomeThreshold`; `position`: `positionTitle`; `skill`: `skillName`, `skillLevel`; `other`: không), `description?`, `milestones?` (≤ 20, mỗi mốc `title`, `dueOn`) | thêm hoặc sửa theo `id`, rồi thêm các mốc; `{goal, action}` |
 | `set_milestone_status` | `read_write` | `milestoneId`, `status` (`todo`/`done`/`dropped`) | `{milestone}` |
 | `request_artwork` | `read_write` | `kind` (`image`/`clip`) + `positionId` (ảnh của một công việc) hoặc `year` (ảnh hay clip recap của một năm) | `{job, note}`: job `pending`, vẽ sau trên PC ([`art-queue.md`](art-queue.md)). Lỗi `portrait_required`, `quota_exceeded` (20 ảnh mỗi tháng, 1 clip mỗi năm, kèm ngày có lượt mới), `already_queued`, `clip_needs_image`, `not_found` |
+| `get_assessment_context` | `read` | `include_income?` | ngữ cảnh cho bản đánh giá năng lực, không số tiền trừ khi `include_income: true` ([`assessments.md`](assessments.md)) |
+| `save_assessment` | `read_write` | `model`, `role`, `summary`, `domains`, `points`, `trends` (mỗi xu hướng ≥ 1 nguồn kèm ngày), `recommendations` | `{id, createdAt, recommendations, url}`; lỗi `unknown_evidence` khi dẫn id không phải của người đó |
 | `get_public_cv_link` | `read` | không | `enabled`, `url` (`/@slug`), `printUrl` (`/@slug?print=1`, mở rồi in ra PDF), `sections` (mục nào đang bật), `theme`, `indexable` |
 | `get_artwork_status` | `read` | không | `portrait` (`present`, `keep`), `hasReference`, `quota`, 20 job gần nhất (`status`: `pending`/`working`/`done`/`failed`) |
 
 Annotation: tool đọc `readOnlyHint: true`; `set_income_year`, `upsert_skill`, `update_profile`, `set_milestone_status` `idempotentHint: true`;
 không tool nào `destructiveHint`.
 
-Prompt: `prompts/list` hiện trả danh sách rỗng; hạ tầng sẵn cho prompt đánh giá năng lực sau này.
+Prompt: `danh-gia-nang-luc` (tiếng Việt) và `skill-review` (tiếng Anh), tham số `focus` tuỳ chọn: dẫn AI qua bản đánh giá năng lực ([`assessments.md`](assessments.md)).
 
 ## Ví dụ
 

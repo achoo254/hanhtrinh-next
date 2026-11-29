@@ -40,7 +40,9 @@ export async function reminderMessage(db: Db, accountId: string, period: Reminde
   const open = period.quarterEnd ? await openMilestones(db, accountId, period.quarterEnd) : 0;
   const status = open > 0 ? `Còn ${open} mốc chưa xong tới hết quý này.` : 'Không còn mốc nào chưa xong tới hết quý này.';
   return {
-    text: `${appName}: hết quý ${period.quarter ?? ''} năm ${period.year} rồi.\n\nXem lại roadmap quý này: mốc nào xong, mốc nào dời, mục tiêu nào cần sửa. ${status}`,
+    text:
+      `${appName}: hết quý ${period.quarter ?? ''} năm ${period.year} rồi.\n\nXem lại roadmap quý này: mốc nào xong, mốc nào dời, mục tiêu nào cần sửa. ${status}\n\n` +
+      'Chạy lại đánh giá năng lực: trong Claude Code gõ prompt danh-gia-nang-luc.',
     button: { text: 'Xem roadmap', url: `${publicUrl}/roadmap` },
   };
 }

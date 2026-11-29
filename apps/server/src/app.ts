@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import { agentRoutes } from './art/agent-routes';
 import { ArtFiles } from './art/art-files';
 import { artRoutes } from './art/art-routes';
+import { assessmentRoutes } from './assessments/assessment-routes';
 import { accountDeletedRoute } from './auth/account-deleted';
 import { authRoutes } from './auth/auth-routes';
 import { requireAllowedOrigin } from './auth/origin-check';
@@ -60,6 +61,7 @@ export function createApp({ config, db, artFiles = new ArtFiles(config.artDir), 
   app.use(tokenRoutes(config, db));
   app.use(artRoutes(config, db, artFiles));
   app.use(reminderRoutes(config, db, bot));
+  app.use(assessmentRoutes(config, db, cipher));
 
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'not-found')));
 

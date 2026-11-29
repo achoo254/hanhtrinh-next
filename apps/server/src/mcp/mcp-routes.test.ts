@@ -133,15 +133,18 @@ describe('the protocol', () => {
         'request_artwork',
         'get_artwork_status',
         'get_public_cv_link',
+        'get_assessment_context',
+        'save_assessment',
       ]),
     );
     for (const tool of tools) expect(tool.inputSchema.type, tool.name).toBe('object');
-    const readTools = new Set(['get_profile_summary', 'compare_income_years', 'search_history', 'get_plan_progress', 'get_artwork_status', 'get_public_cv_link']);
+    const readTools = new Set(['get_profile_summary', 'compare_income_years', 'search_history', 'get_plan_progress', 'get_artwork_status', 'get_public_cv_link', 'get_assessment_context']);
     for (const tool of tools) expect(tool.annotations.readOnlyHint, tool.name).toBe(readTools.has(tool.name));
   });
 
   it('prompts/list answers a list; prompts/get of an unknown prompt is invalid params', async () => {
-    expect((await rpc(tokens.aliceRead, 'prompts/list')).body).toMatchObject({ result: { prompts: [] } });
+    const listed = (await rpc(tokens.aliceRead, 'prompts/list')).body as { result: { prompts: { name: string }[] } };
+    expect(listed.result.prompts.map((p) => p.name)).toEqual(['danh-gia-nang-luc', 'skill-review']);
     expect((await rpc(tokens.aliceRead, 'prompts/get', { name: 'nope' })).body).toMatchObject({ error: { code: RPC.INVALID_PARAMS } });
   });
 

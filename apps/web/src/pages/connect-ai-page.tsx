@@ -8,6 +8,7 @@ import { ApiError } from '../api';
 import { errorMessage } from '../career/api-error-message';
 import { useLoader } from '../career/use-loader';
 import { CareerPage, LoadState } from '../components/career-page';
+import { CopyButton } from '../components/copy-button';
 import { FormActions, SelectField, TextField } from '../components/form-fields';
 import { createToken, listTokens, mcpAddCommand, revokeToken, TOKEN_SCOPES, type CreatedToken, type TokenInfo, type TokenScope } from '../connect/tokens-api';
 import { useI18n, type Locale, type Translate } from '../i18n';
@@ -28,29 +29,6 @@ function formatMoment(iso: string, locale: Locale): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
-}
-
-function CopyButton({ text, label, id }: { readonly text: string; readonly label: string; readonly id: string }): ReactNode {
-  const { t } = useI18n();
-  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
-  const copy = async (): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setState('copied');
-    } catch {
-      setState('failed');
-    }
-  };
-  return (
-    <span className="copy-action">
-      <button type="button" className="shell-btn btn-secondary btn-small" onClick={() => void copy()} data-id={id}>
-        {label}
-      </button>
-      <span role="status" className={state === 'failed' ? 'form-error' : 'copy-status'} data-id={`${id}-status`}>
-        {state === 'copied' ? t('connectAi.copied') : state === 'failed' ? t('connectAi.copyFailed') : ''}
-      </span>
-    </span>
-  );
 }
 
 function CreatedTokenCard({ created, onDone }: { readonly created: CreatedToken; readonly onDone: () => void }): ReactNode {
