@@ -14,12 +14,25 @@ export const SKILL_LEVELS = [1, 2, 3, 4, 5] as const;
 export const YEAR_MIN = 1950;
 export const YEAR_MAX = 2100;
 
-export interface Profile {
+/** The two looks of the public CV: warm light paper, or dark ink. */
+export const CV_THEMES = ['paper', 'ink'] as const;
+export type CvTheme = (typeof CV_THEMES)[number];
+
+/** The sections of the public CV a person switches on one by one (the CV itself with `cvPublic`). */
+export const CV_SECTIONS = ['showBio', 'showPositions', 'showAchievements', 'showSkills', 'showCertifications', 'showArt'] as const;
+export type CvSection = (typeof CV_SECTIONS)[number];
+
+export type Profile = {
   readonly slug: string;
   readonly displayName: string | null;
   readonly headline: string | null;
   readonly bio: string | null;
-}
+  /** The page `/@slug` answers only while this is on. */
+  readonly cvPublic: boolean;
+  readonly cvTheme: CvTheme;
+  /** Search engines may index the page (no `noindex`). */
+  readonly cvIndexable: boolean;
+} & { readonly [K in CvSection]: boolean };
 
 export interface Achievement {
   readonly id: string;
@@ -174,9 +187,26 @@ export function readItems<T>(body: unknown, read: (value: unknown) => T): T[] {
   return items.map(read);
 }
 
+/** A CV theme the web knows; anything else (a theme added on the server first) shows as paper. */
+const cvTheme = (value: unknown): CvTheme => CV_THEMES.find((theme) => theme === value) ?? 'paper';
+
 export function readProfile(value: unknown): Profile {
   const o = record(value, 'profile');
-  return { slug: str(o, 'slug'), displayName: strOrNull(o, 'displayName'), headline: strOrNull(o, 'headline'), bio: strOrNull(o, 'bio') };
+  return {
+    slug: str(o, 'slug'),
+    displayName: strOrNull(o, 'displayName'),
+    headline: strOrNull(o, 'headline'),
+    bio: strOrNull(o, 'bio'),
+    cvPublic: bool(o, 'cvPublic'),
+    cvTheme: cvTheme(o.cvTheme),
+    cvIndexable: bool(o, 'cvIndexable'),
+    showBio: bool(o, 'showBio'),
+    showPositions: bool(o, 'showPositions'),
+    showAchievements: bool(o, 'showAchievements'),
+    showSkills: bool(o, 'showSkills'),
+    showCertifications: bool(o, 'showCertifications'),
+    showArt: bool(o, 'showArt'),
+  };
 }
 
 export function readAchievement(value: unknown): Achievement {
@@ -292,5 +322,91 @@ export function readSummary(value: unknown): CareerSummary {
       };
     }),
     skillCount: intOrNull(o, 'skillCount') ?? 0,
+  };
+}
+
+// Public CV ---------------------------------------------------------------------------------------------------------
+
+/**
+ * The public CV of `GET /api/public/:slug` (apps/server/src/public/public-cv.ts). A section is undefined when its
+ * owner left it off, so the page shows nothing for it; there is never an amount, goal or journal line in it.
+ */
+export interface PublicAchievement {
+  readonly kind: string;
+  readonly title: string;
+  readonly description: string | null;
+  readonly achievedOn: string | null;
+}
+
+export interface PublicPosition {
+  readonly title: string;
+  readonly company: string;
+  readonly startDate: string;
+  readonly endDate: string | null;
+  readonly description: string | null;
+  readonly achievements?: readonly PublicAchievement[];
+  /** A same-origin `/api/public/...` picture URL, only when drawn and shown. */
+  readonly pictureUrl?: string;
+}
+
+export interface PublicCv {
+  readonly slug: string;
+  readonly displayName: string | null;
+  readonly theme: CvTheme;
+  readonly indexable: boolean;
+  readonly headline?: string | null;
+  readonly bio?: string | null;
+  readonly positions?: readonly PublicPosition[];
+  readonly skills?: readonly { readonly name: string; readonly level: number }[];
+  readonly certifications?: readonly { readonly name: string; readonly issuer: string | null; readonly issuedOn: string | null }[];
+}
+
+/** `key` read by `read` when the body has it; omitted otherwise. */
+function optionalList<T>(o: Rec, key: string, read: (value: unknown) => T): readonly T[] | undefined {
+  const value = o[key];
+  if (value === undefined) return undefined;
+  return Array.isArray(value) ? value.map(read) : malformed(key);
+}
+
+function readPublicPosition(value: unknown): PublicPosition {
+  const o = record(value, 'public position');
+  const achievements = optionalList(o, 'achievements', (item): PublicAchievement => {
+    const a = record(item, 'public achievement');
+    return { kind: str(a, 'kind'), title: str(a, 'title'), description: strOrNull(a, 'description'), achievedOn: strOrNull(a, 'achievedOn') };
+  });
+  const picture = strOrNull(o, 'pictureUrl');
+  return {
+    title: str(o, 'title'),
+    company: str(o, 'company'),
+    startDate: str(o, 'startDate'),
+    endDate: strOrNull(o, 'endDate'),
+    description: strOrNull(o, 'description'),
+    ...(achievements ? { achievements } : {}),
+    // Only a picture this site serves for the CV is shown: never a link to somewhere else.
+    ...(picture?.startsWith('/api/public/') ? { pictureUrl: picture } : {}),
+  };
+}
+
+export function readPublicCv(value: unknown): PublicCv {
+  const o = record(value, 'public cv');
+  const positions = optionalList(o, 'positions', readPublicPosition);
+  const skills = optionalList(o, 'skills', (item) => {
+    const s = record(item, 'public skill');
+    return { name: str(s, 'name'), level: int(s, 'level') };
+  });
+  const certifications = optionalList(o, 'certifications', (item) => {
+    const c = record(item, 'public certification');
+    return { name: str(c, 'name'), issuer: strOrNull(c, 'issuer'), issuedOn: strOrNull(c, 'issuedOn') };
+  });
+  return {
+    slug: str(o, 'slug'),
+    displayName: strOrNull(o, 'displayName'),
+    theme: cvTheme(o.theme),
+    indexable: bool(o, 'indexable'),
+    ...('headline' in o ? { headline: strOrNull(o, 'headline') } : {}),
+    ...('bio' in o ? { bio: strOrNull(o, 'bio') } : {}),
+    ...(positions ? { positions } : {}),
+    ...(skills ? { skills } : {}),
+    ...(certifications ? { certifications } : {}),
   };
 }

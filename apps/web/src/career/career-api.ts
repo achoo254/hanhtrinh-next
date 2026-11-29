@@ -12,18 +12,21 @@ import {
   readJournalEntry,
   readPosition,
   readProfile,
+  readPublicCv,
   readSalaryChange,
   readSkill,
   readSummary,
   type Achievement,
   type AchievementKind,
   type CareerSummary,
+  type CvTheme,
   type Certification,
   type IncomeAmountKey,
   type IncomeYear,
   type JournalEntry,
   type Position,
   type Profile,
+  type PublicCv,
   type SalaryChange,
   type SalaryChangeReason,
   type Skill,
@@ -34,6 +37,15 @@ export interface ProfileInput {
   readonly displayName?: string | null;
   readonly headline?: string | null;
   readonly bio?: string | null;
+  readonly cvPublic?: boolean;
+  readonly cvTheme?: CvTheme;
+  readonly cvIndexable?: boolean;
+  readonly showBio?: boolean;
+  readonly showPositions?: boolean;
+  readonly showAchievements?: boolean;
+  readonly showSkills?: boolean;
+  readonly showCertifications?: boolean;
+  readonly showArt?: boolean;
 }
 
 export interface PositionInput {
@@ -126,3 +138,6 @@ export const removeIncomeYear = async (year: number): Promise<void> => {
 };
 
 export const getSummary = async (): Promise<CareerSummary> => readSummary(await call('/api/summary'));
+
+/** The public CV of a slug, signed in or not: an ApiError 404 `not-found` when no CV is public there. */
+export const getPublicCv = async (slug: string): Promise<PublicCv> => readPublicCv(await call(`/api/public/${encodeURIComponent(slug)}`));

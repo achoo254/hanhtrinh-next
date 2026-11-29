@@ -1,4 +1,4 @@
-/** /profile: display name, headline, bio and the link name (slug) of the later public CV page; the portrait for the AI pictures below. */
+/** /profile: display name, headline, bio and the link name (slug); below, the public CV settings and the portrait for the AI pictures. */
 import { useState, type ReactNode } from 'react';
 import { PortraitPanel } from '../art/portrait-panel';
 import { getProfile, updateProfile, type ProfileInput } from '../career/career-api';
@@ -8,6 +8,7 @@ import { CareerPage, LoadState } from '../components/career-page';
 import { FormActions, TextAreaField, TextField } from '../components/form-fields';
 import { textOrNull, useFormSubmit, useFormValues } from '../components/use-form-submit';
 import { useI18n } from '../i18n';
+import { PublicCvSettings } from '../public-cv/public-cv-settings';
 
 /** Same rule as the server: lowercase letters and digits, single hyphens between, 3–30 characters. */
 export const isValidSlug = (value: string): boolean => value.length >= 3 && value.length <= 30 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
@@ -75,7 +76,14 @@ export function ProfilePage(): ReactNode {
   const { loaded, reload } = useLoader(getProfile);
   return (
     <CareerPage id="profile" title={t('profile.title')} lede={t('profile.lede')}>
-      {loaded.state === 'ready' ? <ProfileForm profile={loaded.data} saved={reload} /> : <LoadState loaded={loaded} onRetry={reload} />}
+      {loaded.state === 'ready' ? (
+        <>
+          <ProfileForm profile={loaded.data} saved={reload} />
+          <PublicCvSettings profile={loaded.data} saved={reload} />
+        </>
+      ) : (
+        <LoadState loaded={loaded} onRetry={reload} />
+      )}
       <PortraitPanel />
     </CareerPage>
   );

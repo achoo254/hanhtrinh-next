@@ -1,0 +1,246 @@
+/* The public CV (/@slug) and its settings on /profile. The CV's two looks (paper, ink) and its print colours are
+   token blocks [4] and [5] of tokens.css on `.cv[data-cv-theme]`; this file only lays it out. Printing gives a plain
+   one-column CV: no app header or footer, no pictures or buttons, black on white, A4, a QR code back to the page. */
+
+.cv {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-6);
+	padding: var(--space-6);
+	border: 1px solid var(--c-border);
+	border-radius: var(--radius-md);
+	background: var(--c-bg);
+	color: var(--c-text);
+}
+
+.cv :focus-visible {
+	outline: 2px solid var(--c-primary);
+	outline-offset: 2px;
+}
+
+.cv-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--space-4);
+}
+
+.cv-headline {
+	margin: var(--space-2) 0 0;
+	color: var(--c-text-muted);
+	font-size: 1.125rem;
+}
+
+.cv-bio {
+	margin: 0;
+	max-width: 70ch;
+}
+
+.cv-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.cv-skills li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+}
+
+.cv-skills .level {
+	margin-top: 0;
+}
+
+.cv-achievement-desc {
+	display: block;
+	color: var(--c-text-muted);
+	white-space: pre-line;
+}
+
+.cv-print-only {
+	display: none;
+}
+
+.cv-qr {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	margin: 0;
+}
+
+.cv-qr svg {
+	width: 6rem;
+	height: 6rem;
+}
+
+.cv-qr-modules {
+	fill: var(--c-text);
+}
+
+.cv-qr-caption {
+	color: var(--c-text-muted);
+	font-size: 0.8125rem;
+	overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+	.cv {
+		padding: var(--space-4);
+	}
+}
+
+/* Settings on /profile. */
+.cv-settings {
+	margin-top: var(--space-6);
+}
+
+.cv-fieldset {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.cv-fieldset legend {
+	margin-bottom: var(--space-2);
+	padding: 0;
+}
+
+.cv-radio {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+}
+
+.cv-radio input {
+	width: 1.25rem;
+	height: 1.25rem;
+	margin: 0;
+	accent-color: var(--c-primary-solid);
+}
+
+.cv-link-url {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.cv-link .shell-btn {
+	text-decoration: none;
+}
+
+@media print {
+	@page {
+		size: A4;
+		margin: 16mm 15mm;
+	}
+
+	body:has(.cv) {
+		background: none;
+	}
+
+	body:has(.cv) .shell-topbar,
+	body:has(.cv) .shell-foot,
+	body:has(.cv) .notice,
+	.cv-screen-only {
+		display: none !important;
+	}
+
+	body:has(.cv) .shell-main {
+		max-width: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	.cv-print-only {
+		display: block;
+	}
+
+	.cv {
+		gap: var(--space-4);
+		padding: 0;
+		border: 0;
+		border-radius: 0;
+		font-size: 10.5pt;
+		line-height: 1.4;
+	}
+
+	.cv .page-title {
+		font-size: 20pt;
+	}
+
+	.cv-headline {
+		font-size: 12pt;
+	}
+
+	.cv .section-title {
+		margin: 0 0 var(--space-2);
+		padding-bottom: var(--space-1);
+		border-bottom: 1px solid var(--c-border);
+		font-size: 13pt;
+	}
+
+	.cv h2,
+	.cv h3 {
+		break-after: avoid;
+	}
+
+	.cv .tl-years {
+		gap: var(--space-3);
+		padding-left: 0;
+	}
+
+	.cv .tl-years::before,
+	.cv .tl-year::before {
+		display: none;
+	}
+
+	.cv .tl-year-body {
+		gap: var(--space-3);
+	}
+
+	.cv .tl-card {
+		display: block;
+		padding: 0;
+		border: 0;
+		border-radius: 0;
+		box-shadow: none;
+		background: none;
+		break-inside: avoid;
+	}
+
+	.cv .record-title {
+		font-size: 11.5pt;
+	}
+
+	.cv .badge {
+		padding: 0;
+		border: 0;
+		background: none;
+	}
+
+	.cv .level-dots {
+		display: none;
+	}
+
+	.cv-qr {
+		break-inside: avoid;
+	}
+
+	.cv-qr svg {
+		width: 22mm;
+		height: 22mm;
+	}
+
+	.cv-qr-caption {
+		font-size: 9pt;
+	}
+}

@@ -8,17 +8,18 @@ Code qua MCP) ghi giúp và tư vấn. Đăng nhập bằng tài khoản hoandat
 Trạng thái: **ảnh AI qua agent PC** (phase 6). Đã đăng nhập thì trang chủ là bảng tổng quan (biểu đồ thu nhập net
 thực tế so với mục tiêu, bậc lương tháng, thẻ năm nay), kế hoạch năm nay và timeline hành trình theo năm; mỗi nhóm dữ
 liệu có trang thêm, sửa, xoá. AI của người dùng nối qua MCP bằng token cá nhân (trang "Nối AI"). Timeline có ảnh màu
-nước vẽ từ ảnh chân dung (tải ở trang Hồ sơ) trên GPU của PC chủ app; chưa có ảnh thì hiện ảnh mặc định. CV công khai và
-nhắc Telegram đến ở các phase sau (plan ở workspace `hoandat-app`, `plans/dattqh/261128-2047-hanh-trinh-career-app/`).
+nước vẽ từ ảnh chân dung (tải ở trang Hồ sơ) trên GPU của PC chủ app; chưa có ảnh thì hiện ảnh mặc định. CV công khai `/@slug`
+(mặc định tắt) in ra PDF được; nhắc Telegram đến ở phase sau (plan ở workspace `hoandat-app`, `plans/dattqh/261128-2047-hanh-trinh-career-app/`).
 
 ## Cấu trúc
 
 | Thư mục | Vai trò |
 |---|---|
-| `apps/web` (`@hanhtrinh/web`) | React 19 + Vite: trang chủ (khách: giới thiệu + thẻ đăng nhập; đã đăng nhập: tổng quan + timeline, hoặc hai lối bắt đầu khi kho còn trống), `/positions` (công việc + dự án, thành tích), `/income`, `/salary`, `/skills`, `/certifications`, `/journal`, `/profile`, `/connect-ai` (token cá nhân cho MCP: tạo, hiện một lần kèm lệnh `claude mcp add`, thu hồi), `/login`, quyền riêng tư, điều khoản, 404. Số tiền mặc định làm mờ (cả với trình đọc màn hình: "đã ẩn"), nút hiện chỉ nhớ trong phiên (`sessionStorage`); ô tiền nhận "35tr", "1,2 tỷ", "500k" (`src/money.ts`); khoản server không giải mã được hiện "không đọc được". Khung chung `@achoo254/app-shell` (header, menu tài khoản, footer có đổi ngôn ngữ vi/en và sáng/tối, cookie chung `hd_lang`/`hd_theme`); màu riêng ở `src/styles/tokens.css`, font Be Vietnam Pro tự host |
+| `apps/web` (`@hanhtrinh/web`) | React 19 + Vite: trang chủ (khách: giới thiệu + thẻ đăng nhập; đã đăng nhập: tổng quan + timeline, hoặc hai lối bắt đầu khi kho còn trống), `/positions` (công việc + dự án, thành tích), `/income`, `/salary`, `/skills`, `/certifications`, `/journal`, `/profile` (hồ sơ, cài đặt CV công khai, ảnh chân dung), `/@slug` (CV công khai), `/connect-ai` (token cá nhân cho MCP: tạo, hiện một lần kèm lệnh `claude mcp add`, thu hồi), `/login`, quyền riêng tư, điều khoản, 404. Số tiền mặc định làm mờ (cả với trình đọc màn hình: "đã ẩn"), nút hiện chỉ nhớ trong phiên (`sessionStorage`); ô tiền nhận "35tr", "1,2 tỷ", "500k" (`src/money.ts`); khoản server không giải mã được hiện "không đọc được". Khung chung `@achoo254/app-shell` (header, menu tài khoản, footer có đổi ngôn ngữ vi/en và sáng/tối, cookie chung `hd_lang`/`hd_theme`); màu riêng ở `src/styles/tokens.css`, font Be Vietnam Pro tự host |
 | `apps/server` (`@hanhtrinh/server`) | Express 5: đăng nhập BFF với auth-next (client `hanhtrinh-web`, Code + PKCE, `client_secret_basic`, scope `openid profile email`; tên, ảnh, email lấy từ userinfo mỗi lần đăng nhập), phiên `__Host-hanhtrinh_session` (token opaque, chỉ lưu sha256), `GET /api/me`, `POST /auth/logout`, `POST /api/idp/account-deleted`, `/healthz`. Migration chạy khi server mở Postgres |
 | `apps/server/src/career` | API sự nghiệp (xem dưới): schema zod dùng chung (`schemas.ts`, cho cả MCP), repository lọc theo tài khoản (route không gọi drizzle), tổng hợp cho dashboard |
 | `apps/server/src/art` | Ảnh và clip AI ([`docs/art-queue.md`](docs/art-queue.md)): ảnh chân dung, hàng đợi job (`FOR UPDATE SKIP LOCKED`, hạn thuê 15 phút, thử tối đa 3 lần), hạn mức 20 ảnh mỗi tháng và 1 clip mỗi năm, API cho agent PC (`/api/agent/*`, token `AGENT_TOKEN`, URL ký sẵn cho ảnh đầu vào), file riêng tư dưới `ART_DIR`, dọn file mồ côi mỗi giờ |
+| `apps/server/src/public` | CV công khai ([`docs/public-cv.md`](docs/public-cv.md)): `GET /api/public/:slug` qua hàm danh sách trắng (chỉ hồ sơ, công việc, thành tích, kỹ năng, chứng chỉ, ảnh đã vẽ; không bao giờ thu nhập, lương, roadmap, nhật ký), ảnh công khai, và `/@slug` là `index.html` có chèn title, mô tả, ảnh xem trước, `robots` |
 | `apps/server/src/mcp` | Token cá nhân (`/api/tokens`) và MCP server `POST /mcp` cho AI của chính người dùng: xem [`docs/mcp.md`](docs/mcp.md) |
 | `apps/pc-agent` (`@hanhtrinh/pc-agent`) | Agent trên PC có GPU: kéo job ảnh, clip AI từ `/api/agent`, vẽ bằng ComfyUI cục bộ, tải kết quả lên; `/health` ở `127.0.0.1:8190` cho tray; đóng gói thành một `.exe` (Node SEA). Xem [`apps/pc-agent/README.md`](apps/pc-agent/README.md) |
 | `packages/db` (`@hanhtrinh/db`) | Schema Drizzle (`accounts`, `sessions`, `profiles`, `positions`, `position_achievements`, `income_years`, `salary_changes`, `skills`, `certifications`, `journal_entries`, `personal_tokens`), migration, xoá dữ liệu theo tài khoản, dọn phiên hết hạn |
@@ -52,6 +53,16 @@ Cờ `estimated` (ước lượng) có ở công việc, thu nhập năm và m�
 (quá 120 lần ghi `POST`/`PUT`/`PATCH`/`DELETE` mỗi phút mỗi tài khoản). Database cũng tự kiểm (CHECK ngày kết thúc ≥
 bắt đầu, mức kỹ năng 1–5, `kind`/`reason` hợp lệ; khoá ngoại ghép `(account_id, position_id)` nên không bản ghi nào trỏ
 được tới công việc của tài khoản khác); vi phạm trả 400/404 thay vì 500.
+
+## CV công khai
+
+`/@slug` là trang CV ai có link cũng xem được, kể cả chưa đăng nhập; SPA đọc `GET /api/public/:slug` (404 khi trang tắt
+hay slug không có, hai trường hợp trả giống nhau). Chủ trang cài ở `/profile#public-cv`: bật hoặc tắt trang, chọn từng
+mục (giới thiệu, hành trình, thành tích, kỹ năng, chứng chỉ, ảnh AI), theme `paper` (sáng ấm) hoặc `ink` (tối), cho máy
+tìm kiếm thấy hay không; cả phần cài đặt lưu bằng một `PUT /api/profile`. Thu nhập, lương, roadmap và nhật ký không bao
+giờ có trên trang. Nút "Tải PDF" (hoặc mở `/@slug?print=1`) gọi `window.print()`: bản in một cột, chữ thật, đen trên
+trắng, khổ A4, không ảnh, có mã QR dẫn về trang. Màu hai theme và màu in ở `src/styles/tokens.css` (khối 4, 5), độ
+tương phản kiểm bằng `apps/web/cv-theme-contrast.test.ts`.
 
 ## Chạy ở máy dev
 

@@ -159,7 +159,7 @@ const updateProfileTool = defineTool({
   title: 'Change the profile',
   description:
     'Changes the person\'s profile: displayName, headline (one line, e.g. "Senior Backend Engineer · 8 năm"), bio, and slug (3–30 lowercase letters, digits, single hyphens: the address of the public CV). ' +
-    'The cvPublic and show* switches decide what the public CV shows; change them only when the person asks to. Only the fields given change.',
+    'The cvPublic and show* switches (showBio, showPositions, showAchievements, showSkills, showCertifications, showArt) decide what the public CV shows, cvTheme ("paper" or "ink") its colours and cvIndexable whether search engines may list it; change them only when the person asks to. Only the fields given change.',
   scope: 'read_write',
   annotations: SETS,
   input: ProfileUpdate,

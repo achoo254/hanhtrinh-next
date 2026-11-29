@@ -33,7 +33,7 @@ function unauthorized(res: Response, invalid: boolean): void {
     .json({ error: invalid ? 'invalid-token' : 'token-required', message: 'Send Authorization: Bearer <personal token>; make one on the web page Connect AI.' });
 }
 
-export function mcpRoutes(db: Db, cipher: MoneyCipher, artFiles: ArtFiles): Router {
+export function mcpRoutes(db: Db, cipher: MoneyCipher, artFiles: ArtFiles, publicUrl: string): Router {
   const router = express.Router();
   /** The token of each authenticated request, kept off `res.locals` so it stays typed. */
   const holders = new WeakMap<Response, TokenHolder>();
@@ -100,7 +100,7 @@ export function mcpRoutes(db: Db, cipher: MoneyCipher, artFiles: ArtFiles): Rout
       res.status(202).end();
       return;
     }
-    res.json(await answer({ ...request, id }, { career: { db, cipher, accountId: holder.accountId }, art: { db, files: artFiles, accountId: holder.accountId }, scope: holder.scope }));
+    res.json(await answer({ ...request, id }, { career: { db, cipher, accountId: holder.accountId }, art: { db, files: artFiles, accountId: holder.accountId }, publicUrl, scope: holder.scope }));
   });
 
   return router;

@@ -89,3 +89,75 @@
 	--c-error: #ff9592;
 	--c-chart-salary: #4ccce6;
 }
+
+/* [4] The public CV's two looks (/@slug), chosen by its owner and the same whatever the visitor's light or dark:
+   paper (warm light) and ink (dark). They re-point every colour token inside the CV only, so its cards, badges and
+   links follow. apps/web/cv-theme-contrast.test.ts checks the pairs of contrast-pairs.ts on each, print included. */
+.cv[data-cv-theme="paper"] {
+	color-scheme: light;
+	--c-bg: #f7f1e6;
+	--c-grid: #e6dccb;
+	--c-surface: #fffcf5;
+	--c-surface-subtle: #f7f1e6;
+	--c-text: #2a2118;
+	--c-text-muted: #64564a;
+	--c-icon-muted: #64564a;
+	--c-border-strong: #8a7864;
+	--c-border: #d8cab5;
+	--c-border-subtle: #e6dccb;
+	--c-primary: #8a4a12;
+	--c-primary-solid: #8a4a12;
+	--c-primary-solid-hover: #7a410f;
+	--c-on-primary: #ffffff;
+	--c-accent: #9c5b2a;
+	--c-warning: #a05c00;
+	--c-error: #b3261e;
+	--c-chart-salary: #107d98;
+}
+
+.cv[data-cv-theme="ink"] {
+	color-scheme: dark;
+	--c-bg: #121417;
+	--c-grid: #23262b;
+	--c-surface: #1b1e23;
+	--c-surface-subtle: #121417;
+	--c-text: #ebe7df;
+	--c-text-muted: #b4ada2;
+	--c-icon-muted: #b4ada2;
+	--c-border-strong: #737a85;
+	--c-border: #3b4048;
+	--c-border-subtle: #2e3238;
+	--c-primary: #e6b673;
+	--c-primary-solid: #8a5a1c;
+	--c-primary-solid-hover: #7a4f18;
+	--c-on-primary: #ffffff;
+	--c-accent: #d99a8a;
+	--c-warning: #f0c040;
+	--c-error: #ff9592;
+	--c-chart-salary: #4ccce6;
+}
+
+/* [5] The printed CV: black on white whatever its look. */
+@media print {
+	.cv[data-cv-theme] {
+		color-scheme: light;
+		--c-bg: #ffffff;
+		--c-surface: #ffffff;
+		--c-surface-subtle: #ffffff;
+		--c-text: #000000;
+		--c-text-muted: #333333;
+		--c-icon-muted: #333333;
+		--c-primary: #000000;
+		--c-border-strong: #666666;
+		--c-border: #999999;
+		--c-border-subtle: #cccccc;
+		--c-grid: #cccccc;
+		--c-primary-solid: #000000;
+		--c-primary-solid-hover: #333333;
+		--c-on-primary: #ffffff;
+		--c-accent: #333333;
+		--c-warning: #555555;
+		--c-error: #b3261e;
+		--c-chart-salary: #333333;
+	}
+}

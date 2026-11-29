@@ -14,7 +14,9 @@ import type { ServerConfig } from './config';
 import { databaseErrorAsHttp } from './database-errors';
 import { HttpError } from './http-error';
 import { mcpRoutes } from './mcp/mcp-routes';
+import { APP_NAME } from './mcp/tool-kit';
 import { tokenRoutes } from './mcp/token-routes';
+import { publicRoutes } from './public/public-routes';
 
 export interface AppDeps {
   readonly config: ServerConfig;
@@ -41,9 +43,11 @@ export function createApp({ config, db, artFiles = new ArtFiles(config.artDir) }
   app.use(accountDeletedRoute(config, db, Date.now, (accountId) => artFiles.removeAccount(accountId)));
   const cipher = new MoneyCipher(config.moneyKeys);
   // MCP authenticates with a personal token in the Authorization header, never the session cookie: no Origin check.
-  app.use(mcpRoutes(db, cipher, artFiles));
+  app.use(mcpRoutes(db, cipher, artFiles, config.publicUrl));
   // The PC agent calls with its own bearer token (or a signed URL), from a script: no Origin check either.
   app.use(agentRoutes(config, db, artFiles));
+  // The public CV is read by anyone (GET only): no session, no Origin check.
+  app.use(publicRoutes(config, db, artFiles, APP_NAME));
   app.use(requireAllowedOrigin(config.allowedOrigins));
   app.use(authRoutes(config, db));
   app.use(careerRoutes(config, db, cipher));

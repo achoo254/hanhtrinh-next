@@ -10,6 +10,8 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 export const DEV_PGLITE_DIR = path.join(REPO_ROOT, '.data', 'pglite');
 /** Dev portraits and drawn pictures under the repo's gitignored .data/. */
 const DEV_ART_DIR = path.join(REPO_ROOT, '.data', 'art');
+/** The built SPA's page, which the public CV route serves with its own meta tags (same path in a release). */
+const WEB_INDEX_HTML = path.join(REPO_ROOT, 'apps', 'web', 'dist', 'index.html');
 const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost', '[::1]'];
 /** The Vite dev server (apps/web), allowed as an origin outside production. */
 const DEV_WEB_ORIGINS = ['http://localhost:5337', 'http://127.0.0.1:5337'];
@@ -59,6 +61,8 @@ export interface ServerConfig {
   readonly artDir: string;
   /** The PC agent's bearer token; null when the agent API is off. */
   readonly agentToken: string | null;
+  /** The built index.html of the web app (apps/web/dist). */
+  readonly webIndexHtml: string;
 }
 
 /** Validates env once at startup; throws with the offending keys so the process fails fast. */
@@ -105,5 +109,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     moneyKeys,
     artDir: path.resolve(e.ART_DIR ?? DEV_ART_DIR),
     agentToken: e.AGENT_TOKEN ?? null,
+    webIndexHtml: WEB_INDEX_HTML,
   };
 }

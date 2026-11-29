@@ -4,7 +4,7 @@
  * field and an omitted field stays as it is. No schema has defaults: the repositories fill them on create, so a patch
  * never resets a field it did not name. Unknown keys are refused, so a typo is an error rather than a silent no-op.
  */
-import { ACHIEVEMENT_KINDS, SALARY_CHANGE_REASONS, SKILL_LEVEL_MAX, SKILL_LEVEL_MIN } from '@hanhtrinh/db';
+import { ACHIEVEMENT_KINDS, CV_THEMES, SALARY_CHANGE_REASONS, SKILL_LEVEL_MAX, SKILL_LEVEL_MIN } from '@hanhtrinh/db';
 import { z } from 'zod';
 
 export { ACHIEVEMENT_KINDS, SALARY_CHANGE_REASONS };
@@ -51,6 +51,11 @@ export const ProfileUpdate = z
     showPositions: z.boolean(),
     showSkills: z.boolean(),
     showCertifications: z.boolean(),
+    showBio: z.boolean(),
+    showAchievements: z.boolean(),
+    showArt: z.boolean(),
+    cvTheme: z.enum(CV_THEMES),
+    cvIndexable: z.boolean(),
   })
   .partial();
 export type ProfileUpdate = z.infer<typeof ProfileUpdate>;

@@ -1,0 +1,42 @@
+# CV công khai (`/@slug`)
+
+Mỗi tài khoản có một trang CV ở `https://hanhtrinh.hoandat.com/@<slug>`, **tắt mặc định**. Người dùng bật trang và từng
+mục ở trang Hồ sơ (hoặc nhờ AI qua `update_profile`). Trang tắt hay slug không có thì trả 404 như nhau, nên địa chỉ
+không lộ gì.
+
+## Mục bật được
+
+| Cờ | Mục |
+|---|---|
+| `cvPublic` | Cả trang |
+| `showBio` | Dòng giới thiệu (`headline`) và đoạn giới thiệu (`bio`) |
+| `showPositions` | Các công việc: chức danh, công ty, thời gian, mô tả |
+| `showAchievements` | Dự án, thành tích của các công việc đang hiện |
+| `showSkills`, `showCertifications` | Kỹ năng (kèm mức 1–5), chứng chỉ |
+| `showArt` | Ảnh AI đã vẽ của các công việc đang hiện; ảnh mới nhất làm ảnh xem trước khi chia sẻ link |
+| `cvTheme` | `paper` (giấy sáng) hoặc `ink` (mực tối) |
+| `cvIndexable` | Tắt thì trang và API gửi `noindex, nofollow` |
+
+Thu nhập, mốc lương, roadmap, nhật ký, lý do nghỉ việc và cờ ước lượng **không bao giờ** công khai, dù bật mục nào.
+
+## Cách làm
+
+- **Danh sách trắng ở tầng dữ liệu:** `apps/server/src/public/public-cv.ts` là chỗ duy nhất đọc dữ liệu của một tài
+  khoản cho người khác xem. Nó chỉ import các bảng `profiles`, `positions`, `position_achievements`, `skills`,
+  `certifications`, `art_jobs` và chọn từng cột; không import repository nào của phần sự nghiệp. `public-cv.test.ts`
+  kiểm điều đó ở mã nguồn, và kiểm bật mọi mục mà JSON lẫn HTML vẫn không có số tiền, mục tiêu, nhật ký.
+- **Không SSR:** nginx chuyển `/@…` cho server; server gửi `index.html` của bản build với `<title>`, mô tả, `og:*`,
+  `og:image`, `canonical` và `robots` của CV đó (giá trị đều được escape, script theme giữ nguyên để khớp hash CSP).
+  SPA rồi đọc `GET /api/public/:slug`.
+- **Ảnh:** `GET /api/public/:slug/art/:jobId` chỉ trả ảnh đã vẽ của một công việc thuộc tài khoản đó, khi trang bật cả
+  `showPositions` lẫn `showArt`.
+- **PDF:** stylesheet in của trang dựng bản trơn một cột cho ATS (chữ thật, không ảnh) kèm mã QR về trang. Nút "Tải PDF"
+  gọi `window.print()`; `/@slug?print=1` tự mở hộp thoại in. Tool MCP `get_public_cv_link` trả cả hai link.
+
+| Route | Cache |
+|---|---|
+| `GET /api/public/:slug` | `public, max-age=60` (tắt trang thì tối đa 1 phút sau là hết); 404 `no-store` |
+| `GET /api/public/:slug/art/:jobId` | `public, max-age=3600`, `X-Robots-Tag: noindex` |
+| `GET /@:slug` | `no-cache`; 404 khi trang tắt |
+
+Giới hạn 300 lượt mỗi phút mỗi IP cho cả ba.

@@ -20,6 +20,8 @@ export interface ToolContext {
   readonly career: CareerContext;
   /** The same account's artwork queue and files. */
   readonly art: ArtContext;
+  /** Where people open the app (no trailing slash), for links a tool hands out. */
+  readonly publicUrl: string;
   readonly scope: TokenScope;
 }
 

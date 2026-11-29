@@ -8,11 +8,12 @@ import { databaseErrorAsHttp } from '../database-errors';
 import { HttpError } from '../http-error';
 import { ART_TOOLS } from './art-tools';
 import { GOAL_TOOLS } from './goal-tools';
+import { PUBLIC_TOOLS } from './public-tools';
 import { READ_TOOLS } from './read-tools';
 import { APP_NAME, SERVER_NAME, ToolError, type McpPrompt, type McpTool, type ToolContext } from './tool-kit';
 import { WRITE_TOOLS } from './write-tools';
 
-export const TOOLS: readonly McpTool[] = [...READ_TOOLS, ...WRITE_TOOLS, ...GOAL_TOOLS, ...ART_TOOLS];
+export const TOOLS: readonly McpTool[] = [...READ_TOOLS, ...WRITE_TOOLS, ...GOAL_TOOLS, ...ART_TOOLS, ...PUBLIC_TOOLS];
 const TOOL_BY_NAME = new Map(TOOLS.map((tool) => [tool.name, tool]));
 
 /** Prompts clients may offer; none yet, the methods are here for the ones to come. */

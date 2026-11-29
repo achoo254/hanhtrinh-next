@@ -193,7 +193,7 @@ export const careerVi = {
   'profile.headlineHint': 'Ví dụ: Kỹ sư backend, 8 năm làm hệ thống thanh toán.',
   'profile.bio': 'Giới thiệu',
   'profile.slug': 'Tên đường dẫn',
-  'profile.slugHint': '3–30 ký tự: chữ thường không dấu, số, gạch nối. Dùng cho trang CV công khai sau này (mặc định tắt).',
+  'profile.slugHint': '3–30 ký tự: chữ thường không dấu, số, gạch nối. Là đường dẫn của trang CV công khai (mặc định tắt).',
   'profile.slugInvalid': 'Chỉ dùng chữ thường không dấu, số và gạch nối, 3–30 ký tự.',
 } as const;
 
@@ -389,7 +389,7 @@ export const careerEn: Readonly<Record<CareerMessageKey, string>> = {
   'profile.headlineHint': 'For example: Backend engineer, 8 years on payment systems.',
   'profile.bio': 'About you',
   'profile.slug': 'Link name',
-  'profile.slugHint': '3–30 characters: lowercase letters, digits, hyphens. Used later for the public CV page (off by default).',
+  'profile.slugHint': '3–30 characters: lowercase letters, digits, hyphens. It is the address of the public CV page (off by default).',
   'profile.slugInvalid': 'Only lowercase letters, digits and hyphens, 3–30 characters.',
 };
 
@@ -583,6 +583,6 @@ export const careerZhCN: Readonly<Record<CareerMessageKey, string>> = {
   'profile.headlineHint': '例如：后端工程师，8 年支付系统经验。',
   'profile.bio': '自我介绍',
   'profile.slug': '链接名',
-  'profile.slugHint': '3–30 个字符：小写字母、数字、连字符。以后用于公开简历页面（默认关闭）。',
+  'profile.slugHint': '3–30 个字符：小写字母、数字、连字符。用作公开简历页面的地址（默认关闭）。',
   'profile.slugInvalid': '只能使用小写字母、数字和连字符，3–30 个字符。',
 };

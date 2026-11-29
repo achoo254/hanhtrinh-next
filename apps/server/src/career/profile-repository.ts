@@ -1,4 +1,4 @@
-import { accounts, profiles } from '@hanhtrinh/db';
+import { accounts, CV_THEMES, profiles } from '@hanhtrinh/db';
 import { eq } from 'drizzle-orm';
 import { isUniqueViolation } from '../database-errors';
 import { HttpError } from '../http-error';
@@ -15,6 +15,11 @@ export interface Profile {
   readonly showPositions: boolean;
   readonly showSkills: boolean;
   readonly showCertifications: boolean;
+  readonly showBio: boolean;
+  readonly showAchievements: boolean;
+  readonly showArt: boolean;
+  readonly cvTheme: CvTheme;
+  readonly cvIndexable: boolean;
   readonly updatedAt: Date;
 }
 
@@ -27,12 +32,22 @@ const columns = {
   showPositions: profiles.showPositions,
   showSkills: profiles.showSkills,
   showCertifications: profiles.showCertifications,
+  showBio: profiles.showBio,
+  showAchievements: profiles.showAchievements,
+  showArt: profiles.showArt,
+  cvTheme: profiles.cvTheme,
+  cvIndexable: profiles.cvIndexable,
   updatedAt: profiles.updatedAt,
 };
 
+export type CvTheme = (typeof CV_THEMES)[number];
+type ProfileRow = Omit<Profile, 'cvTheme'> & { readonly cvTheme: string };
+/** The theme column is checked by the database; anything else reads as the default. */
+const asProfile = (row: ProfileRow): Profile => ({ ...row, cvTheme: CV_THEMES.find((theme) => theme === row.cvTheme) ?? 'paper' });
+
 async function findProfile({ db, accountId }: CareerContext): Promise<Profile | null> {
   const [row] = await db.select(columns).from(profiles).where(eq(profiles.accountId, accountId));
-  return row ?? null;
+  return row ? asProfile(row) : null;
 }
 
 /**
@@ -52,7 +67,7 @@ export async function getOrCreateProfile(ctx: CareerContext): Promise<Profile> {
       .values({ accountId: ctx.accountId, slug, displayName: name, createdAt: now, updatedAt: now })
       .onConflictDoNothing()
       .returning(columns);
-    const made = inserted[0] ?? (await findProfile(ctx));
+    const made = inserted[0] ? asProfile(inserted[0]) : await findProfile(ctx);
     if (made) return made;
   }
   throw new Error('no free profile slug');
@@ -69,7 +84,7 @@ export async function updateProfile(ctx: CareerContext, patch: ProfileUpdate): P
       .where(eq(profiles.accountId, ctx.accountId))
       .returning(columns);
     if (!row) throw new Error('profile vanished during update');
-    return row;
+    return asProfile(row);
   } catch (error) {
     if (isUniqueViolation(error)) throw new HttpError(409, 'slug-taken');
     throw error;

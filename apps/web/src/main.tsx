@@ -10,6 +10,7 @@ import './styles/app.css';
 import './styles/career.css';
 import './styles/roadmap.css';
 import './styles/art.css';
+import './styles/cv.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router';
@@ -26,6 +27,7 @@ import { PositionsPage } from './pages/positions-page';
 import { ConnectAiPage } from './pages/connect-ai-page';
 import { ProfilePage } from './pages/profile-page';
 import { RoadmapPage } from './pages/roadmap-page';
+import { HandleRoute } from './public-cv/handle-route';
 import { CertificationsPage, JournalPage, SkillsPage } from './pages/records-pages';
 import { SalaryPage } from './pages/salary-page';
 
@@ -52,6 +54,7 @@ createRoot(container).render(
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/privacy" element={<PrivacyPage />} />
                 <Route path="/terms" element={<TermsPage />} />
+                <Route path="/:handle" element={<HandleRoute />} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Layout>

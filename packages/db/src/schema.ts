@@ -52,6 +52,9 @@ const ownerAccountId = () =>
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull();
 const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull();
 
+/** The two colour themes of the public CV: warm paper, or dark ink. */
+export const CV_THEMES = ['paper', 'ink'] as const;
+
 /** One per account, made on first visit. `slug` is the address of the public CV (`/@slug`), off by default. */
 export const profiles = pgTable('profiles', {
   accountId: uuid('account_id')
@@ -66,9 +69,17 @@ export const profiles = pgTable('profiles', {
   showPositions: boolean('show_positions').notNull().default(false),
   showSkills: boolean('show_skills').notNull().default(false),
   showCertifications: boolean('show_certifications').notNull().default(false),
+  /** Headline and bio; achievements of the jobs shown; the AI-painted pictures of the jobs shown. */
+  showBio: boolean('show_bio').notNull().default(false),
+  showAchievements: boolean('show_achievements').notNull().default(false),
+  showArt: boolean('show_art').notNull().default(false),
+  /** One of CV_THEMES. */
+  cvTheme: text('cv_theme').notNull().default('paper'),
+  /** Off: the public CV asks search engines not to index it. */
+  cvIndexable: boolean('cv_indexable').notNull().default(false),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
-});
+}, (t) => [check('profiles_cv_theme_allowed', sql`${t.cvTheme} in (${sqlList(CV_THEMES)})`)]);
 
 /** A job held: company, title, dates (`estimated` when remembered only roughly). */
 export const positions = pgTable(

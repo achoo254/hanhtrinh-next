@@ -72,7 +72,7 @@ function SkillForm({ item, done, saved }: { readonly item: Skill | null; readonl
 }
 
 /** Five dots, the first `level` filled; the text says the level for everyone. */
-function LevelMeter({ level }: { readonly level: number }): ReactNode {
+export function LevelMeter({ level }: { readonly level: number }): ReactNode {
   const { t } = useI18n();
   return (
     <span className="level">

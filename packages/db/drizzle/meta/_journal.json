@@ -43,6 +43,13 @@
       "when": 1795910903163,
       "tag": "0005_art-jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795912582565,
+      "tag": "0006_public-cv-sections",
+      "breakpoints": true
     }
   ]
 }

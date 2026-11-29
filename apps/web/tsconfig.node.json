@@ -6,5 +6,5 @@
     // Vite loads its config natively: relative imports carry their extension.
     "allowImportingTsExtensions": true
   },
-  "include": ["vite.config.ts", "vite-brand.ts", "*.test.ts", "../../scripts/brand-options.ts"]
+  "include": ["vite.config.ts", "vite-brand.ts", "*.test.ts", "../../scripts/brand-options.ts", "../../scripts/check-tokens/apca-w3.d.ts"]
 }
