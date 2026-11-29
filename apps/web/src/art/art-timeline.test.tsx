@@ -58,6 +58,9 @@ describe('timeline pictures', () => {
     expect(yearCard.querySelector('.tl-recap-title')?.textContent).toBe('Tổng kết năm 2022');
     expect(yearCard.querySelector('[data-id="art-status"]')?.textContent).toContain('Đang chờ máy vẽ');
     expect(yearCard.querySelector('[data-id="timeline-year-stats"]')?.textContent).toContain('Công việc1');
+    // No drawn year picture yet: the clip button is there, disabled, with the reason.
+    expect(yearCard.querySelector<HTMLButtonElement>('[data-id="timeline-clip-locked"] button')?.disabled).toBe(true);
+    expect(yearCard.querySelector('[data-id="timeline-clip-locked"]')?.textContent).toContain('Cần có một ảnh đã vẽ');
   });
 
   it('shows the year clip in place of the year picture once the clip is made', async () => {

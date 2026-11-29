@@ -86,9 +86,19 @@ function YearRecap({ entry, art }: { readonly entry: TimelineYear; readonly art:
         </p>
         <div className="tl-recap-actions">
           <ArtAction art={art} request={{ kind: 'image', year }} label={t('art.drawYear', { year })} redrawLabel={t('art.redrawPicture')} entry={picture} />
-          {picture.done && art.engine === 'pc' ? (
+          {art.engine !== 'pc' ? null : picture.done ? (
             <ArtAction art={art} request={{ kind: 'clip', year }} label={t('art.makeClip', { year })} redrawLabel={t('art.redoClip')} entry={clip} />
-          ) : null}
+          ) : (
+            // Shown before the year's picture exists, so the clip is discoverable; it is made from that picture.
+            <div className="art-action" data-id="timeline-clip-locked">
+              <button type="button" className="shell-btn btn-secondary btn-small" disabled aria-describedby={`clip-locked-${year}`}>
+                {t('art.makeClip', { year })}
+              </button>
+              <p className="art-status muted" id={`clip-locked-${year}`}>
+                {t('art.clipNeedsImage')}
+              </p>
+            </div>
+          )}
         </div>
       </div>
     </section>
