@@ -33,6 +33,22 @@ async function alicePosition(company: string): Promise<string> {
 }
 
 describe('changing records', () => {
+  it('upsert_position writes and returns the industry, the summaries carry it, Bob cannot change it', async () => {
+    const made = await mcp.ok(tokens.alice, 'upsert_position', { company: 'Pharma Co', title: 'Kho', startDate: '2020-01-01', industry: ' Dược phẩm ' });
+    const id = idOf(made.position);
+    expect(made.position).toMatchObject({ industry: 'Dược phẩm' });
+    expect((await mcp.ok(tokens.alice, 'upsert_position', { id, industry: 'Y tế dự phòng' })).position).toMatchObject({ industry: 'Y tế dự phòng', company: 'Pharma Co' });
+    expect((await webGet(`/api/positions/${id}`)).body).toMatchObject({ industry: 'Y tế dự phòng' });
+
+    const listed = (value: unknown): unknown => (value as { id: string }[]).find((p) => p.id === id);
+    expect(listed((await mcp.ok(tokens.aliceRead, 'get_profile_summary')).positions)).toMatchObject({ industry: 'Y tế dự phòng' });
+    expect(listed((await mcp.ok(tokens.aliceRead, 'get_assessment_context')).positions)).toMatchObject({ industry: 'Y tế dự phòng' });
+
+    expect((await mcp.fail(tokens.alice, 'upsert_position', { id, industry: 'x'.repeat(81) })).code).toBe('invalid_arguments');
+    expect((await mcp.fail(tokens.bob, 'upsert_position', { id, industry: 'Taken' })).code).toBe('not_found');
+    expect((await mcp.ok(tokens.alice, 'upsert_position', { id, industry: null })).position).toMatchObject({ industry: null });
+  });
+
   it('update_salary_change changes amount, note and job; Bob cannot, nor link his to Alice\'s job', async () => {
     const positionId = await alicePosition('Salary Co');
     const id = idOf((await mcp.ok(tokens.alice, 'add_salary_change', { effectiveOn: '2021-01-01', monthlySalary: 30_000_000, reason: 'joined' })).salaryChange);

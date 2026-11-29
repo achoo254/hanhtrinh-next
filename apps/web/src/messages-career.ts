@@ -110,6 +110,8 @@ export const careerVi = {
   'positions.end': 'Ngày kết thúc',
   'positions.endHint': 'Để trống nếu bạn vẫn đang làm ở đây.',
   'positions.description': 'Mô tả công việc',
+  'positions.industry': 'Ngành',
+  'positions.industryHint': 'Ví dụ: Dược phẩm, An ninh mạng. Ảnh AI của công việc lấy bối cảnh từ ngành và mô tả công việc.',
   'positions.leaveReason': 'Lý do chuyển việc',
   'positions.endBeforeStart': 'Ngày kết thúc phải sau ngày bắt đầu.',
 
@@ -306,6 +308,8 @@ export const careerEn: Readonly<Record<CareerMessageKey, string>> = {
   'positions.end': 'End date',
   'positions.endHint': 'Leave empty if you still work here.',
   'positions.description': 'What you did',
+  'positions.industry': 'Industry',
+  'positions.industryHint': 'For example: Pharmaceuticals, Cybersecurity. The AI picture of the job takes its scene from the industry and what you did.',
   'positions.leaveReason': 'Why you moved on',
   'positions.endBeforeStart': 'The end date must be after the start date.',
 
@@ -500,6 +504,8 @@ export const careerZhCN: Readonly<Record<CareerMessageKey, string>> = {
   'positions.end': '结束日期',
   'positions.endHint': '如果仍在职，请留空。',
   'positions.description': '工作内容',
+  'positions.industry': '行业',
+  'positions.industryHint': '例如：医药、网络安全。这份工作的 AI 图片会根据行业和工作内容设定场景。',
   'positions.leaveReason': '离职原因',
   'positions.endBeforeStart': '结束日期必须晚于开始日期。',
 

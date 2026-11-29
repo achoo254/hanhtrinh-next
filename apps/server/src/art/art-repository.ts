@@ -200,16 +200,19 @@ export async function requestArt(ctx: ArtContext, request: ArtRequest, now: Date
   const { db, accountId } = ctx;
   let prompt: string;
   if (request.positionId !== undefined) {
-    const [position] = await db.select({ title: positions.title }).from(positions).where(and(eq(positions.accountId, accountId), eq(positions.id, request.positionId)));
+    const [position] = await db
+      .select({ title: positions.title, industry: positions.industry, description: positions.description, company: positions.company })
+      .from(positions)
+      .where(and(eq(positions.accountId, accountId), eq(positions.id, request.positionId)));
     if (!position) throw new HttpError(404, 'position-not-found');
-    prompt = positionPrompt(position.title);
+    prompt = positionPrompt(position);
   } else if (request.kind === 'image') {
     const rows = await db
-      .select({ title: positions.title })
+      .select({ title: positions.title, industry: positions.industry, company: positions.company })
       .from(positions)
       .where(and(eq(positions.accountId, accountId), sql`extract(year from ${positions.startDate}) <= ${request.year}`, or(sql`${positions.endDate} is null`, sql`extract(year from ${positions.endDate}) >= ${request.year}`)))
       .orderBy(asc(positions.startDate));
-    prompt = yearPrompt(request.year, rows.map((r) => r.title));
+    prompt = yearPrompt(request.year, rows);
   } else {
     if (!(await latestImageOfYear(db, accountId, request.year))) throw new HttpError(409, 'clip-needs-image');
     prompt = clipPrompt();

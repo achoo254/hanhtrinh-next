@@ -93,6 +93,8 @@ export const positions = pgTable(
     /** Null while the job is current. */
     endDate: date('end_date', { mode: 'string' }),
     description: text('description'),
+    /** The field of work (ngành), e.g. pharmaceuticals or cybersecurity; it sets the scene of the job's picture. */
+    industry: text('industry'),
     leaveReason: text('leave_reason'),
     estimated: boolean('estimated').notNull().default(false),
     createdAt: createdAt(),

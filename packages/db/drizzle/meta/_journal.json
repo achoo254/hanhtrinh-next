@@ -64,6 +64,13 @@
       "when": 1795916242699,
       "tag": "0008_assessments",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1795940789679,
+      "tag": "0009_position-industry",
+      "breakpoints": true
     }
   ]
 }

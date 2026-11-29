@@ -55,6 +55,21 @@ describe('positions and achievements', () => {
     expect((await apiRequest(app, cookie, 'GET', `/api/positions/${id}`)).status).toBe(404);
   });
 
+  it('keeps an optional industry of at most 80 characters; another account cannot change it', async () => {
+    const made = await apiRequest(app, cookie, 'POST', '/api/positions', { company: 'A', title: 'B', startDate: '2020-01-01', industry: ' An ninh mạng ' });
+    expect(made.body).toMatchObject({ industry: 'An ninh mạng' });
+    const id = (made.body as { id: string }).id;
+    const plain = await apiRequest(app, cookie, 'POST', '/api/positions', { company: 'A', title: 'B', startDate: '2020-01-01' });
+    expect(plain.body).toMatchObject({ industry: null });
+    expect((await apiRequest(app, cookie, 'DELETE', `/api/positions/${(plain.body as { id: string }).id}`)).status).toBe(204);
+    expect((await apiRequest(app, cookie, 'PATCH', `/api/positions/${id}`, { industry: 'x'.repeat(81) })).body).toEqual({ error: 'invalid-input', field: 'industry' });
+
+    const other = await app.signIn('industry-other');
+    expect((await apiRequest(app, other.cookie, 'PATCH', `/api/positions/${id}`, { industry: 'Taken' })).status).toBe(404);
+    expect((await apiRequest(app, cookie, 'PATCH', `/api/positions/${id}`, { industry: '' })).body).toMatchObject({ industry: null });
+    expect((await apiRequest(app, cookie, 'DELETE', `/api/positions/${id}`)).status).toBe(204);
+  });
+
   it('refuses an end before the start, on create and on a change of either date', async () => {
     const bad = await apiRequest(app, cookie, 'POST', '/api/positions', { company: 'A', title: 'B', startDate: '2020-01-01', endDate: '2019-01-01' });
     expect(bad.status).toBe(400);

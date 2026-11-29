@@ -14,6 +14,15 @@ nằm chờ, timeline hiện ảnh mặc định. Server không bao giờ gọi 
    dung mới thì bỏ ảnh tham chiếu cũ.
 5. Không còn job nào đang chờ cần chân dung và người dùng không chọn giữ: ảnh chân dung bị xoá.
 
+## Lời nhắc vẽ
+
+Lời nhắc (`apps/server/src/art/art-prompts.ts`) giữ một phong cách công nghệ chung, chỉ đổi bối cảnh. Ảnh một công việc
+lấy bối cảnh từ **ngành** (`industry`) và **mô tả công việc** (`description`): nơi làm việc điển hình của ngành đó với
+việc đã mô tả (kho dược, trung tâm tiêm chủng, trung tâm điều hành an ninh mạng…), vẽ lại cùng tông công nghệ. Không có
+cả hai thì là một không gian làm việc công nghệ chung theo chức danh. Ảnh một năm nêu chức danh và ngành của các vai
+trò trong năm. Trước khi vào lời nhắc, ngành bị cắt còn 60 ký tự, mô tả còn 200 ký tự; cả hai bỏ URL, email, mọi chữ
+số (tiền, số điện thoại) và tên công ty. Thu nhập và tên công ty không bao giờ có trong lời nhắc.
+
 ## Trạng thái job
 
 | Trạng thái | Nghĩa |

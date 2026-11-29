@@ -168,12 +168,16 @@ describe('the PC agent', () => {
     await apiRequest(app, alice.cookie, 'PATCH', '/api/art/portrait', { keep: false });
     await uploadPortrait(alice.cookie, JPEG);
     const positionId = await addPosition(alice.cookie, 'Trưởng nhóm');
+    const described = { industry: 'Dược phẩm', description: 'Điều phối kho dược của Công ty A, hotline 0912345678.' };
+    expect((await apiRequest(app, alice.cookie, 'PATCH', `/api/positions/${positionId}`, described)).status).toBe(200);
     await apiRequest(app, alice.cookie, 'POST', '/api/art/jobs', { kind: 'image', positionId });
     const job = await claim();
     if (!job) throw new Error('nothing claimed');
     expect(job).toMatchObject({ kind: 'image', workflow: 'klein-edit', width: 1024, height: 640, frames: null, attempt: 1 });
-    expect(job.prompt).toContain('Trưởng nhóm');
+    expect(job.prompt).toContain('Trưởng nhóm in Dược phẩm');
+    expect(job.prompt).toContain('Điều phối kho dược của, hotline.');
     expect(job.prompt).not.toContain('Công ty A');
+    expect(job.prompt).not.toMatch(/\d/);
     expect(await claim()).toBeNull();
 
     const input = await app.http().get(localPath(job.inputUrl));

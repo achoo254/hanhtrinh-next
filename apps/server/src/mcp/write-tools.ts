@@ -32,9 +32,11 @@ const upsertPosition = defineTool({
   description:
     'Adds a job (position) the person held, or changes one when `id` is given (only the fields given change; null clears an optional one). ' +
     'To add: company, title and startDate are required; endDate null or omitted means it is the current job. ' +
+    'industry (optional, ≤ 80 characters): the field of work (ngành) in a few words, e.g. "Dược phẩm", "Bán lẻ thực phẩm", "An ninh mạng"; ' +
+    'it sets the scene of the job\'s AI picture together with description, so fill both when the person says what the company does and what they did. ' +
     `leaveReason: why they left (lý do nghỉ). ${DATE_RULES} ` +
     'Projects and achievements of the job go in add_achievement, salary in add_salary_change; delete_position deletes a job. ' +
-    'Example: {"company":"FPT Software","title":"Backend Developer","startDate":"2019-07-01","endDate":"2022-03-01","estimated":true}.',
+    'Example: {"company":"FPT Software","title":"Backend Developer","industry":"Phần mềm","startDate":"2019-07-01","endDate":"2022-03-01","estimated":true}.',
   scope: 'read_write',
   annotations: WRITES,
   input: PositionPatch.extend({ id: recordId.optional().describe('The position to change; omit to add a new one.') }),

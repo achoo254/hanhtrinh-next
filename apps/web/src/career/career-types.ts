@@ -52,6 +52,8 @@ export interface Position {
   /** Null while it is the current job. */
   readonly endDate: string | null;
   readonly description: string | null;
+  /** The field of work (ngành); it sets the scene of the job's AI picture. */
+  readonly industry: string | null;
   readonly leaveReason: string | null;
   readonly estimated: boolean;
   readonly achievements: readonly Achievement[];
@@ -231,6 +233,7 @@ export function readPosition(value: unknown): Position {
     startDate: str(o, 'startDate'),
     endDate: strOrNull(o, 'endDate'),
     description: strOrNull(o, 'description'),
+    industry: strOrNull(o, 'industry'),
     leaveReason: strOrNull(o, 'leaveReason'),
     estimated: bool(o, 'estimated'),
     achievements: Array.isArray(achievements) ? achievements.map(readAchievement) : [],

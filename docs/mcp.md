@@ -100,11 +100,11 @@ nguyên VND ("600 triệu" = `600000000`); `estimated: true` đánh dấu số h
 
 | Tool | Quyền | Đầu vào | Trả về |
 |---|---|---|---|
-| `get_profile_summary` | `read` | không | `profile`, `positions[]` (kèm `achievements`, `id`), `incomeSeries[]` (thực tế + mục tiêu), `salarySteps[]`, `skills[]`, `counts` (công việc, kỹ năng, chứng chỉ, nhật ký) |
+| `get_profile_summary` | `read` | không | `profile`, `positions[]` (kèm `industry`, `achievements`, `id`), `incomeSeries[]` (thực tế + mục tiêu), `salarySteps[]`, `skills[]`, `counts` (công việc, kỹ năng, chứng chỉ, nhật ký) |
 | `compare_income_years` | `read` | `yearA`, `yearB` | `yearA`, `yearB` (hoặc `null`), `changes` (mỗi khoản cả hai năm có: `from`, `to`, `difference`, `percent`), `missingYears` |
 | `search_history` | `read` | `query` (1–200), `limit?` (1–50, mặc định 20) | `{query, total, results[]}`: công việc, dự án/thành tích, nhật ký chứa mọi từ của `query` (không phân biệt hoa thường, bỏ dấu), mới nhất trước |
 | `list_records` | `read` | `kind` (`certifications`/`journal`/`salary_changes`/`income_years`/`goals`), `limit?` (1–200, mặc định 50), `offset?` | `{kind, total, offset, items}`: bản ghi đầy đủ kèm `id` (mục tiêu mọi năm kèm tiến độ, mốc, lịch sử dời) |
-| `upsert_position` | `read_write` | `id?` + trường công việc | thêm (cần `company`, `title`, `startDate`) hoặc sửa theo `id`; `{position, action}` |
+| `upsert_position` | `read_write` | `id?` + trường công việc (`company`, `title`, `startDate`, `endDate?`, `industry?` ngành ≤ 80 ký tự, `description?`, `leaveReason?`, `estimated?`) | thêm (cần `company`, `title`, `startDate`) hoặc sửa theo `id`; `{position, action}`. `industry` và `description` làm bối cảnh cho ảnh AI của công việc ([`art-queue.md`](art-queue.md)) |
 | `add_achievement` | `read_write` | `positionId`, `kind` (`project`/`achievement`), `title`, `description?`, `achievedOn?` | `{achievement}` |
 | `update_achievement` | `read_write` | `id`, `positionId?` (chuyển sang công việc khác), `kind?`, `title?`, `description?`, `achievedOn?` | `{achievement}`; web chưa chuyển được, MCP chuyển được |
 | `set_income_year` | `read_write` | `year` + khoản `grossActual`, `grossTarget`, `netActual`, `netTarget`, `bonusActual`, `bonusTarget`, `sideActual`, `sideTarget`, `estimated` | `{incomeYear}`; khoản không gửi giữ nguyên, `null` xoá |

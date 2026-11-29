@@ -18,7 +18,7 @@ const getProfileSummary = defineTool({
   name: 'get_profile_summary',
   title: 'Career overview',
   description:
-    'Everything needed to talk about the person\'s career, in one call: profile, jobs (newest first, each with its projects and achievements and its id), ' +
+    'Everything needed to talk about the person\'s career, in one call: profile, jobs (newest first, each with its industry, its projects and achievements and its id), ' +
     'income per year (actual and target, whole VND; estimated marks rough numbers), monthly salary steps, skills, and how many certifications and journal entries there are. ' +
     'Call it first in a conversation, and to find the ids other tools take. An amount the server could not read is null.',
   scope: 'read',
@@ -101,7 +101,7 @@ const searchHistory = defineTool({
   name: 'search_history',
   title: 'Search the career history',
   description:
-    'Finds jobs (company, title, description, reason for leaving), projects and achievements, and journal entries (content, tags) containing all words of `query`. ' +
+    'Finds jobs (company, title, industry, description, reason for leaving), projects and achievements, and journal entries (content, tags) containing all words of `query`. ' +
     'Case and Vietnamese accents are ignored ("fpt", "luong" finds "lương"). Newest first. Example: {"query":"kubernetes"}.',
   scope: 'read',
   annotations: READ_ONLY,
@@ -118,7 +118,7 @@ const searchHistory = defineTool({
     const [positions, journal] = await Promise.all([positionsRepository.list(career), journalRepository.list(career)]);
     const hits: Hit[] = [];
     for (const { achievements, ...position } of positions) {
-      if (matches(position.company, position.title, position.description, position.leaveReason)) {
+      if (matches(position.company, position.title, position.industry, position.description, position.leaveReason)) {
         hits.push({ kind: 'position', date: position.startDate, record: position });
       }
       for (const achievement of achievements) {

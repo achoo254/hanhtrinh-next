@@ -68,6 +68,8 @@ const positionFields = z.strictObject({
   startDate: isoDate,
   endDate: isoDate.nullable(),
   description: optionalText(5000),
+  /** The field of work (ngành); it sets the scene of the job's AI picture. */
+  industry: optionalText(80),
   leaveReason: optionalText(2000),
   /** The dates are remembered only roughly. */
   estimated: z.boolean(),

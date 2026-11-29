@@ -1,8 +1,13 @@
 /**
  * What the PC agent is asked to draw. Pictures are redrawn from the person's portrait (or their character reference)
  * with FLUX.2 klein (`klein-edit`): a modern high-tech illustration of them at that point of their career. A recap clip
- * animates the year's picture with Wan 2.2 image-to-video (`wan-i2v`). The text stays generic: the role and the year,
- * never income, company names or anything private, and no letters in the picture (the model misspells them).
+ * animates the year's picture with Wan 2.2 image-to-video (`wan-i2v`). The text stays generic: the role, the industry,
+ * a short cleaned description of the work and the year, never income, company names or anything private, and no
+ * letters in the picture (the model misspells them).
+ *
+ * The scene of a job comes from its industry and description: the typical workplace of that field doing that work (a
+ * pharmaceutical warehouse, a vaccination centre, a food distribution hub, a cybersecurity operations centre, a
+ * compliance review meeting room), redrawn in the same high-tech look as STYLE. Without either, a generic tech workspace.
  */
 import type { ArtKind } from './art-repository';
 
@@ -33,13 +38,73 @@ function clean(text: string, max = 80): string {
   return text.replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
-export function positionPrompt(title: string): string {
-  return `${STYLE} Scene: the person at work as ${clean(title)}, absorbed in their craft, in a sleek modern tech workspace that fits the role.`;
+export const INDUSTRY_MAX = 60;
+export const DESCRIPTION_MAX = 200;
+
+const URL_PATTERN = /\b(?:https?:\/\/|www\.)\S+/giu;
+const EMAIL_PATTERN = /\S+@\S+/gu;
+/** Any run of digits with its separators and a leading +: amounts, phone numbers, dates, ids. */
+const NUMBER_PATTERN = /\+?\d+(?:[.,:/-]\d+)*/gu;
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-export function yearPrompt(year: number, titles: readonly string[]): string {
-  const roles = titles.length > 0 ? ` working as ${titles.slice(0, 3).map((t) => clean(t, 50)).join(', then ')}` : '';
-  return `${STYLE} Scene: a moment that sums up the year ${year} of their career${roles}, looking ahead with quiet confidence.`;
+/**
+ * Cleans the industry or description the person typed before it reaches the prompt: no URLs, emails or numbers (an
+ * amount or a phone number has no place in a picture prompt), and never the company's name, then `clean` cuts it.
+ */
+function scrub(text: string | null | undefined, max: number, company: string | null | undefined): string {
+  if (text == null) return '';
+  let out = text.replace(URL_PATTERN, ' ').replace(EMAIL_PATTERN, ' ').replace(NUMBER_PATTERN, ' ');
+  const name = company?.trim();
+  // Whole words only (letters of any script), so a short name like "An" does not cut "Anh"; any case, so "fpt" goes as well as "FPT".
+  if (name) out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(name)}(?![\\p{L}\\p{N}])`, 'giu'), ' ');
+  // Drop punctuation left dangling by the removals, then the sentence end, so the prompt reads as one phrase.
+  return clean(out.replace(/\s+([,.;:!?])/g, '$1').replace(/([,;:])(?:\s*[,;:])+/g, '$1'), max)
+    .replace(/^[\s,.;:!?()-]+|[\s,.;:!?(-]+$/g, '')
+    .trim();
+}
+
+const HIGH_TECH_SETTING = 'reimagined with the same high-tech look: holographic overlays, glowing data lines';
+
+export interface PositionArtInput {
+  readonly title: string;
+  readonly industry?: string | null;
+  readonly description?: string | null;
+  /** Only to remove it from the industry and description: the company name itself never reaches the prompt. */
+  readonly company?: string | null;
+}
+
+export function positionPrompt({ title, industry, description, company }: PositionArtInput): string {
+  const field = scrub(industry, INDUSTRY_MAX, company);
+  const work = scrub(description, DESCRIPTION_MAX, company);
+  const role = clean(title);
+  if (field === '' && work === '') {
+    return `${STYLE} Scene: the person at work as ${role}, absorbed in their craft, in a sleek modern tech workspace that fits the role.`;
+  }
+  const doing = work === '' ? 'absorbed in their craft' : `doing this work: ${work}`;
+  const place = field === '' ? 'the typical place where this work happens' : `a typical workplace of the ${field} industry that fits this work`;
+  const inField = field === '' ? '' : ` in ${field}`;
+  return `${STYLE} Scene: the person at work as ${role}${inField}, ${doing}. Setting: ${place}, ${HIGH_TECH_SETTING}.`;
+}
+
+export interface YearRole {
+  readonly title: string;
+  readonly industry?: string | null;
+  readonly company?: string | null;
+}
+
+export function yearPrompt(year: number, jobs: readonly YearRole[]): string {
+  const shown = jobs.slice(0, 3);
+  const described = shown.map((job) => {
+    const field = scrub(job.industry, INDUSTRY_MAX, job.company);
+    return `${clean(job.title, 50)}${field === '' ? '' : ` in ${field}`}`;
+  });
+  const roles = described.length > 0 ? ` working as ${described.join(', then ')}` : '';
+  const hasField = shown.some((job) => scrub(job.industry, INDUSTRY_MAX, job.company) !== '');
+  const setting = hasField ? ` Setting: drawn from the workplaces of those industries, ${HIGH_TECH_SETTING}.` : '';
+  return `${STYLE} Scene: a moment that sums up the year ${year} of their career${roles}, looking ahead with quiet confidence.${setting}`;
 }
 
 export function clipPrompt(): string {

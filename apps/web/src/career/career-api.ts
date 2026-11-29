@@ -54,6 +54,7 @@ export interface PositionInput {
   readonly startDate?: string;
   readonly endDate?: string | null;
   readonly description?: string | null;
+  readonly industry?: string | null;
   readonly leaveReason?: string | null;
   readonly estimated?: boolean;
 }

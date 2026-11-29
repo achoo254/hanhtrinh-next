@@ -57,6 +57,7 @@ export const positionsRepository: CareerCollection<PositionCreate, PositionPatch
         startDate: input.startDate,
         endDate: input.endDate ?? null,
         description: input.description ?? null,
+        industry: input.industry ?? null,
         leaveReason: input.leaveReason ?? null,
         estimated: input.estimated ?? false,
         createdAt: now,
