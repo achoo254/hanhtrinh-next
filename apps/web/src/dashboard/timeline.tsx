@@ -59,7 +59,7 @@ function YearRecap({ entry, art }: { readonly entry: TimelineYear; readonly art:
   const picture = subjectArt(art, 'image', { year });
   const clip = subjectArt(art, 'clip', { year });
   const stats = ([
-    { key: 'timeline.yearArt.jobs', count: entry.positions.length },
+    { key: 'timeline.yearArt.jobs', count: entry.positions.length + entry.continuing.length },
     { key: 'timeline.yearArt.achievements', count: entry.positions.reduce((sum, p) => sum + p.achievements.length, 0) },
     { key: 'timeline.yearArt.skills', count: entry.skills.length },
   ] as const).filter((s) => s.count > 0);
@@ -117,6 +117,12 @@ function YearBlock({ entry, art }: { readonly entry: TimelineYear; readonly art:
         {entry.positions.map((position) => (
           <PositionCard key={position.id} position={position} art={entry.future ? null : art} />
         ))}
+        {entry.continuing.length > 0 ? (
+          <p className="tl-line" data-id="timeline-continuing">
+            <span className="record-label">{t('timeline.continuing')}:</span>{' '}
+            {entry.continuing.map((p) => `${p.title} · ${p.company}`).join(', ')}
+          </p>
+        ) : null}
         {entry.skills.length > 0 ? (
           <p className="tl-line" data-id="timeline-skills">
             <span className="record-label">{t('timeline.newSkills')}:</span> {entry.skills.map((s) => s.name).join(', ')}

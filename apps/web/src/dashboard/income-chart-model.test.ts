@@ -88,14 +88,25 @@ describe('timeline years', () => {
       },
       2024,
     );
+    // Every year up to this one while the second job is still going, not only the years something began.
     expect(years.map((y) => [y.year, y.future])).toEqual([
       [2019, false],
       [2020, false],
+      [2021, false],
       [2022, false],
+      [2023, false],
+      [2024, false],
       [2027, true],
     ]);
-    expect(years[2]?.journal.map((j) => j.happenedOn)).toEqual(['2022-09-01', '2022-05-01', '2022-03-01']);
-    expect(years[3]?.targetNet).toBe(900_000_000);
+    const byYear = (year: number) => years.find((y) => y.year === year);
+    expect(byYear(2022)?.journal.map((j) => j.happenedOn)).toEqual(['2022-09-01', '2022-05-01', '2022-03-01']);
+    expect(byYear(2027)?.targetNet).toBe(900_000_000);
+    // A job begun earlier and still held shows as continuing; the year it begins it is a new job instead.
+    expect(byYear(2021)?.continuing.map((p) => p.id)).toEqual(['p1']);
+    expect(byYear(2022)?.continuing.map((p) => p.id)).toEqual(['p1']);
+    expect(byYear(2022)?.positions.map((p) => p.id)).toEqual(['p2']);
+    expect(byYear(2024)?.continuing.map((p) => p.id)).toEqual(['p2']);
+    expect(byYear(2027)?.continuing).toEqual([]);
   });
 });
 
