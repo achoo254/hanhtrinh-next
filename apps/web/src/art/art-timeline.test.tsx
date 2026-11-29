@@ -55,8 +55,24 @@ describe('timeline pictures', () => {
     expect(picture.getAttribute('alt')).toContain('Kỹ sư');
     const yearCard = byDataId('timeline-year-art');
     expect(yearCard.querySelector('[data-id="timeline-visual"]')).not.toBeNull();
-    expect(yearCard.querySelector('.record-title')?.textContent).toBe('Tổng kết năm 2022');
+    expect(yearCard.querySelector('.tl-recap-title')?.textContent).toBe('Tổng kết năm 2022');
     expect(yearCard.querySelector('[data-id="art-status"]')?.textContent).toContain('Đang chờ máy vẽ');
+    expect(yearCard.querySelector('[data-id="timeline-year-stats"]')?.textContent).toContain('Công việc1');
+  });
+
+  it('shows the year clip in place of the year picture once the clip is made', async () => {
+    const year = { positionId: null, year: 2022 };
+    mockApi({
+      ...dashboardRoutes(EMPTY_SUMMARY),
+      'GET /api/positions': () => ({ body: { items: [position] } }),
+      'GET /api/art': () => ({ body: overview([job({ id: 'yi', ...year }), job({ id: 'yc', kind: 'clip', ...year, fileUrl: '/api/art/files/yc', mediaType: 'video/mp4' })]) }),
+    });
+    show('/', <HomePage />);
+    const clip = await findDataId('art-clip');
+    const recap = byDataId('timeline-year-art');
+    expect(recap.contains(clip)).toBe(true);
+    expect(recap.querySelector('[data-id="art-picture"]')).toBeNull();
+    expect(recap.querySelector('[data-id="art-draw"]')?.textContent).toBe('Vẽ lại ảnh');
   });
 
   it('still shows the timeline with default pictures when the pictures cannot be read', async () => {

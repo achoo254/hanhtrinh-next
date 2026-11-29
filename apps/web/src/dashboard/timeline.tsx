@@ -50,28 +50,48 @@ function PositionCard({ position, art }: { readonly position: Position; readonly
 }
 
 /**
- * The recap of a past year, last in the year: one picture of the year as a whole (drawn from that year's jobs) and its
- * recap clip once that picture is drawn. Titled and explained, so it does not read as a stray job card.
+ * The recap of a past year, last in the year and set apart from the job cards (tinted, gradient edge, larger media):
+ * the year's own picture, replaced by its recap clip once one is made, the year in numbers, and the actions for both.
  */
-function YearArt({ year, art }: { readonly year: number; readonly art: ArtState }): ReactNode {
+function YearRecap({ entry, art }: { readonly entry: TimelineYear; readonly art: ArtState }): ReactNode {
   const { t } = useI18n();
+  const { year } = entry;
   const picture = subjectArt(art, 'image', { year });
   const clip = subjectArt(art, 'clip', { year });
+  const stats = ([
+    { key: 'timeline.yearArt.jobs', count: entry.positions.length },
+    { key: 'timeline.yearArt.achievements', count: entry.positions.reduce((sum, p) => sum + p.achievements.length, 0) },
+    { key: 'timeline.yearArt.skills', count: entry.skills.length },
+  ] as const).filter((s) => s.count > 0);
   return (
-    <div className="shell-card tl-card tl-year-art" data-id="timeline-year-art">
-      <div className="tl-media">
-        <ArtPicture entry={picture} seed={year} subject={String(year)} />
-        <ArtAction art={art} request={{ kind: 'image', year }} label={t('art.drawYear', { year })} entry={picture} />
+    <section className="tl-recap" data-id="timeline-year-art" aria-label={t('timeline.yearArt.title', { year })}>
+      <div className="tl-recap-media">
+        {clip.done ? <ArtClip entry={clip} year={year} /> : <ArtPicture entry={picture} seed={year} subject={String(year)} />}
       </div>
-      <div className="tl-card-body">
-        <h4 className="record-title">{t('timeline.yearArt.title', { year })}</h4>
-        <p className="record-meta muted" data-id="timeline-year-art-hint">
+      <div className="tl-recap-body">
+        <p className="tl-recap-eyebrow">{t('timeline.yearArt.eyebrow')}</p>
+        <h4 className="tl-recap-title">{t('timeline.yearArt.title', { year })}</h4>
+        {stats.length > 0 ? (
+          <dl className="tl-recap-stats" data-id="timeline-year-stats">
+            {stats.map((s) => (
+              <div key={s.key} className="tl-recap-stat">
+                <dt>{t(s.key)}</dt>
+                <dd>{s.count}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
+        <p className="tl-recap-hint muted" data-id="timeline-year-art-hint">
           {t(art.engine === 'pc' ? 'timeline.yearArt.hintClip' : 'timeline.yearArt.hint')}
         </p>
-        <ArtClip entry={clip} year={year} />
-        {picture.done && art.engine === 'pc' ? <ArtAction art={art} request={{ kind: 'clip', year }} label={t('art.makeClip', { year })} entry={clip} /> : null}
+        <div className="tl-recap-actions">
+          <ArtAction art={art} request={{ kind: 'image', year }} label={t('art.drawYear', { year })} redrawLabel={t('art.redrawPicture')} entry={picture} />
+          {picture.done && art.engine === 'pc' ? (
+            <ArtAction art={art} request={{ kind: 'clip', year }} label={t('art.makeClip', { year })} redrawLabel={t('art.redoClip')} entry={clip} />
+          ) : null}
+        </div>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -101,7 +121,7 @@ function YearBlock({ entry, art }: { readonly entry: TimelineYear; readonly art:
             ))}
           </ul>
         ) : null}
-        {art && !entry.future ? <YearArt year={entry.year} art={art} /> : null}
+        {art && !entry.future ? <YearRecap entry={entry} art={art} /> : null}
         {entry.future && (entry.targetNet !== null || entry.unreadable) ? (
           <div className="shell-card tl-card tl-target" data-id="timeline-target">
             <TimelineVisual seed={entry.year} />

@@ -71,7 +71,20 @@ function UploadPicture({ art, request, busy, run }: { readonly art: ArtState; re
  * Draw / redraw for one subject, plus the status of a request still open and the reason a request was refused; for a
  * picture, the upload of one's own too. Without a way to draw, the draw button is a link to the key form.
  */
-export function ArtAction({ art, request, label, entry }: { readonly art: ArtState; readonly request: ArtRequest; readonly label: string; readonly entry: SubjectArt }): ReactNode {
+export function ArtAction({
+  art,
+  request,
+  label,
+  entry,
+  redrawLabel,
+}: {
+  readonly art: ArtState;
+  readonly request: ArtRequest;
+  readonly label: string;
+  readonly entry: SubjectArt;
+  /** Names what is redrawn when one card holds two actions (the year's picture and its clip). */
+  readonly redrawLabel?: string;
+}): ReactNode {
   const { t, locale } = useI18n();
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
@@ -109,7 +122,7 @@ export function ArtAction({ art, request, label, entry }: { readonly art: ArtSta
         }
         data-id="art-draw"
       >
-        {entry.done ? t('art.redraw') : label}
+        {entry.done ? (redrawLabel ?? t('art.redraw')) : label}
       </button>
     );
 
