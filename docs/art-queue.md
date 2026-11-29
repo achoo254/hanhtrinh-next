@@ -1,15 +1,24 @@
 # Ảnh và clip AI: hàng đợi và agent PC
 
-Ảnh minh hoạ trên timeline được vẽ trên GPU ở PC của chủ sở hữu, không dùng dịch vụ trả phí. Server ở .65 chỉ giữ
-hàng đợi; **agent PC** (`apps/pc-agent`) tự kéo job về, vẽ bằng ComfyUI ngay trên PC rồi tải kết quả lên. PC tắt thì job
-nằm chờ, timeline hiện ảnh mặc định. Server không bao giờ gọi vào PC.
+Mỗi job có một **engine** (`art_jobs.engine`) quyết định ai làm ra file:
+
+| Engine | Ai | Cho ai |
+|---|---|---|
+| `pc` | **Agent PC** (`apps/pc-agent`) kéo job về, vẽ bằng ComfyUI trên GPU ở PC của chủ sở hữu, tải kết quả lên. PC tắt thì job nằm chờ | Chỉ các tài khoản trong `ART_PC_ACCOUNT_IDS` ([`deployment-guide.md`](deployment-guide.md)); thiếu hay rỗng thì không ai |
+| `openai`, `gemini` | **Worker AI** trong tiến trình server, vẽ bằng khoá API của chính người dùng; tiền do tài khoản AI của họ trả | Tài khoản ngoài danh sách đã thêm khoá |
+| `upload` | Người dùng tự tải ảnh lên; job `done` ngay | Mọi tài khoản |
+
+Tài khoản ngoài danh sách không bao giờ có job `pc`; agent PC chỉ claim job `pc` của tài khoản trong danh sách (job
+`pc` đang chờ của tài khoản khác, xếp trước khi danh sách hẹp lại, bị bỏ với lỗi `pc-not-allowed`). Server không bao
+giờ gọi vào PC. Chưa có ảnh thì timeline hiện ảnh mặc định.
 
 ## Luồng
 
 1. Người dùng tải ảnh chân dung lên (`PUT /api/art/portrait`). Ảnh nằm trong `ART_DIR/<account>/`, không công khai.
 2. Người dùng (web hoặc tool MCP `request_artwork`) yêu cầu ảnh cho một công việc hay một năm, hoặc clip recap của một
-   năm. Server tạo job `pending` sau khi kiểm hạn mức.
-3. Agent claim job, tải ảnh đầu vào bằng URL ký sẵn, vẽ, tải kết quả lên. Job `done`.
+   năm. Server chọn engine theo tài khoản (`pc`, hoặc provider của khoá; chưa có khoá: 409 `ai-key-required`; clip
+   chỉ có trên PC: 409 `clip-pc-only`), kiểm hạn mức (PC) hay giới hạn tốc độ (khoá riêng), rồi tạo job `pending`.
+3. Agent PC (job `pc`) hay worker AI (job `openai`/`gemini`) claim job, vẽ từ ảnh đầu vào, lưu kết quả. Job `done`.
 4. Ảnh đã vẽ đầu tiên thành **ảnh nhân vật tham chiếu**: các lần sau vẽ từ ảnh đó để giữ cùng một gương mặt. Tải chân
    dung mới thì bỏ ảnh tham chiếu cũ.
 5. Không còn job nào đang chờ cần chân dung và người dùng không chọn giữ: ảnh chân dung bị xoá.
@@ -29,31 +38,76 @@ số (tiền, số điện thoại) và tên công ty. Thu nhập và tên công
 |---|---|
 | `pending` | Chờ agent |
 | `working` | Agent đã claim, có hạn thuê `leaseUntil` (15 phút, gia hạn bằng heartbeat) |
-| `done` | Có kết quả; kết quả mới của cùng chủ đề thay kết quả cũ |
-| `failed` | Hỏng 3 lần (agent báo lỗi hoặc hết hạn thuê); không tính vào hạn mức |
+| `done` | Có kết quả; kết quả mới của cùng chủ đề (vẽ lại hay tải lên) thay kết quả cũ |
+| `failed` | Hỏng 3 lần (agent báo lỗi hoặc hết hạn thuê), hoặc hỏng hẳn ngay với mã rõ (xem worker AI); không tính vào hạn mức |
+| `replaced` | Từng `done`, bị kết quả mới hơn của cùng chủ đề thay: file đã xoá, dòng giữ lại để hạn mức PC vẫn đếm lần vẽ đó; không hiện trong `GET /api/art` |
 
 Hết hạn thuê mà chưa có kết quả (PC tắt, agent chết) thì lần claim kế tiếp đưa job về `pending`, hoặc `failed` khi đã
 đủ 3 lần.
 
 ## Hạn mức
 
-20 ảnh mỗi tháng và 1 clip mỗi năm cho mỗi tài khoản (tháng, năm theo giờ Việt Nam, tính job tạo trong kỳ, trừ job
-`failed`). Mỗi chủ đề chỉ có một job đang chờ hoặc đang vẽ.
+Chỉ job engine `pc`: 20 ảnh mỗi tháng và 1 clip mỗi năm cho mỗi tài khoản (tháng, năm theo giờ Việt Nam). Đếm **mọi
+lần vẽ đã yêu cầu** trong kỳ: job `pending`, `working`, `done` và `replaced` (vẽ lại cùng một công việc hai lần tính
+hai); job `failed` không tính. (Trước bản có trạng thái `replaced`, job bị thay bị xoá hẳn nên không còn được đếm.) Xoá
+một công việc thì các job của nó đi theo (cascade) và không còn được đếm.
+
+Khoá riêng (`openai`/`gemini`): người dùng tự trả tiền, không hạn mức, chỉ giới hạn 30 ảnh mỗi giờ chống vòng lặp
+(429 `art-rate-limited` kèm `limit`, `retryAt`). Ảnh tải lên không tính ở đâu. Mỗi chủ đề chỉ có một job đang chờ hoặc
+đang vẽ.
+
+## Khoá AI riêng
+
+Mỗi tài khoản một khoá (bảng `art_ai_keys`): provider (`openai` hoặc `gemini`), khoá mã hoá bằng `SecretCipher` của
+`packages/crypto` (cùng keyring `MONEY_KEYS` với tiền, AES-256-GCM, khoá con HKDF theo tài khoản với info riêng, AAD
+gồm tài khoản + bảng + cột; dạng `s1.kid.iv.tag.ciphertext`), 4 ký tự cuối và thời điểm thêm. Khi lưu, server kiểm
+khoá bằng lệnh gọi rẻ nhất (liệt kê model); bị từ chối thì 422 `ai-key-invalid`, hết hạn mức 422 `ai-key-quota`, dịch
+vụ không trả lời 502 `ai-key-check-failed`, không lưu gì. API, MCP và log không bao giờ trả hay ghi khoá (lỗi của dịch
+vụ chỉ được ghi bằng provider, mã và HTTP status, vì câu lỗi 401 của OpenAI trích một phần khoá). Chỉ nhập khoá trên
+web; MCP chỉ xoá được.
+
+## Worker AI
+
+Chạy trong tiến trình server (`apps/server/src/art/ai-art-worker.ts`, như job nhắc nhở), cứ 15 giây một lượt, mỗi lượt
+lấy tối đa 2 job `openai`/`gemini` `pending` bằng `FOR UPDATE SKIP LOCKED` với hạn thuê 5 phút (một lần vẽ tối đa
+180 giây), nên server dừng giữa chừng thì job quay lại hàng đợi rồi hỏng sau 3 lần, không kẹt. Ảnh đầu vào giống PC
+(ảnh nhân vật, không có thì chân dung), cùng lời nhắc; kết quả lưu như job PC (ảnh đầu tiên thành ảnh nhân vật).
+
+| Dịch vụ | Gọi | Model (hằng số trong `ai-image-providers.ts`) |
+|---|---|---|
+| OpenAI | `POST https://api.openai.com/v1/images/edits` (JSON, ảnh đầu vào là data URL base64), `size` `1024x640`, `quality` `medium`, `output_format` `webp`; [tài liệu](https://developers.openai.com/api/reference/resources/images/methods/edit) | `gpt-image-2.5-sunburst` |
+| Gemini | `POST https://generativelanguage.googleapis.com/v1beta/interactions` (Interactions API, `Api-Revision: 2026-05-20`), `response_format` ảnh PNG `16:9` `1K` (không có 16:10), `store: false`; [tài liệu](https://ai.google.dev/gemini-api/docs/image-generation), [API](https://ai.google.dev/api/interactions-api) | `gemini-nano-banana-2.1` |
+
+Phản hồi đọc tối đa 32 MB; chỉ nhận ảnh PNG, JPEG, WebP (kiểm byte đầu). Lỗi:
+
+| Mã lỗi của job | Khi | Thử lại |
+|---|---|---|
+| `ai-key-rejected` | 401/403 (Gemini: 400 `API_KEY_INVALID`) | Không, `failed` ngay |
+| `ai-quota` | 429 (hết hạn mức hay hết tiền) | Không |
+| `ai-refused` | Dịch vụ chặn nội dung (OpenAI 400 an toàn; Gemini trả lời xong mà không có ảnh) | Không |
+| `ai-key-missing` | Khoá bị xoá, hay đổi sang dịch vụ khác, sau khi xếp job | Không |
+| `ai-error` | Mạng, hết giờ, 5xx, phản hồi không có ảnh dùng được | Có, tới 3 lần |
+
+`GET /api/art` trả `error` của job `failed` (chỉ các mã trên, `pc-not-allowed`, `input-missing`); web nói lý do.
 
 ## API của người dùng (phiên đăng nhập)
 
 | Route | Việc |
 |---|---|
-| `GET /api/art` | Chân dung (`present`, `keep`), có ảnh tham chiếu chưa, hạn mức đã dùng, các job gần đây (kèm `fileUrl` khi `done`) |
+| `GET /api/art` | `engine` (`pc`/`openai`/`gemini`/`none`), `aiKey` (`provider`, `last4`, `createdAt` hoặc `null`), chân dung (`present`, `keep`), có ảnh tham chiếu chưa, hạn mức PC đã dùng, các job gần đây (kèm `engine`, `error`, `fileUrl` khi `done`) |
 | `PUT /api/art/portrait` | Thân là ảnh `image/jpeg`, `image/png` hoặc `image/webp` (≤ 8 MB, kiểm byte đầu); thay ảnh cũ, bỏ ảnh tham chiếu |
 | `PATCH /api/art/portrait` | `{"keep": true}` giữ ảnh chân dung sau khi vẽ xong |
 | `DELETE /api/art/portrait` | Xoá ảnh chân dung |
 | `POST /api/art/jobs` | `{"kind":"image","positionId":"…"}`, `{"kind":"image","year":2024}` hoặc `{"kind":"clip","year":2024}` |
+| `PUT /api/art/ai-key` | `{"provider":"openai"\|"gemini","key":"…"}` (20–256 ký tự in được), kiểm rồi lưu mã hoá, thay khoá cũ; `{aiKey}` không có khoá |
+| `DELETE /api/art/ai-key` | Xoá khoá; job đang chờ khoá đó hỏng với `ai-key-missing` |
+| `POST /api/art/uploads` | `multipart/form-data`: `file` (JPEG, PNG, WebP ≤ 8 MB, kiểm byte đầu) và `positionId` hoặc `year`; 201 job `done` engine `upload`, thay ảnh cũ của chủ đề đó. 415 `unsupported-media`, 413 `payload-too-large`, 404 `position-not-found`. MCP không nhận upload (body tối đa 64 KB) |
 | `GET /api/art/files/:jobId` | Ảnh hay clip của một job `done` của chính mình |
 
 Lỗi của `POST /api/art/jobs`: 409 `portrait-required` (chưa có chân dung lẫn ảnh tham chiếu), 409 `art-job-pending`
-(chủ đề đó đang có job chờ), 409 `clip-needs-image` (năm đó chưa có ảnh nào đã vẽ để làm clip), 429 `art-quota` kèm
-`limit` và `resetAt`, 404 `position-not-found`.
+(chủ đề đó đang có job chờ), 409 `clip-needs-image` (năm đó chưa có ảnh nào đã vẽ để làm clip), 409 `ai-key-required`
+(không vẽ trên PC và chưa có khoá), 409 `clip-pc-only`, 429 `art-quota` kèm `limit` và `resetAt` (PC), 429
+`art-rate-limited` (khoá riêng), 404 `position-not-found`.
 
 ## API của agent (`Authorization: Bearer <AGENT_TOKEN>`)
 
@@ -62,7 +116,8 @@ Lỗi của `POST /api/art/jobs`: 409 `portrait-required` (chưa có chân dung 
 
 ### `POST /api/agent/claim`
 
-Không có job thì `204`. Có thì `200`:
+Chỉ trao job engine `pc` của tài khoản trong `ART_PC_ACCOUNT_IDS` (job `openai`/`gemini` do worker AI vẽ, job
+`upload` không bao giờ chờ). Không có job thì `204`. Có thì `200`:
 
 ```json
 {

@@ -38,11 +38,13 @@ AUTH_CLIENT_SECRET=<bằng HANHTRINH_WEB_CLIENT_SECRET của auth-next, ≥ 32 k
 DATABASE_URL=postgres://hanhtrinh:<mật khẩu>@127.0.0.1:5432/hanhtrinh
 MONEY_KEYS=<kid>:<base64 của 32 byte ngẫu nhiên>
 AGENT_TOKEN=<≥ 32 ký tự ngẫu nhiên, cùng giá trị với HANHTRINH_AGENT_TOKEN của agent PC>
+ART_PC_ACCOUNT_IDS=<id tài khoản của chủ sở hữu (bảng accounts), nhiều id cách nhau dấu phẩy>
 ```
 
 | Biến | Dạng | Ghi chú |
 |---|---|---|
 | `AGENT_TOKEN` | ≥ 32 ký tự, ví dụ `openssl rand -base64 36` | Token của agent PC vẽ ảnh ([`art-queue.md`](art-queue.md)). Bỏ trống thì `/api/agent/*` trả 503 và job ảnh nằm chờ. Bản gốc ở iCloud `ENV production/hanhtrinh-next/`, agent đọc cùng giá trị từ `C:\AI\hanhtrinh-agent.env` |
+| `ART_PC_ACCOUNT_IDS` | uuid tài khoản (`accounts.id`) cách nhau dấu phẩy, không bí mật | Tài khoản được vẽ trên PC của chủ sở hữu ([`art-queue.md`](art-queue.md)). Thiếu hoặc rỗng thì **không ai** dùng PC: mọi người vẽ bằng khoá OpenAI/Gemini của mình hoặc tự tải ảnh, và job `pc` còn chờ của tài khoản ngoài danh sách bị bỏ (`pc-not-allowed`) ở lần agent claim kế tiếp. Có mục không phải uuid thì server dừng. Khoá AI của người dùng mã hoá bằng `MONEY_KEYS`: mất `MONEY_KEYS` thì người dùng phải nhập lại khoá |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET` | token BotFather; tên bot không `@`; 32–256 ký tự `[A-Za-z0-9_-]` | Bot nhắc nhở ([`reminders.md`](reminders.md)). Ba biến đi cùng nhau, thiếu một thì server dừng; không đặt thì chỉ có banner. Đổi token thì đặt lại webhook |
 | `ART_DIR` | đường dẫn | Ảnh chân dung, ảnh nhân vật và ảnh, clip đã vẽ, mỗi tài khoản một thư mục. Unit đặt `/var/lib/hanhtrinh/art` (`StateDirectory=hanhtrinh`, 0750), nằm ngoài thư mục app nên đổi bản phát hành không đụng tới. Không có trong backup DB |
 | `MONEY_KEYS` | `kid:base64(32 byte)[,kid:base64(32 byte)…]`, `kid` gồm `[A-Za-z0-9_-]`, tối đa 32 ký tự | Khoá mã hoá số tiền (thu nhập năm, lương tháng), AES-256-GCM. Mục **đầu tiên** mã hoá, mọi mục giải mã. Mỗi tài khoản dùng khoá con HKDF-SHA256(khoá chính, salt = id tài khoản). Tạo khoá: `openssl rand -base64 32`, ví dụ `MONEY_KEYS=m1:<kết quả>`. Bản gốc lưu cùng env ở iCloud `ENV production/hanhtrinh-next/`: **mất khoá là mất mọi số tiền đã lưu** (backup DB chỉ có ciphertext) |

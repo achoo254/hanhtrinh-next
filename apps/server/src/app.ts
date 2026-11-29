@@ -1,4 +1,4 @@
-import { MoneyCipher } from '@hanhtrinh/crypto';
+import { MoneyCipher, SecretCipher } from '@hanhtrinh/crypto';
 import type { Db } from '@hanhtrinh/db';
 import express, { type ErrorRequestHandler, type Express } from 'express';
 import { rateLimit } from 'express-rate-limit';
@@ -47,9 +47,11 @@ export function createApp({ config, db, artFiles = new ArtFiles(config.artDir), 
   // The IdP's account-deletion notice comes server to server, without an Origin: ahead of the same-origin check.
   app.use(accountDeletedRoute(config, db, Date.now, (accountId) => artFiles.removeAccount(accountId)));
   const cipher = new MoneyCipher(config.moneyKeys);
+  // The person's own AI key, sealed with the same keyring as money.
+  const secrets = new SecretCipher(config.moneyKeys);
   // MCP authenticates with a personal token or an IdP access token in the Authorization header, never the session
   // cookie: no Origin check. Its Protected Resource Metadata is public too.
-  app.use(mcpRoutes(config, db, cipher, artFiles));
+  app.use(mcpRoutes(config, db, cipher, secrets, artFiles));
   // The PC agent calls with its own bearer token (or a signed URL), from a script: no Origin check either.
   app.use(agentRoutes(config, db, artFiles));
   // Telegram posts its updates with a secret header, without an Origin.
@@ -60,7 +62,7 @@ export function createApp({ config, db, artFiles = new ArtFiles(config.artDir), 
   app.use(authRoutes(config, db));
   app.use(careerRoutes(config, db, cipher));
   app.use(tokenRoutes(config, db));
-  app.use(artRoutes(config, db, artFiles));
+  app.use(artRoutes(config, db, artFiles, secrets));
   app.use(reminderRoutes(config, db, bot));
   app.use(assessmentRoutes(config, db, cipher));
 

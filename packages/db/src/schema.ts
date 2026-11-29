@@ -371,10 +371,18 @@ export const personalTokens = pgTable(
 /** An artwork job draws a still picture (of a job or a year) or a short recap clip of a year. */
 export const ART_KINDS = ['image', 'clip'] as const;
 /**
- * `pending` waits for the PC agent; `working` is claimed with a lease; `done` has its file; `failed` gave up after
- * ART_MAX_ATTEMPTS tries (and does not count against the quota).
+ * `pending` waits for its drawer; `working` is claimed with a lease; `done` has its file; `failed` gave up after
+ * ART_MAX_ATTEMPTS tries (and does not count against the quota); `replaced` was done until a newer result of the same
+ * subject took its place: its file is deleted, the row stays so the PC quota still counts that drawing.
  */
-export const ART_JOB_STATUSES = ['pending', 'working', 'done', 'failed'] as const;
+export const ART_JOB_STATUSES = ['pending', 'working', 'done', 'failed', 'replaced'] as const;
+/**
+ * Who makes a job's file: `pc` the owner's PC agent (only for the accounts of ART_PC_ACCOUNT_IDS), `openai` or
+ * `gemini` the server's worker with the person's own API key, `upload` the person's own picture (done when made).
+ */
+export const ART_ENGINES = ['pc', 'openai', 'gemini', 'upload'] as const;
+/** Image services a person may add their own API key for. */
+export const AI_KEY_PROVIDERS = ['openai', 'gemini'] as const;
 
 /**
  * One per account that uploaded a portrait. The portrait and the character reference (the first picture drawn from
@@ -407,6 +415,8 @@ export const artJobs = pgTable(
     year: smallint('year'),
     /** One of ART_JOB_STATUSES. */
     status: text('status').notNull(),
+    /** One of ART_ENGINES; jobs from before engines existed were all for the PC. */
+    engine: text('engine').notNull().default('pc'),
     /** Claims so far; the agent quotes it back, so a late answer from an expired claim is refused. */
     attempts: smallint('attempts').notNull().default(0),
     leaseUntil: timestamp('lease_until', { withTimezone: true }),
@@ -421,10 +431,13 @@ export const artJobs = pgTable(
   },
   (t) => [
     index('art_jobs_account_idx').on(t.accountId, t.createdAt),
-    index('art_jobs_queue_idx').on(t.status, t.createdAt),
+    index('art_jobs_queue_idx').on(t.status, t.engine, t.createdAt),
     foreignKey({ name: 'art_jobs_position_fk', columns: [t.accountId, t.positionId], foreignColumns: [positions.accountId, positions.id] }).onDelete('cascade'),
     check('art_jobs_kind_allowed', sql`${t.kind} in (${sqlList(ART_KINDS)})`),
     check('art_jobs_status_allowed', sql`${t.status} in (${sqlList(ART_JOB_STATUSES)})`),
+    check('art_jobs_engine_allowed', sql`${t.engine} in (${sqlList(ART_ENGINES)})`),
+    // Clips are only made on the PC.
+    check('art_jobs_clip_on_pc', sql`${t.kind} = 'image' or ${t.engine} = 'pc'`),
     // A picture is of a job or of a year, never both; a clip is always of a year.
     check('art_jobs_one_subject', sql`(${t.positionId} is null) <> (${t.year} is null) and (${t.kind} = 'image' or ${t.year} is not null)`),
     // One waiting or running job per subject, so a double click cannot spend the quota twice.
@@ -432,6 +445,26 @@ export const artJobs = pgTable(
       .on(t.accountId, t.kind, sql`coalesce(${t.positionId}::text, ${t.year}::text)`)
       .where(sql`${t.status} in ('pending', 'working')`),
   ],
+);
+
+/**
+ * The person's own API key for an image service (one per account), so the server draws their pictures with it. The key
+ * is a ciphertext of @hanhtrinh/crypto's SecretCipher (MONEY_KEYS, a subkey per account, bound to this table and
+ * column); only its last four characters are ever shown back.
+ */
+export const artAiKeys = pgTable(
+  'art_ai_keys',
+  {
+    accountId: uuid('account_id')
+      .primaryKey()
+      .references(() => accounts.id, { onDelete: 'cascade' }),
+    /** One of AI_KEY_PROVIDERS. */
+    provider: text('provider').notNull(),
+    keySealed: text('key_sealed').notNull(),
+    last4: text('last4').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [check('art_ai_keys_provider_allowed', sql`${t.provider} in (${sqlList(AI_KEY_PROVIDERS)})`)],
 );
 
 // Reminders ------------------------------------------------------------------------------------------------------------

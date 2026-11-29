@@ -1,6 +1,7 @@
 /**
- * The "AI pictures" section of /profile (`#art`): upload or delete the portrait the pictures are drawn from, choose to
- * keep it after drawing, and see the quota used. The portrait itself is never shown back: only the server and the
+ * The "AI pictures" section of /profile (`#art`): who draws the pictures (the owner's PC, or the person's own AI key,
+ * see ai-key-panel.tsx), upload or delete the portrait the pictures are drawn from, choose to keep it after drawing,
+ * and see the PC quota used. The portrait itself is never shown back: only the server and the
  * drawing machine read it.
  */
 import { useId, useState, type ReactNode } from 'react';
@@ -9,6 +10,7 @@ import { useLoader } from '../career/use-loader';
 import { LoadState } from '../components/career-page';
 import { CheckboxField } from '../components/form-fields';
 import { useI18n } from '../i18n';
+import { AiKeyPanel } from './ai-key-panel';
 import { getArt, PORTRAIT_MAX_BYTES, PORTRAIT_TYPES, removePortrait, setKeepPortrait, uploadPortrait, type ArtOverview } from './art-api';
 import { artErrorMessage, saigonDate } from './art-error-message';
 
@@ -97,9 +99,11 @@ function PortraitControls({ art, changed }: { readonly art: ArtOverview; readonl
           {t('art.portrait.remove')}
         </button>
       ) : null}
-      <p className="muted" data-id="art-quota">
-        {t('art.quota', { used: quota.imagesThisMonth, limit: quota.imageLimit, clipsUsed: quota.clipsThisYear, clipLimit: quota.clipLimit })}
-      </p>
+      {art.engine === 'pc' ? (
+        <p className="muted" data-id="art-quota">
+          {t('art.quota', { used: quota.imagesThisMonth, limit: quota.imageLimit, clipsUsed: quota.clipsThisYear, clipLimit: quota.clipLimit })}
+        </p>
+      ) : null}
       {note ? (
         <p className="notice" role="status" data-id="art-note">
           {note}
@@ -123,7 +127,14 @@ export function PortraitPanel(): ReactNode {
         {t('art.title')}
       </h2>
       <p className="page-lede">{t('art.lede')}</p>
-      {loaded.state === 'ready' ? <PortraitControls art={loaded.data} changed={reload} /> : <LoadState loaded={loaded} onRetry={reload} />}
+      {loaded.state === 'ready' ? (
+        <>
+          <AiKeyPanel art={loaded.data} changed={reload} />
+          <PortraitControls art={loaded.data} changed={reload} />
+        </>
+      ) : (
+        <LoadState loaded={loaded} onRetry={reload} />
+      )}
     </section>
   );
 }

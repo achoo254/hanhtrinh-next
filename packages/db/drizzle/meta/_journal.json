@@ -71,6 +71,13 @@
       "when": 1795940789679,
       "tag": "0009_position-industry",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795943023654,
+      "tag": "0010_art-engines-and-ai-keys",
+      "breakpoints": true
     }
   ]
 }

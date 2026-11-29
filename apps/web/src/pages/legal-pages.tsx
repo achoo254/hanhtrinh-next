@@ -52,7 +52,17 @@ export function PrivacyPage(): ReactNode {
           <p>
             Nếu bạn gửi ảnh chân dung để vẽ minh hoạ cho hành trình, ảnh gốc chỉ được giữ tới khi vẽ xong rồi bị xoá, trừ khi bạn chọn giữ
             nó. Ảnh đã vẽ đầu tiên được giữ làm ảnh nhân vật để các ảnh sau cùng một gương mặt. Bạn xoá được ảnh chân dung và ảnh nhân vật bất
-            cứ lúc nào ở trang Hồ sơ. Ảnh được vẽ bằng máy của chính {name}, không gửi cho dịch vụ AI bên ngoài, và không ai khác xem được, trừ ảnh đã vẽ của công việc mà bạn tự chọn hiện trên trang CV công khai.
+            cứ lúc nào ở trang Hồ sơ. Không ai khác xem được ảnh của bạn, trừ ảnh của công việc mà bạn tự chọn hiện trên trang CV công khai.
+          </p>
+          <p>
+            Ảnh được vẽ theo một trong hai cách. Với tài khoản được vẽ trên máy riêng của chủ {name}, ảnh không gửi cho dịch vụ AI bên
+            ngoài. Với các tài khoản khác, ảnh chỉ được vẽ khi bạn tự thêm khoá API OpenAI hoặc Google Gemini của bạn: khi đó ảnh chân
+            dung (hoặc ảnh nhân vật) và lời nhắc vẽ được gửi tới OpenAI hoặc Google, theo điều khoản của dịch vụ đó và tính tiền vào
+            tài khoản AI của bạn. Bạn cũng có thể tự tải ảnh lên cho từng công việc hay từng năm mà không gửi gì đi đâu.
+          </p>
+          <p>
+            Khoá API được mã hoá trên máy chủ trước khi lưu, giống thu nhập, và không bao giờ hiện lại (chỉ 4 ký tự cuối). Đây cũng là
+            mã hoá phía máy chủ: người quản trị {name} về mặt kỹ thuật vẫn giải mã được. Bạn xoá khoá bất cứ lúc nào ở trang Hồ sơ.
           </p>
           <h2>Nhắc nhở Telegram</h2>
           <p>
@@ -61,8 +71,8 @@ export function PrivacyPage(): ReactNode {
           </p>
           <h2>AI</h2>
           <p>
-            {name} không tự gọi mô hình AI nào. Phần tư vấn do AI của chính bạn làm (ví dụ Claude Code), qua token cá nhân bạn tạo và thu hồi
-            được bất cứ lúc nào; dữ liệu chỉ tới AI đó khi bạn cho phép.
+            Phần tư vấn do AI của chính bạn làm (ví dụ Claude Code), qua token cá nhân bạn tạo và thu hồi được bất cứ lúc nào; dữ liệu chỉ
+            tới AI đó khi bạn cho phép. Ngoài việc vẽ ảnh bằng khoá của bạn (ở trên), {name} không tự gọi mô hình AI nào.
           </p>
           <h2>Xoá tài khoản</h2>
           <p>
@@ -94,11 +104,13 @@ export function PrivacyPage(): ReactNode {
             AI，因此 {name} 的管理员在技术上仍然可以解密。我们不会这样做。
           </p>
           <h2>肖像照片</h2>
-          <p>如果你上传肖像照片来为你的历程绘制插图，原图只保留到绘制完成，随后即被删除，除非你选择保留。第一张绘制好的图片会作为人物参考图保存，让之后的插图保持同一张脸。你可以随时在个人资料页删除肖像照片和人物参考图。图片由 {name} 自己的机器绘制，不会发送给外部 AI 服务，其他人也看不到；只有你自己选择在公开简历页面上显示的工作插画除外。</p>
+          <p>如果你上传肖像照片来为你的历程绘制插图，原图只保留到绘制完成，随后即被删除，除非你选择保留。第一张绘制好的图片会作为人物参考图保存，让之后的插图保持同一张脸。你可以随时在个人资料页删除肖像照片和人物参考图。其他人看不到你的图片；只有你自己选择在公开简历页面上显示的工作插画除外。</p>
+          <p>插图有两种绘制方式。由 {name} 作者自己的机器绘制的账户，图片不会发送给外部 AI 服务。其他账户只有在你自己添加 OpenAI 或 Google Gemini API 密钥后才会绘制：此时肖像照（或人物参考图）和绘制提示会发送给 OpenAI 或 Google，适用该服务的条款，费用计入你的 AI 账户。你也可以为任何工作或年份上传自己的图片，不会发送到任何地方。</p>
+          <p>API 密钥在保存前会在服务器上加密（与收入相同），之后不会再显示（只显示最后 4 个字符）。这同样是服务器端加密：{name} 的管理员在技术上仍可以解密。你可以随时在个人资料页删除密钥。</p>
           <h2>Telegram 提醒</h2>
           <p>如果你关联 Telegram，{name} 会保存你与机器人私聊的编号，用于发送季末和年初提醒；提醒中从不包含金额。向机器人发送 /stop 或在个人资料页取消关联，该编号会立即删除。</p>
           <h2>AI</h2>
-          <p>{name} 本身不调用任何 AI 模型。建议来自你自己的 AI（例如 Claude Code），通过你创建、可随时撤销的个人令牌连接；只有在你允许时，数据才会发送到那个 AI。</p>
+          <p>建议来自你自己的 AI（例如 Claude Code），通过你创建、可随时撤销的个人令牌连接；只有在你允许时，数据才会发送到那个 AI。除了用你的密钥绘制插图（见上文），{name} 本身不调用任何 AI 模型。</p>
           <h2>删除账户</h2>
           <p>
             账户只能在 <a href={ACCOUNT_DELETE_URL}>{account} 账户页面</a>删除。你在那里删除后，{name} 会立即删除保存的关于你的一切：账户（名称、头像、邮箱）、登录会话以及全部职业数据。旧备份会在
@@ -141,8 +153,18 @@ export function PrivacyPage(): ReactNode {
           <p>
             If you send a portrait to have your journey illustrated, the original is kept only until the drawing is done and then deleted, unless
             you choose to keep it. The first drawing is kept as a character picture so later ones keep the same face. You can delete the portrait
-            and the character picture at any time on the Profile page. Drawings are made on {name}&apos;s own machine, never sent to an outside AI
-            service, and nobody else can see them, except the drawings of jobs you choose to show on your public CV page.
+            and the character picture at any time on the Profile page. Nobody else can see your pictures, except those of jobs you choose to show
+            on your public CV page.
+          </p>
+          <p>
+            Pictures are drawn one of two ways. For the accounts drawn on the {name} owner&apos;s own machine, nothing is sent to an outside AI
+            service. Other accounts are drawn only once you add your own OpenAI or Google Gemini API key: your portrait (or character picture)
+            and the drawing prompt are then sent to OpenAI or Google, under that service&apos;s terms and billed to your AI account. You can also
+            upload a picture of your own for any job or year, which sends nothing anywhere.
+          </p>
+          <p>
+            The API key is encrypted on the server before it is stored, like income, and never shown again (only its last 4 characters). This
+            too is server-side encryption: the administrator of {name} can technically decrypt it. Delete the key at any time on the Profile page.
           </p>
           <h2>Telegram reminders</h2>
           <p>
@@ -151,8 +173,8 @@ export function PrivacyPage(): ReactNode {
           </p>
           <h2>AI</h2>
           <p>
-            {name} calls no AI model itself. Advice comes from your own AI (Claude Code, for example), through a personal token you create and can
-            revoke at any time; data reaches that AI only when you allow it.
+            Advice comes from your own AI (Claude Code, for example), through a personal token you create and can revoke at any time; data
+            reaches that AI only when you allow it. Apart from drawing pictures with your key (above), {name} calls no AI model itself.
           </p>
           <h2>Deleting your account</h2>
           <p>

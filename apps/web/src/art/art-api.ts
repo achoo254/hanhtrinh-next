@@ -1,16 +1,30 @@
 /**
- * The AI pictures of the signed-in account (`/api/art`, docs/art-queue.md): the portrait, the quota and the jobs, and
- * how the timeline finds the picture of a job or a year.
+ * The AI pictures of the signed-in account (`/api/art`, docs/art-queue.md): who draws them (the owner's PC, the
+ * person's own OpenAI or Gemini key, or nobody yet), the portrait, the quota and the jobs, the person's own uploaded
+ * pictures, and how the timeline finds the picture of a job or a year.
  */
 import { ApiError, call, jsonInit } from '../api';
 
 export const ART_JOB_STATUSES = ['pending', 'working', 'done', 'failed'] as const;
 export type ArtJobStatus = (typeof ART_JOB_STATUSES)[number];
 export type ArtKind = 'image' | 'clip';
+export const AI_PROVIDERS = ['openai', 'gemini'] as const;
+export type AiProvider = (typeof AI_PROVIDERS)[number];
+/** `pc` the owner's PC, `openai`/`gemini` the person's own key, `none` no way to draw yet (uploads still work). */
+export type DrawingEngine = 'pc' | AiProvider | 'none';
+const ENGINES: readonly DrawingEngine[] = ['pc', 'openai', 'gemini', 'none'];
+
+export interface AiKeyInfo {
+  readonly provider: AiProvider;
+  readonly last4: string;
+  readonly createdAt: string;
+}
 
 export interface ArtJob {
   readonly id: string;
   readonly kind: ArtKind;
+  /** Why a failed job failed (`ai-key-rejected`, `ai-quota`, …); null otherwise. */
+  readonly error: string | null;
   readonly positionId: string | null;
   readonly year: number | null;
   readonly status: ArtJobStatus;
@@ -20,6 +34,8 @@ export interface ArtJob {
 }
 
 export interface ArtOverview {
+  readonly engine: DrawingEngine;
+  readonly aiKey: AiKeyInfo | null;
   readonly portrait: { readonly present: boolean; readonly keep: boolean; readonly uploadedAt: string | null };
   readonly hasReference: boolean;
   readonly quota: {
@@ -59,7 +75,24 @@ export function readJob(value: unknown): ArtJob {
   const status = ART_JOB_STATUSES.find((s) => s === o.status) ?? malformed('status');
   const id = strOrNull(o, 'id') ?? malformed('id');
   const createdAt = strOrNull(o, 'createdAt') ?? malformed('createdAt');
-  return { id, kind, positionId: strOrNull(o, 'positionId'), year: numOrNull(o, 'year'), status, createdAt, fileUrl: strOrNull(o, 'fileUrl'), mediaType: strOrNull(o, 'mediaType') };
+  return {
+    id,
+    kind,
+    positionId: strOrNull(o, 'positionId'),
+    year: numOrNull(o, 'year'),
+    status,
+    createdAt,
+    error: typeof o.error === 'string' ? o.error : null,
+    fileUrl: strOrNull(o, 'fileUrl'),
+    mediaType: strOrNull(o, 'mediaType'),
+  };
+}
+
+function readAiKey(value: unknown): AiKeyInfo | null {
+  if (value === null || value === undefined) return null;
+  const o = record(value, 'aiKey');
+  const provider = AI_PROVIDERS.find((p) => p === o.provider) ?? malformed('provider');
+  return { provider, last4: strOrNull(o, 'last4') ?? malformed('last4'), createdAt: strOrNull(o, 'createdAt') ?? malformed('createdAt') };
 }
 
 export function readOverview(value: unknown): ArtOverview {
@@ -67,6 +100,9 @@ export function readOverview(value: unknown): ArtOverview {
   const portrait = record(o.portrait, 'portrait');
   const quota = record(o.quota, 'quota');
   return {
+    // An older server without engines drew everything on the PC.
+    engine: ENGINES.find((e) => e === o.engine) ?? 'pc',
+    aiKey: readAiKey(o.aiKey),
     portrait: { present: portrait.present === true, keep: portrait.keep === true, uploadedAt: strOrNull(portrait, 'uploadedAt') },
     hasReference: o.hasReference === true,
     quota: { imagesThisMonth: num(quota, 'imagesThisMonth'), imageLimit: num(quota, 'imageLimit'), clipsThisYear: num(quota, 'clipsThisYear'), clipLimit: num(quota, 'clipLimit') },
@@ -86,6 +122,24 @@ export async function setKeepPortrait(keep: boolean): Promise<void> {
 
 export async function removePortrait(): Promise<void> {
   await call('/api/art/portrait', { method: 'DELETE' });
+}
+
+/** Checks the key with the service and stores it; the answer shows only its provider and last four characters. */
+export async function saveAiKey(provider: AiProvider, key: string): Promise<void> {
+  await call('/api/art/ai-key', jsonInit('PUT', { provider, key }));
+}
+
+export async function deleteAiKey(): Promise<void> {
+  await call('/api/art/ai-key', { method: 'DELETE' });
+}
+
+/** The person's own picture for a job or a year, replacing the older one. */
+export async function uploadPicture(subject: { readonly positionId: string } | { readonly year: number }, file: Blob): Promise<ArtJob> {
+  const form = new FormData();
+  if ('positionId' in subject) form.set('positionId', subject.positionId);
+  else form.set('year', String(subject.year));
+  form.set('file', file);
+  return readJob(await call('/api/art/uploads', { method: 'POST', body: form }));
 }
 
 export async function requestArt(request: ArtRequest): Promise<ArtJob> {

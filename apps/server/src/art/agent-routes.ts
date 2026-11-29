@@ -21,7 +21,8 @@ import type { ServerConfig } from '../config';
 import { HttpError } from '../http-error';
 import { isMissing, sniffMediaType, type ArtFiles } from './art-files';
 import { workflowOf } from './art-prompts';
-import { claimNextJob, completeJob, extendLease, failJob, heldJob, jobInput, type ArtJobRow } from './art-repository';
+import { claimNextJob, completeJob, extendLease, failJob, heldJob, jobInput } from './art-job-claims';
+import type { ArtJobRow } from './art-store';
 
 /** Largest result accepted: a 5 s clip at 832×480 is a few MB. */
 export const RESULT_MAX_BYTES = 25 * 1024 * 1024;
@@ -104,7 +105,8 @@ export function agentRoutes(config: ServerConfig, db: Db, files: ArtFiles, now: 
   };
 
   router.post('/api/agent/claim', async (_req, res) => {
-    const job = await claimNextJob(db, files, now());
+    // Only `pc` jobs of the accounts the PC draws for (ART_PC_ACCOUNT_IDS); the AI worker draws the others.
+    const job = await claimNextJob(db, files, config.artPcAccountIds, now());
     if (!job) {
       res.status(204).end();
       return;

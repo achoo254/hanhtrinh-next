@@ -1,7 +1,9 @@
+import { SecretCipher } from '@hanhtrinh/crypto';
 import { openPglite, openPostgres, purgeExpiredSessions } from '@hanhtrinh/db';
 import { createApp } from './app';
+import { runAiArtWorker } from './art/ai-art-worker';
 import { ArtFiles } from './art/art-files';
-import { sweepArtFiles } from './art/art-repository';
+import { sweepArtFiles } from './art/art-sweep';
 import { APP_NAME } from './mcp/tool-kit';
 import { runReminders } from './reminders/reminder-job';
 import { purgeExpiredLinkCodes } from './reminders/reminder-store';
@@ -60,6 +62,26 @@ void remind();
 const reminderTimer = setInterval(() => void remind(), REMINDER_CHECK_MS);
 reminderTimer.unref();
 
+/** How often the AI worker looks for pictures to draw with a person's own key. */
+const AI_ART_CHECK_MS = 15_000;
+const aiWorker = { db: database.db, files: artFiles, secrets: new SecretCipher(config.moneyKeys), apis: config.aiImageApis };
+let aiArtRunning = false;
+async function drawWithOwnKeys(): Promise<void> {
+  // One pass at a time: a slow drawing must not stack a second pass on top of it.
+  if (aiArtRunning) return;
+  aiArtRunning = true;
+  try {
+    const run = await runAiArtWorker(aiWorker);
+    if (run.done + run.failed > 0) console.info(`ai art: done ${run.done}, failed ${run.failed}`);
+  } catch (error) {
+    console.warn('ai art run failed', error instanceof Error ? error.message : String(error));
+  } finally {
+    aiArtRunning = false;
+  }
+}
+const aiArtTimer = setInterval(() => void drawWithOwnKeys(), AI_ART_CHECK_MS);
+aiArtTimer.unref();
+
 const app = createApp({ config, db: database.db, artFiles, bot });
 // Loopback only: nginx (production) or the Vite dev server (dev) is in front.
 const server = app.listen(config.port, '127.0.0.1', () => {
@@ -70,6 +92,7 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
   console.log(`${signal}: stopping`);
   clearInterval(purgeTimer);
   clearInterval(reminderTimer);
+  clearInterval(aiArtTimer);
   server.close();
   await database.close();
   process.exit(0);

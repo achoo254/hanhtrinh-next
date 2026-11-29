@@ -24,6 +24,18 @@ export function artErrorMessage(error: unknown, t: Translate, locale: Locale): s
       const resetAt = typeof error.extra.resetAt === 'string' ? error.extra.resetAt : '';
       return t('art.quotaFull', { date: resetAt ? formatDate(saigonDate(resetAt), locale) : '' });
     }
+    case 'ai-key-required':
+      return t('art.needKey');
+    case 'clip-pc-only':
+      return t('art.clipPcOnly');
+    case 'art-rate-limited':
+      return t('art.rateLimited');
+    case 'ai-key-invalid':
+      return t('art.key.invalid');
+    case 'ai-key-quota':
+      return t('art.key.quota');
+    case 'ai-key-check-failed':
+      return t('art.key.checkFailed');
     case 'unsupported-media':
       return t('art.portrait.wrongType');
     case 'payload-too-large':
@@ -31,4 +43,18 @@ export function artErrorMessage(error: unknown, t: Translate, locale: Locale): s
     default:
       return errorMessage(error, t);
   }
+}
+
+const FAILURE_KEYS = {
+  'ai-key-rejected': 'art.failed.ai-key-rejected',
+  'ai-quota': 'art.failed.ai-quota',
+  'ai-refused': 'art.failed.ai-refused',
+  'ai-key-missing': 'art.failed.ai-key-missing',
+  'pc-not-allowed': 'art.failed.pc-not-allowed',
+} as const;
+
+/** Why a job failed, as a sentence; the generic "try again" for anything else. */
+export function artFailureMessage(code: string | null, t: Translate): string {
+  const key = code !== null && code in FAILURE_KEYS ? FAILURE_KEYS[code as keyof typeof FAILURE_KEYS] : 'art.failed';
+  return t(key);
 }

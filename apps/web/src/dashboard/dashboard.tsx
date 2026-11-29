@@ -93,7 +93,7 @@ export function Dashboard(): ReactNode {
   const title = me?.name ? t('home.greeting', { name: me.name }) : t('home.greetingNoName');
   const firstRun = loaded.state === 'ready' && isFirstRun(loaded.data);
   const overview = loaded.state === 'ready' ? loaded.data.art : null;
-  const art = useMemo<ArtState | null>(() => (overview ? { bySubject: artBySubject(overview.jobs), reload } : null), [overview, reload]);
+  const art = useMemo<ArtState | null>(() => (overview ? { bySubject: artBySubject(overview.jobs), engine: overview.engine, reload } : null), [overview, reload]);
   // While a picture waits for the PC, look again every minute, so it appears without a reload once drawn.
   const waiting = overview?.jobs.some((job) => job.status === 'pending' || job.status === 'working') === true;
   useEffect(() => {

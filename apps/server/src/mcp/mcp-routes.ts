@@ -19,11 +19,12 @@
  * - 405 for anything but POST (stateless: no server stream, no session to end).
  * - 400 with a JSON-RPC error for a body that is not JSON (-32700), a batch or not one JSON-RPC request (-32600).
  */
-import type { MoneyCipher } from '@hanhtrinh/crypto';
+import type { MoneyCipher, SecretCipher } from '@hanhtrinh/crypto';
 import type { Db } from '@hanhtrinh/db';
 import express, { type NextFunction, type Request, type RequestHandler, type Response, type Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import type { ArtFiles } from '../art/art-files';
+import { artContextFor } from '../art/art-store';
 import { discoveryCache } from '../auth/auth-routes';
 import { idpSignature } from '../auth/idp-signature';
 import { existingAccountForSub } from '../auth/session';
@@ -49,7 +50,7 @@ interface Caller {
   readonly accountId: () => Promise<string | null>;
 }
 
-export function mcpRoutes(config: ServerConfig, db: Db, cipher: MoneyCipher, artFiles: ArtFiles, now: () => number = Date.now): Router {
+export function mcpRoutes(config: ServerConfig, db: Db, cipher: MoneyCipher, secrets: SecretCipher, artFiles: ArtFiles, now: () => number = Date.now): Router {
   const router = express.Router();
   const auth = config.auth;
   const signature = auth ? idpSignature(auth.issuer, discoveryCache(auth.issuer), now) : null;
@@ -163,7 +164,7 @@ export function mcpRoutes(config: ServerConfig, db: Db, cipher: MoneyCipher, art
     const context = async (): Promise<ToolContext | null> => {
       const accountId = await caller.accountId();
       if (accountId === null) return null;
-      return { career: { db, cipher, accountId }, art: { db, files: artFiles, accountId }, publicUrl: config.publicUrl, scope: caller.scope };
+      return { career: { db, cipher, accountId }, art: artContextFor(config, db, artFiles, secrets, accountId), publicUrl: config.publicUrl, scope: caller.scope };
     };
     res.json(await answer({ ...request, id }, caller.scope, context));
   });

@@ -62,7 +62,7 @@ function YearArt({ year, art }: { readonly year: number; readonly art: ArtState 
       </div>
       <div className="tl-card-body">
         <ArtClip entry={clip} year={year} />
-        {picture.done ? <ArtAction art={art} request={{ kind: 'clip', year }} label={t('art.makeClip', { year })} entry={clip} /> : null}
+        {picture.done && art.engine === 'pc' ? <ArtAction art={art} request={{ kind: 'clip', year }} label={t('art.makeClip', { year })} entry={clip} /> : null}
       </div>
     </div>
   );

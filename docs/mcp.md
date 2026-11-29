@@ -121,11 +121,11 @@ nguyên VND ("600 triệu" = `600000000`); `estimated: true` đánh dấu số h
 | `upsert_milestone` | `read_write` | thêm: `goalId`, `title`, `dueOn`, `status?`, `note?`; sửa: `id` + trường bất kỳ (không `goalId`) | `{milestone, action}` |
 | `set_milestone_status` | `read_write` | `milestoneId`, `status` (`todo`/`done`/`dropped`) | `{milestone}` |
 | `carry_over_goal` | `read_write` | `id`, `reason` | `{goal}` dời sang năm sau, lý do vào lịch sử; lỗi `goal_achieved`, `goal_not_due` |
-| `request_artwork` | `read_write` | `kind` (`image`/`clip`) + `positionId` (ảnh của một công việc) hoặc `year` (ảnh hay clip recap của một năm); tuỳ chọn `scene` (chỉ ảnh, nên có): câu tả bối cảnh và hành động bằng tiếng Anh cụ thể, 10–400 ký tự, AI viết từ ngành và mô tả công việc; server bỏ số, URL, email, tên công ty như với mô tả. Không có thì cảnh lấy từ ngành và mô tả, thường mờ nhạt hơn | `{job, note}`: job `pending`, vẽ sau trên PC ([`art-queue.md`](art-queue.md)). Lỗi `portrait_required`, `quota_exceeded` (20 ảnh mỗi tháng, 1 clip mỗi năm, kèm ngày có lượt mới), `already_queued`, `clip_needs_image`, `not_found`; `scene` kèm clip bị từ chối |
+| `request_artwork` | `read_write` | `kind` (`image`/`clip`) + `positionId` (ảnh của một công việc) hoặc `year` (ảnh hay clip recap của một năm); tuỳ chọn `scene` (chỉ ảnh, nên có): câu tả bối cảnh và hành động bằng tiếng Anh cụ thể, 10–400 ký tự, AI viết từ ngành và mô tả công việc; server bỏ số, URL, email, tên công ty như với mô tả. Không có thì cảnh lấy từ ngành và mô tả, thường mờ nhạt hơn | `{job, note}`: job `pending` (kèm `engine`), server tự chọn engine theo tài khoản: `pc` (vẽ sau trên PC) cho tài khoản trong `ART_PC_ACCOUNT_IDS`, `openai`/`gemini` (worker của server vẽ bằng khoá của người dùng) cho tài khoản khác ([`art-queue.md`](art-queue.md)). Lỗi `portrait_required`, `ai_key_required` (chưa có khoá: thêm ở trang Hồ sơ hoặc tự tải ảnh lên), `clip_pc_only`, `quota_exceeded` (chỉ PC: 20 ảnh mỗi tháng, 1 clip mỗi năm, kèm ngày có lượt mới), `rate_limited` (khoá riêng: 30 ảnh mỗi giờ), `already_queued`, `clip_needs_image`, `not_found`; `scene` kèm clip bị từ chối |
 | `get_assessment_context` | `read` | `include_income?` | ngữ cảnh cho bản đánh giá năng lực, không số tiền trừ khi `include_income: true` ([`assessments.md`](assessments.md)) |
 | `save_assessment` | `read_write` | `model`, `role`, `summary`, `domains`, `points`, `trends` (mỗi xu hướng ≥ 1 nguồn kèm ngày), `recommendations` | `{id, createdAt, recommendations, url}`; lỗi `unknown_evidence` khi dẫn id không phải của người đó |
 | `get_public_cv_link` | `read` | không | `enabled`, `url` (`/@slug`), `printUrl` (`/@slug?print=1`, mở rồi in ra PDF), `sections` (mục nào đang bật), `theme`, `indexable` |
-| `get_artwork_status` | `read` | không | `portrait` (`present`, `keep`), `hasReference`, `quota`, 20 job gần nhất (`status`: `pending`/`working`/`done`/`failed`) |
+| `get_artwork_status` | `read` | không | `engine` (`pc`/`openai`/`gemini`/`none`), `hasKey`, `provider`, `last4` (không bao giờ có khoá), `portrait` (`present`, `keep`), `hasReference`, `quota` (PC), 20 job gần nhất (`engine`, `status`: `pending`/`working`/`done`/`failed`, `error` khi `failed`: `ai-key-rejected`, `ai-quota`, `ai-refused`, …) |
 | `set_portrait_keep` | `read_write` | `keep` | `{keep}`: giữ ảnh chân dung sau khi vẽ hay để server xoá |
 | `list_assessments` | `read` | không | `{items}`: các bản đánh giá, mới nhất trước (như `GET /api/assessments`) |
 | `get_assessment` | `read` | `id` | `{assessment}` đủ điểm, xu hướng, đề xuất |
@@ -138,6 +138,7 @@ nguyên VND ("600 triệu" = `600000000`); `estimated: true` đánh dấu số h
 | `delete_position`, `delete_achievement`, `delete_salary_change`, `delete_skill`, `delete_certification`, `delete_journal_entry`, `delete_goal`, `delete_milestone` | `read_write` | `id` | `{deleted: id}`; xoá công việc thì dự án, thành tích của nó đi theo (mốc lương giữ, mất liên kết); xoá mục tiêu thì mốc và lịch sử dời đi theo |
 | `delete_income_year` | `read_write` | `year` | `{deleted: year}`: xoá mọi khoản của năm (xoá một khoản: `set_income_year` với `null`) |
 | `delete_portrait` | `read_write` | không | `{deleted: "portrait"}`: xoá ảnh chân dung và ảnh tham chiếu nhân vật; ảnh đã vẽ giữ |
+| `delete_ai_key` | `read_write` | không | `{deleted: "ai_key"\|"nothing"}`: xoá khoá OpenAI/Gemini của người dùng; ảnh đã vẽ giữ, ảnh đang chờ hỏng (`ai-key-missing`) |
 
 Annotation: tool đọc `readOnlyHint: true`; tool đặt giá trị (`set_*`, `update_*`, `upsert_skill`, `dismiss_*`) `idempotentHint: true`;
 chỉ các tool xoá (`delete_*`) có `destructiveHint: true` (kèm `idempotentHint`). Mô tả mỗi tool xoá nói rõ xoá vĩnh viễn, không
@@ -153,7 +154,8 @@ MCP). Cố ý **không** có qua MCP:
 |---|---|
 | Tạo, thu hồi token cá nhân (`/api/tokens`) | Một token không được tự sinh hay thu hồi token: lộ một token không được thành quyền lâu dài |
 | Xoá tài khoản | Do IdP (auth-next) quyết; Hành Trình chỉ nhận thông báo xoá |
-| Tải ảnh chân dung lên (`PUT /api/art/portrait`) | Ảnh tới 8 MB, quá trần body 64 KB của `/mcp`; client AI hiếm khi giữ ảnh của người dùng dưới dạng byte |
+| Tải ảnh chân dung (`PUT /api/art/portrait`) hay ảnh tự chọn cho công việc, năm (`POST /api/art/uploads`) lên | Ảnh tới 8 MB, quá trần body 64 KB của `/mcp`; client AI hiếm khi giữ ảnh của người dùng dưới dạng byte |
+| Nhập khoá AI để vẽ ảnh (`PUT /api/art/ai-key`) | Khoá gõ vào hội thoại sẽ đi qua dịch vụ AI và nằm trong lịch sử chat; như token cá nhân, khoá chỉ nhập trên web. MCP chỉ xem có khoá chưa và xoá được (`delete_ai_key`) |
 | Liên kết, gỡ Telegram | Liên kết là một chạm trong Telegram bằng mã dùng một lần; mã không nên đi qua AI của bên thứ ba |
 
 Giới hạn: mỗi lần gọi tool tính vào trần 60 request một phút mỗi token (chặt hơn trần 120 lần ghi một phút mỗi tài

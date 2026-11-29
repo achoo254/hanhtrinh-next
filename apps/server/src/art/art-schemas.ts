@@ -22,3 +22,9 @@ export const ArtRequestInput = z.union([
 export type ArtRequestInput = z.infer<typeof ArtRequestInput>;
 
 export const KeepPortraitInput = z.strictObject({ keep: z.boolean() });
+
+/** The subject of an uploaded picture, from the upload form's text fields: a job, or a year (sent as text). */
+export const PictureSubjectInput = z.union([
+  z.strictObject({ positionId: z.uuid() }),
+  z.strictObject({ year: z.preprocess((value) => (typeof value === 'string' && /^\d{4}$/.test(value) ? Number(value) : value), careerYear) }),
+]);

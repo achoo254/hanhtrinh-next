@@ -9,7 +9,7 @@
  * pharmaceutical warehouse, a vaccination centre, a food distribution hub, a cybersecurity operations centre, a
  * compliance review meeting room), redrawn in the same high-tech look as STYLE. Without either, a generic tech workspace.
  */
-import type { ArtKind } from './art-repository';
+import type { ArtKind } from './art-store';
 
 export const STYLE =
   'Modern digital illustration with a high-tech aesthetic: clean semi-realistic rendering, cool deep blue and violet palette ' +

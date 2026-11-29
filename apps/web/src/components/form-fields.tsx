@@ -55,7 +55,7 @@ function FieldFrame({ props, ids, children }: { readonly props: FieldBase; reado
   );
 }
 
-type InputType = 'text' | 'date' | 'number';
+type InputType = 'text' | 'date' | 'number' | 'password';
 
 export function TextField(
   props: FieldBase & {

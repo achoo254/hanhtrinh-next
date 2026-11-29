@@ -1,40 +1,22 @@
 /**
- * The artwork queue (docs/art-queue.md). The person's side is scoped to one account like the career repositories;
- * the agent's side works across accounts but only ever through a job id and the attempt it was handed, so an agent
- * whose lease expired cannot write over the claim that replaced it.
- *
- * Files are written before the row that points at them is committed: a crash in between leaves a file no row names,
- * which `sweepArtFiles` deletes later, never a row without its file.
+ * The person's side of the artwork queue (docs/art-queue.md), scoped to one account like the career repositories:
+ * the overview, the portrait, and asking for a picture or a clip. Which engine draws it is decided here: the owner's
+ * PC for the accounts of ART_PC_ACCOUNT_IDS, the person's own OpenAI or Gemini key for everyone else.
  */
-import { artJobs, artProfiles, ART_JOB_STATUSES, ART_KINDS, accounts, positions, type Db } from '@hanhtrinh/db';
-import { and, asc, desc, eq, gte, inArray, isNotNull, lt, ne, or, sql } from 'drizzle-orm';
-import { copyFile } from 'node:fs/promises';
-import { saigonToday } from '../career/goal-progress';
+import { artJobs, artProfiles, positions } from '@hanhtrinh/db';
+import { and, asc, desc, eq, isNotNull, ne, or, sql } from 'drizzle-orm';
 import { HttpError } from '../http-error';
-import { ArtFiles, type ImageType, type ResultType } from './art-files';
+import type { ImageType } from './art-files';
+import { drawingEngine, type AiKeyInfo, type DrawingEngine } from './ai-keys';
 import { clipPrompt, positionPrompt, scenePrompt, yearPrompt } from './art-prompts';
+import { checkOwnKeyRate, checkPcQuota, pcQuota, type PcQuota } from './art-quota';
+import { latestImageOfYear, profileOf, type ArtContext, type ArtEngine, type ArtJobRow, type ArtJobStatus, type ArtKind } from './art-store';
 
-export type ArtKind = (typeof ART_KINDS)[number];
-export type ArtJobStatus = (typeof ART_JOB_STATUSES)[number];
-export type ArtJobRow = typeof artJobs.$inferSelect;
-
-/** Pictures per account per Vietnamese calendar month, and recap clips per calendar year (failed jobs not counted). */
-export const MONTHLY_IMAGE_LIMIT = 20;
-export const YEARLY_CLIP_LIMIT = 1;
-/** Claims of one job before it is given up as failed. */
-export const ART_MAX_ATTEMPTS = 3;
-/** How long a claim holds a job without news from the agent; a heartbeat extends it by as much again. */
-export const LEASE_MS = 15 * 60_000;
 /** Jobs listed to the person. */
 const LISTED_JOBS = 100;
-/** Vietnam is UTC+7 all year (no daylight saving). */
-const SAIGON_OFFSET_MS = 7 * 60 * 60_000;
 
-export interface ArtContext {
-  readonly db: Db;
-  readonly files: ArtFiles;
-  readonly accountId: string;
-}
+/** Why a job failed, said to the person; anything else a drawer reported stays internal. */
+const PUBLIC_FAILURES = new Set(['ai-key-rejected', 'ai-quota', 'ai-refused', 'ai-error', 'ai-key-missing', 'pc-not-allowed', 'input-missing']);
 
 /** What a person asks to be drawn. */
 export type ArtRequest =
@@ -44,92 +26,60 @@ export type ArtRequest =
 export interface ArtJobInfo {
   readonly id: string;
   readonly kind: ArtKind;
+  readonly engine: ArtEngine;
   readonly positionId: string | null;
   readonly year: number | null;
   readonly status: ArtJobStatus;
   readonly attempts: number;
   readonly createdAt: Date;
   readonly finishedAt: Date | null;
+  /** Why a failed job failed (`ai-key-rejected`, `ai-quota`, …); null otherwise. */
+  readonly error: string | null;
   /** Where the person's browser reads the picture or clip, once done. */
   readonly fileUrl: string | null;
   readonly mediaType: string | null;
 }
 
 export interface ArtOverview {
+  /** Who draws the next picture: `pc`, `openai`, `gemini`, or `none` (no key yet: only uploads). */
+  readonly engine: DrawingEngine;
+  /** The person's own key, never the key itself. */
+  readonly aiKey: AiKeyInfo | null;
   readonly portrait: { readonly present: boolean; readonly keep: boolean; readonly uploadedAt: Date | null };
   readonly hasReference: boolean;
-  readonly quota: {
-    readonly imagesThisMonth: number;
-    readonly imageLimit: number;
-    readonly imagesResetAt: Date;
-    readonly clipsThisYear: number;
-    readonly clipLimit: number;
-    readonly clipsResetAt: Date;
-  };
+  /** The quota of pictures and clips drawn on the PC (only the PC's accounts are held to it). */
+  readonly quota: PcQuota;
   readonly jobs: readonly ArtJobInfo[];
 }
 
-// Vietnamese calendar periods, as UTC instants ---------------------------------------------------------------------
-
-function saigonParts(now: Date): { year: number; month: number } {
-  const [year, month] = saigonToday(now).split('-').map(Number);
-  return { year: year ?? 1970, month: month ?? 1 };
-}
-
-export function saigonMonthStart(now: Date, monthsAhead = 0): Date {
-  const { year, month } = saigonParts(now);
-  return new Date(Date.UTC(year, month - 1 + monthsAhead, 1) - SAIGON_OFFSET_MS);
-}
-
-export function saigonYearStart(now: Date, yearsAhead = 0): Date {
-  return new Date(Date.UTC(saigonParts(now).year + yearsAhead, 0, 1) - SAIGON_OFFSET_MS);
-}
-
-// The person's side --------------------------------------------------------------------------------------------------
-
-function jobInfo(row: ArtJobRow): ArtJobInfo {
+export function jobInfo(row: ArtJobRow): ArtJobInfo {
   return {
     id: row.id,
     kind: row.kind as ArtKind,
+    engine: row.engine as ArtEngine,
     positionId: row.positionId,
     year: row.year,
     status: row.status as ArtJobStatus,
     attempts: row.attempts,
     createdAt: row.createdAt,
     finishedAt: row.finishedAt,
+    error: row.status === 'failed' && row.error !== null && PUBLIC_FAILURES.has(row.error) ? row.error : null,
     fileUrl: row.status === 'done' ? `/api/art/files/${row.id}` : null,
     mediaType: row.status === 'done' ? row.resultMime : null,
   };
 }
 
-async function profileOf(db: Db, accountId: string): Promise<typeof artProfiles.$inferSelect | null> {
-  const [row] = await db.select().from(artProfiles).where(eq(artProfiles.accountId, accountId));
-  return row ?? null;
-}
-
-/** Jobs of the kind created since `since` that count against the quota. */
-async function countSince(db: Db, accountId: string, kind: ArtKind, since: Date): Promise<number> {
-  const [row] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(artJobs)
-    .where(and(eq(artJobs.accountId, accountId), eq(artJobs.kind, kind), gte(artJobs.createdAt, since), ne(artJobs.status, 'failed')));
-  return row?.n ?? 0;
-}
-
 export async function artOverview(ctx: ArtContext, now: Date): Promise<ArtOverview> {
   const profile = await profileOf(ctx.db, ctx.accountId);
-  const jobs = await ctx.db.select().from(artJobs).where(eq(artJobs.accountId, ctx.accountId)).orderBy(desc(artJobs.createdAt)).limit(LISTED_JOBS);
+  const { engine, key } = await drawingEngine(ctx);
+  // Replaced jobs only count against the quota; their files are gone.
+  const jobs = await ctx.db.select().from(artJobs).where(and(eq(artJobs.accountId, ctx.accountId), ne(artJobs.status, 'replaced'))).orderBy(desc(artJobs.createdAt)).limit(LISTED_JOBS);
   return {
+    engine,
+    aiKey: key,
     portrait: { present: profile?.portraitMime != null, keep: profile?.keepPortrait ?? false, uploadedAt: profile?.portraitUploadedAt ?? null },
     hasReference: profile?.referenceMime != null,
-    quota: {
-      imagesThisMonth: await countSince(ctx.db, ctx.accountId, 'image', saigonMonthStart(now)),
-      imageLimit: MONTHLY_IMAGE_LIMIT,
-      imagesResetAt: saigonMonthStart(now, 1),
-      clipsThisYear: await countSince(ctx.db, ctx.accountId, 'clip', saigonYearStart(now)),
-      clipLimit: YEARLY_CLIP_LIMIT,
-      clipsResetAt: saigonYearStart(now, 1),
-    },
+    quota: await pcQuota(ctx.db, ctx.accountId, now),
     jobs: jobs.map(jobInfo),
   };
 }
@@ -173,70 +123,53 @@ function randomSeed(): number {
   return Math.floor(Math.random() * 2_147_483_647);
 }
 
-/** The newest finished picture of a year: of the year itself, or of a job that started that year. */
-async function latestImageOfYear(db: Db, accountId: string, year: number): Promise<ArtJobRow | null> {
-  const [row] = await db
-    .select({ job: artJobs })
-    .from(artJobs)
-    .leftJoin(positions, and(eq(positions.accountId, artJobs.accountId), eq(positions.id, artJobs.positionId)))
-    .where(
-      and(
-        eq(artJobs.accountId, accountId),
-        eq(artJobs.kind, 'image'),
-        eq(artJobs.status, 'done'),
-        or(eq(artJobs.year, year), sql`extract(year from ${positions.startDate}) = ${year}`),
-      ),
-    )
-    .orderBy(desc(artJobs.finishedAt))
-    .limit(1);
-  return row?.job ?? null;
-}
-
-/**
- * Queues a picture or a clip after the checks of docs/art-queue.md: the subject exists, there is something to draw
- * from, the quota has room, and no job for that subject is already waiting (the partial unique index decides races).
- */
-export async function requestArt(ctx: ArtContext, request: ArtRequest, now: Date): Promise<ArtJobInfo> {
+async function promptFor(ctx: ArtContext, request: ArtRequest): Promise<string> {
   const { db, accountId } = ctx;
-  let prompt: string;
-  if (request.kind === 'clip' && request.scene !== undefined) throw new HttpError(400, 'scene-only-for-pictures');
   if (request.positionId !== undefined) {
     const [position] = await db
       .select({ title: positions.title, industry: positions.industry, description: positions.description, company: positions.company })
       .from(positions)
       .where(and(eq(positions.accountId, accountId), eq(positions.id, request.positionId)));
     if (!position) throw new HttpError(404, 'position-not-found');
-    prompt =
-      request.scene === undefined ? positionPrompt(position) : scenePrompt({ scene: request.scene, title: position.title, company: position.company });
-  } else if (request.kind === 'image') {
+    return request.scene === undefined ? positionPrompt(position) : scenePrompt({ scene: request.scene, title: position.title, company: position.company });
+  }
+  if (request.kind === 'image') {
     const rows = await db
       .select({ title: positions.title, industry: positions.industry, company: positions.company })
       .from(positions)
       .where(and(eq(positions.accountId, accountId), sql`extract(year from ${positions.startDate}) <= ${request.year}`, or(sql`${positions.endDate} is null`, sql`extract(year from ${positions.endDate}) >= ${request.year}`)))
       .orderBy(asc(positions.startDate));
-    prompt =
-      request.scene === undefined
-        ? yearPrompt(request.year, rows)
-        : scenePrompt({ scene: request.scene, year: request.year, companies: rows.map((row) => row.company) });
-  } else {
-    if (!(await latestImageOfYear(db, accountId, request.year))) throw new HttpError(409, 'clip-needs-image');
-    prompt = clipPrompt();
+    return request.scene === undefined ? yearPrompt(request.year, rows) : scenePrompt({ scene: request.scene, year: request.year, companies: rows.map((row) => row.company) });
   }
+  if (!(await latestImageOfYear(db, accountId, request.year))) throw new HttpError(409, 'clip-needs-image');
+  return clipPrompt();
+}
+
+/**
+ * Queues a picture or a clip after the checks of docs/art-queue.md: who draws it (the PC for its accounts, otherwise
+ * the person's own key, and clips only on the PC), the subject exists, there is something to draw from, the quota
+ * (PC) or rate limit (own key) has room, and no job for that subject is already waiting (the partial unique index
+ * decides races).
+ */
+export async function requestArt(ctx: ArtContext, request: ArtRequest, now: Date): Promise<ArtJobInfo> {
+  const { db, accountId } = ctx;
+  if (request.kind === 'clip' && request.scene !== undefined) throw new HttpError(400, 'scene-only-for-pictures');
+  const { engine } = await drawingEngine(ctx);
+  if (request.kind === 'clip' && engine !== 'pc') throw new HttpError(409, 'clip-pc-only');
+  if (engine === 'none') throw new HttpError(409, 'ai-key-required');
+  const prompt = await promptFor(ctx, request);
 
   if (request.kind === 'image') {
     const profile = await profileOf(db, accountId);
     if (profile?.portraitMime == null && profile?.referenceMime == null) throw new HttpError(409, 'portrait-required');
-    if ((await countSince(db, accountId, 'image', saigonMonthStart(now))) >= MONTHLY_IMAGE_LIMIT) {
-      throw new HttpError(429, 'art-quota', { limit: MONTHLY_IMAGE_LIMIT, resetAt: saigonMonthStart(now, 1).toISOString() });
-    }
-  } else if ((await countSince(db, accountId, 'clip', saigonYearStart(now))) >= YEARLY_CLIP_LIMIT) {
-    throw new HttpError(429, 'art-quota', { limit: YEARLY_CLIP_LIMIT, resetAt: saigonYearStart(now, 1).toISOString() });
   }
+  if (engine === 'pc') await checkPcQuota(db, accountId, request.kind, now);
+  else await checkOwnKeyRate(db, accountId, now);
 
   try {
     const [row] = await db
       .insert(artJobs)
-      .values({ accountId, kind: request.kind, positionId: request.positionId ?? null, year: request.year ?? null, status: 'pending', prompt, seed: randomSeed(), createdAt: now })
+      .values({ accountId, kind: request.kind, engine, positionId: request.positionId ?? null, year: request.year ?? null, status: 'pending', prompt, seed: randomSeed(), createdAt: now })
       .returning();
     if (!row) throw new Error('art job insert returned no row');
     return jobInfo(row);
@@ -254,170 +187,4 @@ export async function doneJobFile(ctx: ArtContext, jobId: string): Promise<{ pat
     .where(and(eq(artJobs.id, jobId), eq(artJobs.accountId, ctx.accountId), eq(artJobs.status, 'done'), isNotNull(artJobs.resultMime)));
   if (!row?.mime) return null;
   return { path: ctx.files.resultPath(ctx.accountId, jobId), mediaType: row.mime };
-}
-
-// The agent's side ---------------------------------------------------------------------------------------------------
-
-/** The file a job is drawn from: the character reference or the portrait for a picture, the year's picture for a clip. */
-export async function jobInput(db: Db, files: ArtFiles, job: ArtJobRow): Promise<{ path: string; mediaType: string } | null> {
-  if (job.kind === 'clip') {
-    const source = job.year === null ? null : await latestImageOfYear(db, job.accountId, job.year);
-    return source?.resultMime ? { path: files.resultPath(job.accountId, source.id), mediaType: source.resultMime } : null;
-  }
-  const profile = await profileOf(db, job.accountId);
-  if (profile?.referenceMime) return { path: files.referencePath(job.accountId), mediaType: profile.referenceMime };
-  if (profile?.portraitMime) return { path: files.portraitPath(job.accountId), mediaType: profile.portraitMime };
-  return null;
-}
-
-/** Jobs whose lease ran out go back to the queue, or are given up once they had ART_MAX_ATTEMPTS claims. */
-export async function releaseExpiredLeases(db: Db, now: Date): Promise<void> {
-  await db
-    .update(artJobs)
-    .set({
-      status: sql`case when ${artJobs.attempts} >= ${ART_MAX_ATTEMPTS} then 'failed' else 'pending' end`,
-      leaseUntil: null,
-      error: 'lease-expired',
-      finishedAt: sql`case when ${artJobs.attempts} >= ${ART_MAX_ATTEMPTS} then ${now.toISOString()}::timestamptz else null end`,
-    })
-    .where(and(eq(artJobs.status, 'working'), lt(artJobs.leaseUntil, now)));
-}
-
-/**
- * Takes the oldest waiting job that has something to draw from. Rows are locked with `FOR UPDATE SKIP LOCKED`, so two
- * agents never take the same job. A picture whose portrait was deleted meanwhile is given up on the spot.
- */
-export async function claimNextJob(db: Db, files: ArtFiles, now: Date): Promise<ArtJobRow | null> {
-  await releaseExpiredLeases(db, now);
-  for (;;) {
-    const claimed = await db.transaction(async (tx) => {
-      const [next] = await tx.select({ id: artJobs.id }).from(artJobs).where(eq(artJobs.status, 'pending')).orderBy(asc(artJobs.createdAt), asc(artJobs.id)).limit(1).for('update', { skipLocked: true });
-      if (!next) return null;
-      const [row] = await tx
-        .update(artJobs)
-        .set({ status: 'working', attempts: sql`${artJobs.attempts} + 1`, leaseUntil: new Date(now.getTime() + LEASE_MS), error: null })
-        .where(eq(artJobs.id, next.id))
-        .returning();
-      return row ?? null;
-    });
-    if (!claimed) return null;
-    if (await jobInput(db, files, claimed)) return claimed;
-    await db.update(artJobs).set({ status: 'failed', leaseUntil: null, error: 'input-missing', finishedAt: now }).where(eq(artJobs.id, claimed.id));
-  }
-}
-
-/** The job, while it is still held by the claim of `attempt`; null otherwise. */
-export async function heldJob(db: Db, jobId: string, attempt: number, now: Date): Promise<ArtJobRow | null> {
-  const [row] = await db.select().from(artJobs).where(and(eq(artJobs.id, jobId), eq(artJobs.status, 'working'), eq(artJobs.attempts, attempt)));
-  return row && row.leaseUntil && row.leaseUntil > now ? row : null;
-}
-
-export async function extendLease(db: Db, jobId: string, attempt: number, now: Date): Promise<Date | null> {
-  const leaseUntil = new Date(now.getTime() + LEASE_MS);
-  const rows = await db
-    .update(artJobs)
-    .set({ leaseUntil })
-    .where(and(eq(artJobs.id, jobId), eq(artJobs.status, 'working'), eq(artJobs.attempts, attempt), sql`${artJobs.leaseUntil} > ${now.toISOString()}::timestamptz`))
-    .returning({ id: artJobs.id });
-  return rows.length > 0 ? leaseUntil : null;
-}
-
-/** Finished pictures or clips of the same subject, older than `job`: replaced by it. */
-function sameSubject(job: ArtJobRow) {
-  return and(
-    eq(artJobs.accountId, job.accountId),
-    eq(artJobs.kind, job.kind),
-    job.positionId === null ? sql`${artJobs.positionId} is null` : eq(artJobs.positionId, job.positionId),
-    job.year === null ? sql`${artJobs.year} is null` : eq(artJobs.year, job.year),
-    eq(artJobs.status, 'done'),
-    ne(artJobs.id, job.id),
-  );
-}
-
-/**
- * Takes the agent's result for the claim of `attempt`. The first picture becomes the character reference; older
- * results of the same subject are deleted; the portrait is deleted once no picture waits for it, unless the person
- * keeps it. False when the claim is no longer the live one (the result is then dropped).
- */
-export async function completeJob(db: Db, files: ArtFiles, jobId: string, attempt: number, bytes: Buffer, type: ResultType, now: Date): Promise<boolean> {
-  const job = await heldJob(db, jobId, attempt, now);
-  if (!job) return false;
-  await files.write(files.resultPath(job.accountId, job.id), bytes);
-  const outcome = await db.transaction(async (tx) => {
-    const [row] = await tx
-      .update(artJobs)
-      .set({ status: 'done', resultMime: type, leaseUntil: null, error: null, finishedAt: now })
-      .where(and(eq(artJobs.id, job.id), eq(artJobs.status, 'working'), eq(artJobs.attempts, attempt)))
-      .returning();
-    if (!row) return null;
-    const replaced = await tx.delete(artJobs).where(sameSubject(row)).returning({ id: artJobs.id });
-    return { row, replaced: replaced.map((r) => r.id) };
-  });
-  if (!outcome) {
-    await files.remove(files.resultPath(job.accountId, job.id));
-    return false;
-  }
-  for (const id of outcome.replaced) await files.remove(files.resultPath(job.accountId, id));
-  if (job.kind === 'image') await afterPicture(db, files, job.accountId, files.resultPath(job.accountId, job.id), type, now);
-  return true;
-}
-
-async function afterPicture(db: Db, files: ArtFiles, accountId: string, picture: string, type: ResultType, now: Date): Promise<void> {
-  const profile = await profileOf(db, accountId);
-  if (!profile) return;
-  if (profile.referenceMime === null && profile.portraitMime !== null) {
-    await copyFile(picture, files.referencePath(accountId));
-    await db.update(artProfiles).set({ referenceMime: type, updatedAt: now }).where(eq(artProfiles.accountId, accountId));
-  }
-  if (profile.keepPortrait || profile.portraitMime === null) return;
-  const [waiting] = await db
-    .select({ id: artJobs.id })
-    .from(artJobs)
-    .where(and(eq(artJobs.accountId, accountId), eq(artJobs.kind, 'image'), inArray(artJobs.status, ['pending', 'working'])))
-    .limit(1);
-  if (waiting) return;
-  await db.update(artProfiles).set({ portraitMime: null, portraitUploadedAt: null, updatedAt: now }).where(eq(artProfiles.accountId, accountId));
-  await files.remove(files.portraitPath(accountId));
-}
-
-/** The agent could not draw the job: back to the queue, or given up after ART_MAX_ATTEMPTS claims. */
-export async function failJob(db: Db, jobId: string, attempt: number, error: string, now: Date): Promise<boolean> {
-  const rows = await db
-    .update(artJobs)
-    .set({
-      status: sql`case when ${artJobs.attempts} >= ${ART_MAX_ATTEMPTS} then 'failed' else 'pending' end`,
-      leaseUntil: null,
-      error: error.slice(0, 500),
-      finishedAt: sql`case when ${artJobs.attempts} >= ${ART_MAX_ATTEMPTS} then ${now.toISOString()}::timestamptz else null end`,
-    })
-    .where(and(eq(artJobs.id, jobId), eq(artJobs.status, 'working'), eq(artJobs.attempts, attempt)))
-    .returning({ id: artJobs.id });
-  return rows.length > 0;
-}
-
-/**
- * Deletes files no row names: folders of accounts that are gone, results of jobs that were deleted (their job record
- * was removed, a newer picture replaced them, or a crash came between file and row). Returns how many it removed.
- */
-export async function sweepArtFiles(db: Db, files: ArtFiles): Promise<number> {
-  let removed = 0;
-  for (const accountId of await files.accountIds()) {
-    const [account] = await db.select({ id: accounts.id }).from(accounts).where(eq(accounts.id, accountId));
-    if (!account) {
-      await files.removeAccount(accountId);
-      removed += 1;
-      continue;
-    }
-    const onDisk = await files.resultIds(accountId);
-    if (onDisk.length === 0) continue;
-    const kept = new Set(
-      (await db.select({ id: artJobs.id }).from(artJobs).where(and(eq(artJobs.accountId, accountId), inArray(artJobs.status, ['done', 'working'])))).map((r) => r.id),
-    );
-    for (const id of onDisk) {
-      if (kept.has(id)) continue;
-      await files.remove(files.resultPath(accountId, id));
-      removed += 1;
-    }
-  }
-  return removed;
 }

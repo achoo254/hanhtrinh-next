@@ -6,17 +6,23 @@
  *   GET            /api/art                  portrait, reference, quota, recent jobs
  *   PUT|PATCH|DELETE /api/art/portrait       upload (raw image body), keep after drawing, delete
  *   POST           /api/art/jobs             {kind:"image",positionId} | {kind:"image"|"clip",year}
+ *   PUT|DELETE     /api/art/ai-key           {provider:"openai"|"gemini",key} checked then stored sealed; delete
+ *   POST           /api/art/uploads          multipart: `file` (JPEG/PNG/WebP ≤ 8 MB) and `positionId` or `year`
  *   GET            /api/art/files/:jobId     the picture or clip of a finished job
  */
+import type { SecretCipher } from '@hanhtrinh/crypto';
 import type { Db } from '@hanhtrinh/db';
-import express, { type RequestHandler, type Response, type Router } from 'express';
+import express, { type Request, type RequestHandler, type Response, type Router } from 'express';
 import { accountOf, requireAccount } from '../auth/auth-routes';
 import { idParam, parseBody, writeLimit } from '../career/career-routes';
 import type { ServerConfig } from '../config';
 import { HttpError } from '../http-error';
 import { isImageType, isMissing, sniffMediaType, type ArtFiles } from './art-files';
-import { artOverview, doneJobFile, removePortrait, requestArt, savePortrait, setKeepPortrait, type ArtContext } from './art-repository';
-import { ArtRequestInput, KeepPortraitInput } from './art-schemas';
+import { AiKeyInput, deleteAiKey, saveAiKey } from './ai-keys';
+import { artOverview, doneJobFile, removePortrait, requestArt, savePortrait, setKeepPortrait } from './art-repository';
+import { ArtRequestInput, KeepPortraitInput, PictureSubjectInput } from './art-schemas';
+import { artContextFor, type ArtContext } from './art-store';
+import { saveUploadedPicture } from './art-uploads';
 
 /** Largest portrait accepted: a phone photo, well above what the model needs. */
 export const PORTRAIT_MAX_BYTES = 8 * 1024 * 1024;
@@ -40,10 +46,36 @@ const portraitBody: RequestHandler = (req, res, next) => {
   });
 };
 
-export function artRoutes(config: ServerConfig, db: Db, files: ArtFiles): Router {
+/** Room for the multipart envelope around an 8 MB picture. */
+const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
+const parseMultipart = express.raw({ type: 'multipart/form-data', limit: PORTRAIT_MAX_BYTES + MULTIPART_OVERHEAD_BYTES });
+
+/** The `file` and subject fields of an upload form, read with the platform's own multipart parser. */
+async function uploadForm(req: Request): Promise<{ file: Buffer; subject: Record<string, string> }> {
+  const body: unknown = req.body;
+  const contentType = req.headers['content-type'] ?? '';
+  if (!Buffer.isBuffer(body) || !contentType.startsWith('multipart/form-data')) throw new HttpError(415, 'unsupported-media');
+  let form: FormData;
+  try {
+    form = await new Response(body, { headers: { 'Content-Type': contentType } }).formData();
+  } catch {
+    throw new HttpError(400, 'invalid-body');
+  }
+  const file = form.get('file');
+  if (!(file instanceof Blob)) throw new HttpError(400, 'invalid-input', { field: 'file' });
+  if (file.size > PORTRAIT_MAX_BYTES) throw new HttpError(413, 'payload-too-large', { limit: PORTRAIT_MAX_BYTES });
+  const subject: Record<string, string> = {};
+  for (const name of ['positionId', 'year']) {
+    const value = form.get(name);
+    if (typeof value === 'string' && value !== '') subject[name] = value;
+  }
+  return { file: Buffer.from(await file.arrayBuffer()), subject };
+}
+
+export function artRoutes(config: ServerConfig, db: Db, files: ArtFiles, secrets: SecretCipher): Router {
   const router = express.Router();
   router.use('/api/art', noStore, requireAccount(config, db), writeLimit());
-  const contextOf = (res: Response): ArtContext => ({ db, files, accountId: accountOf(res.locals) });
+  const contextOf = (res: Response): ArtContext => artContextFor(config, db, files, secrets, accountOf(res.locals));
 
   router.get('/api/art', async (_req, res) => {
     res.json(await artOverview(contextOf(res), new Date()));
@@ -71,6 +103,35 @@ export function artRoutes(config: ServerConfig, db: Db, files: ArtFiles): Router
     const input = parseBody(ArtRequestInput, req.body);
     res.status(201).json(await requestArt(contextOf(res), input, new Date()));
   });
+
+  // The key never comes back: the answer is its provider, last four characters and date.
+  router.put('/api/art/ai-key', jsonBody, async (req, res) => {
+    const input = parseBody(AiKeyInput, req.body);
+    res.json({ aiKey: await saveAiKey(contextOf(res), input, new Date()) });
+  });
+  router.delete('/api/art/ai-key', async (_req, res) => {
+    await deleteAiKey(contextOf(res));
+    res.status(204).end();
+  });
+
+  router.post(
+    '/api/art/uploads',
+    (req, res, next) => {
+      parseMultipart(req, res, (error?: unknown) => {
+        if (!error) return next();
+        const status = typeof error === 'object' && error !== null && 'status' in error ? error.status : 400;
+        next(status === 413 ? new HttpError(413, 'payload-too-large', { limit: PORTRAIT_MAX_BYTES }) : new HttpError(400, 'invalid-body'));
+      });
+    },
+    async (req, res) => {
+      const { file, subject } = await uploadForm(req);
+      const parsed = parseBody(PictureSubjectInput, subject);
+      // The bytes decide the type, never the form's header.
+      const type = sniffMediaType(file);
+      if (!isImageType(type)) throw new HttpError(415, 'unsupported-media');
+      res.status(201).json(await saveUploadedPicture(contextOf(res), parsed, file, type, new Date()));
+    },
+  );
 
   router.get('/api/art/files/:jobId', async (req, res) => {
     const file = await doneJobFile(contextOf(res), idParam(req.params.jobId));

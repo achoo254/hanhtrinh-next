@@ -11,7 +11,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createToken } from '../mcp/personal-tokens';
 import { apiRequest, startTestApp, type TestApp } from '../test-support';
 import { ArtFiles } from './art-files';
-import { ART_MAX_ATTEMPTS, LEASE_MS, MONTHLY_IMAGE_LIMIT, saigonMonthStart, sweepArtFiles } from './art-repository';
+import { saigonMonthStart } from './art-quota';
+import { ART_MAX_ATTEMPTS, LEASE_MS, MONTHLY_IMAGE_LIMIT } from './art-store';
+import { sweepArtFiles } from './art-sweep';
 
 const AGENT_TOKEN = 'agent-'.padEnd(48, 'x');
 /** Smallest byte heads that pass the type sniffing, padded like a real file. */
@@ -24,11 +26,15 @@ let files: ArtFiles;
 let alice: { accountId: string; cookie: string };
 let bob: { accountId: string; cookie: string };
 
+/** The accounts the PC draws for: alice (the owner here); bob is not one of them. */
+const pcAccounts = new Set<string>();
+
 beforeAll(async () => {
-  app = await startTestApp({ agentToken: AGENT_TOKEN });
+  app = await startTestApp({ agentToken: AGENT_TOKEN, artPcAccountIds: pcAccounts });
   files = new ArtFiles(app.config.artDir);
   alice = await app.signIn('alice');
   bob = await app.signIn('bob');
+  pcAccounts.add(alice.accountId);
 });
 afterAll(async () => {
   await app.close();
@@ -147,6 +153,30 @@ describe('requesting a picture', () => {
     expect(clip.status).toBe(400);
     expect(clip.body).toEqual({ error: 'scene-only-for-pictures' });
     expect((await apiRequest(app, alice.cookie, 'POST', '/api/art/jobs', { kind: 'image', positionId, scene: 'x'.repeat(401) })).status).toBe(400);
+  });
+
+  it('counts every PC drawing asked this month, redraws included; failed ones and other accounts do not count', async () => {
+    await uploadPortrait(alice.cookie, PNG);
+    const positionId = await addPosition(alice.cookie, 'Họa sĩ');
+    for (let i = 0; i < 2; i += 1) {
+      await apiRequest(app, alice.cookie, 'POST', '/api/art/jobs', { kind: 'image', positionId });
+      const job = await claim();
+      if (!job) throw new Error('nothing claimed');
+      await agent(`/api/agent/jobs/${job.id}/result?attempt=${job.attempt}`).set('Content-Type', 'image/png').send(PNG);
+    }
+    await apiRequest(app, alice.cookie, 'POST', '/api/art/jobs', { kind: 'image', year: 2015 });
+    const failing = await claim();
+    if (!failing) throw new Error('nothing claimed');
+    await app.handle.db.update(artJobs).set({ status: 'failed' }).where(eq(artJobs.id, failing.id));
+    // Another account's PC job (queued before the list narrowed) is not alice's.
+    await app.handle.db.insert(artJobs).values({ accountId: bob.accountId, kind: 'image', year: 2015, status: 'done', prompt: 'p', seed: 1, createdAt: new Date() });
+
+    const overview = (await apiRequest(app, alice.cookie, 'GET', '/api/art')).body as { quota: { imagesThisMonth: number }; jobs: { status: string }[] };
+    expect(overview.quota.imagesThisMonth).toBe(2);
+    // The replaced picture is not listed (its file is gone), only counted.
+    expect(overview.jobs.map((j) => j.status).sort()).toEqual(['done', 'failed']);
+    const rows = await app.handle.db.select({ status: artJobs.status }).from(artJobs).where(eq(artJobs.accountId, alice.accountId));
+    expect(rows.map((r) => r.status).sort()).toEqual(['done', 'failed', 'replaced']);
   });
 
   it('stops at the monthly quota; failed jobs do not count', async () => {

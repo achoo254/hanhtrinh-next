@@ -38,6 +38,15 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...PRODUCTION, AGENT_TOKEN: 'short' })).toThrow(/AGENT_TOKEN/);
   });
 
+  it('takes the accounts the PC draws for, nobody when unset, and refuses an entry that is not a uuid', () => {
+    expect(loadConfig(PRODUCTION).artPcAccountIds.size).toBe(0);
+    const owner = '6F1C2A3B-4D5E-4F60-8172-839405A6B7C8';
+    const other = '0a1b2c3d-4e5f-4a6b-8c7d-8e9fa0b1c2d3';
+    expect([...loadConfig({ ...PRODUCTION, ART_PC_ACCOUNT_IDS: ` ${owner}, ${other},` }).artPcAccountIds]).toEqual([owner.toLowerCase(), other]);
+    expect(() => loadConfig({ ...PRODUCTION, ART_PC_ACCOUNT_IDS: `${owner},owner` })).toThrow(/ART_PC_ACCOUNT_IDS/);
+    expect(loadConfig(PRODUCTION).aiImageApis.openai).toBe('https://api.openai.com/v1');
+  });
+
   it('takes a complete production env: sign-in on with the hanhtrinh-web client, only the public origin allowed', () => {
     const config = loadConfig(PRODUCTION);
     expect(config.port).toBe(4880);

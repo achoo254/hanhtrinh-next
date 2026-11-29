@@ -17,7 +17,7 @@ afterEach(() => {
 
 const POSITION_ID = '11111111-1111-4111-8111-111111111111';
 const position = { id: POSITION_ID, company: 'Công ty A', title: 'Kỹ sư', startDate: '2022-03-01', endDate: null, description: null, industry: null, leaveReason: null, estimated: false, achievements: [] };
-const job = (over: Partial<ArtJob>): ArtJob => ({ id: 'j', kind: 'image', positionId: POSITION_ID, year: null, status: 'done', createdAt: '2026-11-01T00:00:00Z', fileUrl: '/api/art/files/j', mediaType: 'image/png', ...over });
+const job = (over: Partial<ArtJob>): ArtJob => ({ id: 'j', kind: 'image', positionId: POSITION_ID, year: null, status: 'done', error: null, createdAt: '2026-11-01T00:00:00Z', fileUrl: '/api/art/files/j', mediaType: 'image/png', ...over });
 const overview = (jobs: readonly ArtJob[], portrait = true) => ({
   portrait: { present: portrait, keep: false, uploadedAt: portrait ? '2026-11-28T18:00:00Z' : null },
   hasReference: false,

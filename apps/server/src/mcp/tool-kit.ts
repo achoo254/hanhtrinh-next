@@ -6,7 +6,7 @@
  */
 import { z } from 'zod';
 import brandConfig from '../../../../brand.config.json';
-import type { ArtContext } from '../art/art-repository';
+import type { ArtContext } from '../art/art-store';
 import type { CareerContext } from '../career/career-context';
 import type { TokenScope } from './personal-tokens';
 
