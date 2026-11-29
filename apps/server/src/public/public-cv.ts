@@ -5,7 +5,24 @@
  * the assessment are out of its reach, not merely filtered (public-cv.test.ts checks the imports). Each section
  * appears only when the person switched it on, and nothing at all unless the CV is public.
  */
-import { artJobs, certifications, positionAchievements, positions, profiles, readTranslations, skills, type Db, type Translations } from '@hanhtrinh/db';
+import {
+  ACHIEVEMENT_TRANSLATED_FIELDS,
+  artJobs,
+  CERTIFICATION_TRANSLATED_FIELDS,
+  certifications,
+  POSITION_TRANSLATED_FIELDS,
+  positionAchievements,
+  positions,
+  profiles,
+  readFieldTranslations,
+  readTranslations,
+  skills,
+  type AchievementTranslations,
+  type CertificationTranslations,
+  type Db,
+  type PositionTranslations,
+  type Translations,
+} from '@hanhtrinh/db';
 import { and, asc, desc, eq, isNotNull } from 'drizzle-orm';
 
 export interface PublicAchievement {
@@ -13,6 +30,8 @@ export interface PublicAchievement {
   readonly title: string;
   readonly description: string | null;
   readonly achievedOn: string | null;
+  /** Title and description in English and Simplified Chinese (only those); null when none. */
+  readonly translations: AchievementTranslations | null;
 }
 
 export interface PublicPosition {
@@ -21,10 +40,20 @@ export interface PublicPosition {
   readonly startDate: string;
   readonly endDate: string | null;
   readonly description: string | null;
+  /** Title and description in English and Simplified Chinese (only those); null when none. */
+  readonly translations: PositionTranslations | null;
   /** Only with the achievements section on. */
   readonly achievements?: readonly PublicAchievement[];
   /** Only with the pictures section on, when the job has a drawn picture. */
   readonly pictureUrl?: string;
+}
+
+export interface PublicCertification {
+  readonly name: string;
+  readonly issuer: string | null;
+  readonly issuedOn: string | null;
+  /** Name and issuer in English and Simplified Chinese (only those); null when none. */
+  readonly translations: CertificationTranslations | null;
 }
 
 export interface PublicCv {
@@ -39,7 +68,7 @@ export interface PublicCv {
   readonly bioTranslations?: Translations | null;
   readonly positions?: readonly PublicPosition[];
   readonly skills?: readonly { readonly name: string; readonly level: number }[];
-  readonly certifications?: readonly { readonly name: string; readonly issuer: string | null; readonly issuedOn: string | null }[];
+  readonly certifications?: readonly PublicCertification[];
   /** The newest drawn picture of a job shown, for the page's preview image; only with the pictures section on. */
   readonly heroUrl?: string;
 }
@@ -120,23 +149,44 @@ export async function publicCv(db: Db, slug: string): Promise<PublicCv | null> {
 
   if (profile.showPositions) {
     const jobs = await db
-      .select({ id: positions.id, title: positions.title, company: positions.company, startDate: positions.startDate, endDate: positions.endDate, description: positions.description })
+      .select({
+        id: positions.id,
+        title: positions.title,
+        company: positions.company,
+        startDate: positions.startDate,
+        endDate: positions.endDate,
+        description: positions.description,
+        translations: positions.translations,
+      })
       .from(positions)
       .where(eq(positions.accountId, accountId))
       .orderBy(desc(positions.startDate));
     const achievements = profile.showAchievements
       ? await db
-          .select({ positionId: positionAchievements.positionId, kind: positionAchievements.kind, title: positionAchievements.title, description: positionAchievements.description, achievedOn: positionAchievements.achievedOn })
+          .select({
+            positionId: positionAchievements.positionId,
+            kind: positionAchievements.kind,
+            title: positionAchievements.title,
+            description: positionAchievements.description,
+            achievedOn: positionAchievements.achievedOn,
+            translations: positionAchievements.translations,
+          })
           .from(positionAchievements)
           .where(eq(positionAchievements.accountId, accountId))
           .orderBy(asc(positionAchievements.achievedOn))
       : [];
     const pictures = profile.showArt ? await picturesOfPositions(db, accountId) : new Map<string, string>();
-    const shown: PublicPosition[] = jobs.map(({ id, ...job }) => {
+    // Translations leave the database only as the known languages and fields of each kind (readFieldTranslations).
+    const shownAchievements = (positionId: string): PublicAchievement[] =>
+      achievements
+        .filter((a) => a.positionId === positionId)
+        .map(({ positionId: _positionId, translations, ...a }) => ({ ...a, translations: readFieldTranslations(translations, ACHIEVEMENT_TRANSLATED_FIELDS) }));
+    const shown: PublicPosition[] = jobs.map(({ id, translations, ...job }) => {
       const picture = pictures.get(id);
       return {
         ...job,
-        ...(profile.showAchievements ? { achievements: achievements.filter((a) => a.positionId === id).map(({ positionId: _positionId, ...a }) => a) } : {}),
+        translations: readFieldTranslations(translations, POSITION_TRANSLATED_FIELDS),
+        ...(profile.showAchievements ? { achievements: shownAchievements(id) } : {}),
         ...(picture ? { pictureUrl: publicArtUrl(profile.slug, picture) } : {}),
       };
     });
@@ -150,11 +200,11 @@ export async function publicCv(db: Db, slug: string): Promise<PublicCv | null> {
   }
   if (profile.showCertifications) {
     const rows = await db
-      .select({ name: certifications.name, issuer: certifications.issuer, issuedOn: certifications.issuedOn })
+      .select({ name: certifications.name, issuer: certifications.issuer, issuedOn: certifications.issuedOn, translations: certifications.translations })
       .from(certifications)
       .where(eq(certifications.accountId, accountId))
       .orderBy(desc(certifications.issuedOn));
-    cv = { ...cv, certifications: rows };
+    cv = { ...cv, certifications: rows.map((c) => ({ ...c, translations: readFieldTranslations(c.translations, CERTIFICATION_TRANSLATED_FIELDS) })) };
   }
   return cv;
 }

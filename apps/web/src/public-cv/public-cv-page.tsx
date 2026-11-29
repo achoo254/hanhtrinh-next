@@ -1,7 +1,7 @@
 /**
- * The public CV `/@slug`, for anyone, signed in or not: name, headline and bio (in the viewer's language when the
- * owner translated them, else the original), the jobs newest first on a timeline
- * with their pictures and achievements, then skills and certifications. Only the sections the JSON carries show;
+ * The public CV `/@slug`, for anyone, signed in or not: name, headline and bio, the jobs newest first on a timeline
+ * with their pictures and achievements, then skills and certifications. Every text the owner translated shows in the
+ * viewer's language, the original where a translation is missing (localize-cv.ts). Only the sections the JSON carries show;
  * there is no money, goal or journal on it because the server never sends any. The owner's theme (paper or ink)
  * sits on the page root. Printing (the "Tải PDF" button, or opening `?print=1`) gives a plain one-column version
  * with a QR code back to the page: see styles/cv.css.
@@ -10,9 +10,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { ApiError } from '../api';
 import { getPublicCv } from '../career/career-api';
-import type { PublicCv, PublicPosition } from '../career/career-types';
 import { formatDate, yearOf } from '../career/format-date';
-import { localized } from '../career/translations';
+import type { PublicCv, PublicPosition } from '../career/public-cv-types';
 import { LoadState } from '../components/career-page';
 import { TimelineVisual } from '../dashboard/timeline-visual';
 import { useI18n } from '../i18n';
@@ -21,6 +20,7 @@ import { PositionPeriod } from '../pages/positions-page';
 import { CvHero } from './cv-hero';
 import { CvQr } from './cv-qr';
 import { CvCertifications, CvSkills } from './cv-skills-and-certifications';
+import { localizeCv } from './localize-cv';
 import { publicCvUrl } from './public-cv-url';
 
 type CvLoad =
@@ -129,8 +129,8 @@ function CvSection({ id, index, title, children }: { readonly id: string; readon
 
 function CvBody({ cv: sent }: { readonly cv: PublicCv }): ReactNode {
   const { t, locale } = useI18n();
-  // Headline and bio in the viewer's language when the owner translated them, else the original.
-  const cv: PublicCv = { ...sent, headline: localized(sent.headline, sent.headlineTranslations, locale), bio: localized(sent.bio, sent.bioTranslations, locale) };
+  // Every translated text in the viewer's language when the owner translated it, else the original.
+  const cv = localizeCv(sent, locale);
   const name = cv.displayName ?? cv.slug;
   const url = publicCvUrl(cv.slug);
   const { positions, skills, certifications } = cv;

@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { boolean, check, date, foreignKey, index, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
-import type { Translations } from './translations';
+import type { AchievementTranslations, CertificationTranslations, PositionTranslations, Translations } from './translations';
 
 /** A hoandat.com account that signed in here, known only by the IdP's subject. */
 export const accounts = pgTable('accounts', {
@@ -101,6 +101,8 @@ export const positions = pgTable(
     industry: text('industry'),
     leaveReason: text('leave_reason'),
     estimated: boolean('estimated').notNull().default(false),
+    /** Title and description in English and Simplified Chinese, for the public CV; null when none. */
+    translations: jsonb('translations').$type<PositionTranslations>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -125,6 +127,8 @@ export const positionAchievements = pgTable(
     title: text('title').notNull(),
     description: text('description'),
     achievedOn: date('achieved_on', { mode: 'string' }),
+    /** Title and description in English and Simplified Chinese, for the public CV; null when none. */
+    translations: jsonb('translations').$type<AchievementTranslations>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -218,6 +222,8 @@ export const certifications = pgTable(
     name: text('name').notNull(),
     issuer: text('issuer'),
     issuedOn: date('issued_on', { mode: 'string' }),
+    /** Name and issuer in English and Simplified Chinese, for the public CV; null when none. */
+    translations: jsonb('translations').$type<CertificationTranslations>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

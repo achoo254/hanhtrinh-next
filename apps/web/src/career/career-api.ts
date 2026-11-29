@@ -12,7 +12,6 @@ import {
   readJournalEntry,
   readPosition,
   readProfile,
-  readPublicCv,
   readSalaryChange,
   readSkill,
   readSummary,
@@ -26,14 +25,16 @@ import {
   type JournalEntry,
   type Position,
   type Profile,
-  type PublicCv,
   type SalaryChange,
   type SalaryChangeReason,
   type Skill,
 } from './career-types';
+import { readPublicCv, type PublicCv } from './public-cv-types';
 import type { TranslationLocale } from './translations';
 
 export type TranslationsInput = { readonly [L in TranslationLocale]?: string | null };
+/** A record's translations to save, per language and field: text sets a field, null removes it, a field left out stays. */
+export type FieldTranslationsInput<F extends string> = { readonly [L in TranslationLocale]?: { readonly [K in F]?: string | null } | null };
 
 export interface ProfileInput {
   readonly slug?: string;
@@ -63,6 +64,7 @@ export interface PositionInput {
   readonly industry?: string | null;
   readonly leaveReason?: string | null;
   readonly estimated?: boolean;
+  readonly translations?: FieldTranslationsInput<'title' | 'description'> | null;
 }
 
 export interface AchievementInput {
@@ -70,6 +72,7 @@ export interface AchievementInput {
   readonly title?: string;
   readonly description?: string | null;
   readonly achievedOn?: string | null;
+  readonly translations?: FieldTranslationsInput<'title' | 'description'> | null;
 }
 
 export type IncomeYearInput = { readonly estimated?: boolean } & { readonly [K in IncomeAmountKey]?: number | null };
@@ -93,6 +96,7 @@ export interface CertificationInput {
   readonly name?: string;
   readonly issuer?: string | null;
   readonly issuedOn?: string | null;
+  readonly translations?: FieldTranslationsInput<'name' | 'issuer'> | null;
 }
 
 export interface JournalInput {

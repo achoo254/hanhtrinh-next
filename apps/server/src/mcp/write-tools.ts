@@ -21,7 +21,7 @@ import {
   SkillCreate,
   SkillPatch,
 } from '../career/schemas';
-import { DATE_RULES, defineTool, MONEY_RULES, parseArguments, SETS, ToolError, WRITES, type McpTool } from './tool-kit';
+import { DATE_RULES, defineTool, MONEY_RULES, parseArguments, SETS, ToolError, translationRules, WRITES, type McpTool } from './tool-kit';
 
 const recordId = z.uuid();
 const notFound = (what: string): ToolError => new ToolError('not_found', `No ${what} with this id for this account; get_profile_summary lists the ids.`);
@@ -35,8 +35,10 @@ const upsertPosition = defineTool({
     'industry (optional, ≤ 80 characters): the field of work (ngành) in a few words, e.g. "Dược phẩm", "Bán lẻ thực phẩm", "An ninh mạng"; ' +
     'it sets the scene of the job\'s AI picture together with description, so fill both when the person says what the company does and what they did. ' +
     `leaveReason: why they left (lý do nghỉ). ${DATE_RULES} ` +
+    `${translationRules('title and description')} ` +
     'Projects and achievements of the job go in add_achievement, salary in add_salary_change; delete_position deletes a job. ' +
-    'Example: {"company":"FPT Software","title":"Backend Developer","industry":"Phần mềm","startDate":"2019-07-01","endDate":"2022-03-01","estimated":true}.',
+    'Example: {"company":"FPT Software","title":"Backend Developer","industry":"Phần mềm","startDate":"2019-07-01","endDate":"2022-03-01","estimated":true}; ' +
+    'translating it later: {"id":"…","translations":{"en":{"title":"Backend Developer","description":"Built the payment APIs."},"zh-CN":{"title":"后端开发工程师"}}}.',
   scope: 'read_write',
   annotations: WRITES,
   input: PositionPatch.extend({ id: recordId.optional().describe('The position to change; omit to add a new one.') }),
@@ -56,8 +58,8 @@ const addAchievement = defineTool({
   title: 'Add a project or achievement to a job',
   description:
     'Adds a project (kind "project") or an achievement (kind "achievement": an award, a result with numbers, a promotion story) to one of the person\'s jobs. ' +
-    `positionId comes from get_profile_summary or upsert_position. achievedOn is optional. ${DATE_RULES} ` +
-    'Example: {"positionId":"…","kind":"achievement","title":"Giảm 30% chi phí hạ tầng","achievedOn":"2021-06-01"}.',
+    `positionId comes from get_profile_summary or upsert_position. achievedOn is optional. ${DATE_RULES} ${translationRules('title and description')} ` +
+    'Example: {"positionId":"…","kind":"achievement","title":"Giảm 30% chi phí hạ tầng","achievedOn":"2021-06-01","translations":{"en":{"title":"Cut infrastructure costs by 30%"},"zh-CN":{"title":"基础设施成本降低 30%"}}}.',
   scope: 'read_write',
   annotations: WRITES,
   input: AchievementCreate.extend({ positionId: recordId }),
@@ -135,7 +137,9 @@ const upsertSkill = defineTool({
 const addCertification = defineTool({
   name: 'add_certification',
   title: 'Add a certification',
-  description: `Adds a certificate or certification: name required, issuer and issuedOn optional. ${DATE_RULES} Example: {"name":"AWS Solutions Architect Associate","issuer":"Amazon","issuedOn":"2022-05-01"}.`,
+  description:
+    `Adds a certificate or certification: name required, issuer and issuedOn optional. ${DATE_RULES} ${translationRules('name and issuer')} ` +
+    'Example: {"name":"Chứng chỉ tiếng Nhật N2","issuer":"Quỹ Giao lưu Quốc tế Nhật Bản","issuedOn":"2022-05-01","translations":{"en":{"name":"JLPT N2","issuer":"The Japan Foundation"},"zh-CN":{"name":"日语能力考试 N2"}}}.',
   scope: 'read_write',
   annotations: WRITES,
   input: CertificationCreate,

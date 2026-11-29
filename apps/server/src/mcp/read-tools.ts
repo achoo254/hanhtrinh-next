@@ -18,7 +18,7 @@ const getProfileSummary = defineTool({
   name: 'get_profile_summary',
   title: 'Career overview',
   description:
-    'Everything needed to talk about the person\'s career, in one call: profile (with headlineTranslations and bioTranslations, the English and Chinese versions of headline and bio, null when none), jobs (newest first, each with its industry, its projects and achievements and its id), ' +
+    'Everything needed to talk about the person\'s career, in one call: profile (with headlineTranslations and bioTranslations, the English and Chinese versions of headline and bio, null when none), jobs (newest first, each with its industry, its projects and achievements and its id; jobs, projects and achievements carry translations, the English and Chinese versions of title and description, null when none), ' +
     'income per year (actual and target, whole VND; estimated marks rough numbers), monthly salary steps, skills, and how many certifications and journal entries there are. ' +
     'Call it first in a conversation, and to find the ids other tools take. An amount the server could not read is null.',
   scope: 'read',

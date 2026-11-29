@@ -1,8 +1,9 @@
 /** Skills, certifications and journal entries: plain records of one account, no money in them. */
-import { certifications, journalEntries, skills } from '@hanhtrinh/db';
+import { CERTIFICATION_TRANSLATED_FIELDS, certifications, journalEntries, skills } from '@hanhtrinh/db';
 import { asc, desc, eq, getTableColumns, sql } from 'drizzle-orm';
 import { ensureRoomFor, JOURNAL_RECORD_CAP, ownedRow, RECORD_CAP, type CareerCollection } from './career-context';
 import type { CertificationCreate, CertificationPatch, JournalCreate, JournalPatch, SkillCreate, SkillPatch } from './schemas';
+import { mergeFieldTranslations, translationsChange } from './translations-merge';
 
 const { accountId: _skillOwner, ...skillColumns } = getTableColumns(skills);
 const { accountId: _certificationOwner, ...certificationColumns } = getTableColumns(certifications);
@@ -59,15 +60,28 @@ export const certificationsRepository: CareerCollection<CertificationCreate, Cer
     const now = new Date();
     const [row] = await ctx.db
       .insert(certifications)
-      .values({ accountId: ctx.accountId, name: input.name, issuer: input.issuer ?? null, issuedOn: input.issuedOn ?? null, createdAt: now, updatedAt: now })
+      .values({
+        accountId: ctx.accountId,
+        name: input.name,
+        issuer: input.issuer ?? null,
+        issuedOn: input.issuedOn ?? null,
+        translations: mergeFieldTranslations(CERTIFICATION_TRANSLATED_FIELDS, null, input.translations ?? null),
+        createdAt: now,
+        updatedAt: now,
+      })
       .returning(certificationColumns);
     if (!row) throw new Error('certification insert returned no row');
     return row;
   },
   async update(ctx, id, patch) {
+    const { translations: translationsPatch, ...fields } = patch;
+    const translations = await translationsChange(CERTIFICATION_TRANSLATED_FIELDS, translationsPatch, async () => {
+      const [row] = await ctx.db.select({ translations: certifications.translations }).from(certifications).where(ownedRow(certifications, ctx.accountId, id));
+      return row?.translations;
+    });
     const [row] = await ctx.db
       .update(certifications)
-      .set({ ...patch, updatedAt: new Date() })
+      .set({ ...fields, ...translations, updatedAt: new Date() })
       .where(ownedRow(certifications, ctx.accountId, id))
       .returning(certificationColumns);
     return row ?? null;

@@ -113,5 +113,10 @@ export interface McpPrompt {
 export const MONEY_RULES =
   'Amounts are whole Vietnamese dong (VND) as integers, never strings or millions: "600 triệu" = 600000000, "35tr" = 35000000, "1,2 tỷ" = 1200000000. ' +
   'Set estimated: true when the person only remembers roughly ("khoảng", "tầm", "about").';
+/** Text shared by the descriptions of tools that take a record's translations; `fields` names the texts translated. */
+export const translationRules = (fields: string): string =>
+  `translations (optional): the English and Simplified Chinese versions of ${fields} for the public CV, which shows the language of whoever views it and falls back to the original (Vietnamese) for any text missing. ` +
+  `An object with only the keys "en" and "zh-CN", each holding only ${fields}: a text given is set, null or "" removes that field, a field or language left out stays; null for a language removes it, null for the whole object removes every translation. ` +
+  'Translate faithfully, only when the person asks.';
 /** Text shared by the descriptions of tools that take dates. */
 export const DATE_RULES = 'Dates are YYYY-MM-DD; when only the month or year is known, use the first day (2021-03 → 2021-03-01) and set estimated: true where the tool has it.';

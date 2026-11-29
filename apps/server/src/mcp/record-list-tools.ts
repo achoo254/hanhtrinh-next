@@ -29,7 +29,7 @@ const listRecords = defineTool({
   name: 'list_records',
   title: 'List records of one kind',
   description:
-    'The full records of one kind, with the ids the change and delete tools take: "certifications" (newest first), "journal" (newest first), "salary_changes" (oldest first, with notes; whole VND), ' +
+    'The full records of one kind, with the ids the change and delete tools take: "certifications" (newest first, each with translations: the English and Chinese versions of name and issuer, null when none), "journal" (newest first), "salary_changes" (oldest first, with notes; whole VND), ' +
     '"income_years" (every amount, actual and target; whole VND), "goals" (every year and horizon, with progress, milestones and carry-overs). ' +
     `limit (1–${LIST_LIMIT_MAX}, default ${LIST_LIMIT_DEFAULT}) and offset page through long lists; total is the count of all. Example: {"kind":"journal","limit":20}.`,
   scope: 'read',

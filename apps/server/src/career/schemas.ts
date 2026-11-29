@@ -51,6 +51,17 @@ export const BIO_MAX = 5000;
 const translationsPatch = (max: number) => z.strictObject({ en: optionalText(max), 'zh-CN': optionalText(max) }).partial().nullable();
 export type TranslationsPatch = z.infer<ReturnType<typeof translationsPatch>>;
 
+/**
+ * A change to the translations of a record's shown texts (`fields`, each with the length limit of its original): per
+ * language, per field, a text given is set, null (or blank) removes that field, a field or language not given stays.
+ * Null for a language removes it, null as a whole removes every translation. Only `en` and `zh-CN` are accepted, and
+ * in them only the fields named.
+ */
+const fieldTranslationsPatch = <S extends Record<string, z.ZodType>>(fields: S) => {
+  const texts = z.strictObject(fields).partial().nullable();
+  return z.strictObject({ en: texts, 'zh-CN': texts }).partial().nullable();
+};
+
 export const ProfileUpdate = z
   .strictObject({
     slug,
@@ -85,6 +96,7 @@ const positionFields = z.strictObject({
   leaveReason: optionalText(2000),
   /** The dates are remembered only roughly. */
   estimated: z.boolean(),
+  translations: fieldTranslationsPatch({ title: optionalText(200), description: optionalText(5000) }),
 });
 export const PositionCreate = positionFields
   .partial()
@@ -99,6 +111,7 @@ const achievementFields = z.strictObject({
   title: requiredText(300),
   description: optionalText(5000),
   achievedOn: isoDate.nullable(),
+  translations: fieldTranslationsPatch({ title: optionalText(300), description: optionalText(5000) }),
 });
 export const AchievementCreate = achievementFields.partial().required({ kind: true, title: true });
 export const AchievementPatch = achievementFields.partial();
@@ -154,6 +167,7 @@ const certificationFields = z.strictObject({
   name: requiredText(200),
   issuer: optionalText(200),
   issuedOn: isoDate.nullable(),
+  translations: fieldTranslationsPatch({ name: optionalText(200), issuer: optionalText(200) }),
 });
 export const CertificationCreate = certificationFields.partial().required({ name: true });
 export const CertificationPatch = certificationFields.partial();

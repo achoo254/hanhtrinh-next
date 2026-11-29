@@ -4,11 +4,13 @@ import { achievementsApi } from '../career/career-api';
 import { ACHIEVEMENT_KINDS, type Achievement, type AchievementKind, type Position } from '../career/career-types';
 import { formatDate, isIsoDate } from '../career/format-date';
 import { EditableList } from '../components/editable-list';
+import { ACHIEVEMENT_TRANSLATED_FIELDS } from '../career/translations';
 import { FormActions, SelectField, TextAreaField, TextField } from '../components/form-fields';
+import { TranslationFields, translationFieldNames, useTranslationDraft } from '../components/translation-fields';
 import { dateOrNull, textOrNull, useFormSubmit, useFormValues } from '../components/use-form-submit';
 import { useI18n } from '../i18n';
 
-const ACHIEVEMENT_FIELDS = ['kind', 'title', 'description', 'achievedOn'];
+const ACHIEVEMENT_FIELDS = ['kind', 'title', 'description', 'achievedOn', ...translationFieldNames(ACHIEVEMENT_TRANSLATED_FIELDS)];
 
 function AchievementForm({
   positionId,
@@ -29,6 +31,7 @@ function AchievementForm({
     description: item?.description ?? '',
     achievedOn: item?.achievedOn ?? '',
   }));
+  const translations = useTranslationDraft(ACHIEVEMENT_TRANSLATED_FIELDS, item?.translations ?? null);
   const { busy, formError, fieldErrors, submit } = useFormSubmit(ACHIEVEMENT_FIELDS);
 
   const onSubmit = async (): Promise<void> => {
@@ -36,7 +39,7 @@ function AchievementForm({
     if (v.title.trim() === '') errors.title = t('common.required');
     if (v.achievedOn !== '' && !isIsoDate(v.achievedOn)) errors.achievedOn = t('error.dateInvalid');
     const kind: AchievementKind = ACHIEVEMENT_KINDS.find((k) => k === v.kind) ?? 'project';
-    const body = { kind, title: v.title.trim(), description: textOrNull(v.description), achievedOn: dateOrNull(v.achievedOn) };
+    const body = { kind, title: v.title.trim(), description: textOrNull(v.description), achievedOn: dateOrNull(v.achievedOn), translations: translations.input() };
     const api = achievementsApi(positionId);
     const ok = await submit(errors, async () => {
       if (item) await api.update(item.id, body);
@@ -72,6 +75,15 @@ function AchievementForm({
       </div>
       <TextField form={form} name="title" label={t('achievements.name')} value={v.title} onChange={set('title')} required maxLength={300} error={fieldErrors.title} />
       <TextAreaField form={form} name="description" label={t('achievements.description')} value={v.description} onChange={set('description')} maxLength={5000} rows={2} error={fieldErrors.description} />
+      <TranslationFields
+        form={form}
+        state={translations}
+        errors={fieldErrors}
+        fields={[
+          { field: 'title', label: t('achievements.name'), maxLength: 300 },
+          { field: 'description', label: t('achievements.description'), maxLength: 5000, multiline: true },
+        ]}
+      />
       <FormActions form={form} busy={busy} error={formError} onCancel={done} />
     </form>
   );

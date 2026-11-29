@@ -1,8 +1,9 @@
-import { positionAchievements, positions } from '@hanhtrinh/db';
+import { ACHIEVEMENT_TRANSLATED_FIELDS, positionAchievements, POSITION_TRANSLATED_FIELDS, positions } from '@hanhtrinh/db';
 import { and, asc, desc, eq, getTableColumns, sql } from 'drizzle-orm';
 import { HttpError } from '../http-error';
 import { ensureRoomFor, ownedRow, RECORD_CAP, type CareerCollection, type CareerContext } from './career-context';
 import { datesInOrder, type AchievementCreate, type AchievementPatch, type PositionCreate, type PositionPatch } from './schemas';
+import { mergeFieldTranslations, translationsChange } from './translations-merge';
 
 const { accountId: _positionOwner, ...positionColumns } = getTableColumns(positions);
 const { accountId: _achievementOwner, ...achievementColumns } = getTableColumns(positionAchievements);
@@ -60,6 +61,7 @@ export const positionsRepository: CareerCollection<PositionCreate, PositionPatch
         industry: input.industry ?? null,
         leaveReason: input.leaveReason ?? null,
         estimated: input.estimated ?? false,
+        translations: mergeFieldTranslations(POSITION_TRANSLATED_FIELDS, null, input.translations ?? null),
         createdAt: now,
         updatedAt: now,
       })
@@ -70,15 +72,17 @@ export const positionsRepository: CareerCollection<PositionCreate, PositionPatch
 
   async update(ctx, id, patch) {
     const [current] = await ctx.db
-      .select({ startDate: positions.startDate, endDate: positions.endDate })
+      .select({ startDate: positions.startDate, endDate: positions.endDate, translations: positions.translations })
       .from(positions)
       .where(ownedRow(positions, ctx.accountId, id));
     if (!current) return null;
     const endDate = patch.endDate === undefined ? current.endDate : patch.endDate;
     if (!datesInOrder(patch.startDate ?? current.startDate, endDate)) throw new HttpError(400, 'invalid-input', { field: 'endDate' });
+    const { translations: translationsPatch, ...fields } = patch;
+    const translations = await translationsChange(POSITION_TRANSLATED_FIELDS, translationsPatch, async () => current.translations);
     const [row] = await ctx.db
       .update(positions)
-      .set({ ...patch, updatedAt: new Date() })
+      .set({ ...fields, ...translations, updatedAt: new Date() })
       .where(ownedRow(positions, ctx.accountId, id))
       .returning(positionColumns);
     return row ? withAchievements(ctx, row) : null;
@@ -109,6 +113,7 @@ export async function createAchievement(ctx: CareerContext, positionId: string, 
       title: input.title,
       description: input.description ?? null,
       achievedOn: input.achievedOn ?? null,
+      translations: mergeFieldTranslations(ACHIEVEMENT_TRANSLATED_FIELDS, null, input.translations ?? null),
       createdAt: now,
       updatedAt: now,
     })
@@ -122,10 +127,23 @@ function ownedAchievement(ctx: CareerContext, positionId: string, id: string) {
   return and(ownedRow(positionAchievements, ctx.accountId, id), eq(positionAchievements.positionId, positionId));
 }
 
+/** The columns an achievement patch sets: its fields, and its translations merged into the stored ones. */
+async function achievementChange(ctx: CareerContext, id: string, patch: AchievementPatch): Promise<Omit<AchievementPatch, 'translations'> & { translations?: Achievement['translations'] }> {
+  const { translations: translationsPatch, ...fields } = patch;
+  const translations = await translationsChange(ACHIEVEMENT_TRANSLATED_FIELDS, translationsPatch, async () => {
+    const [row] = await ctx.db
+      .select({ translations: positionAchievements.translations })
+      .from(positionAchievements)
+      .where(ownedRow(positionAchievements, ctx.accountId, id));
+    return row?.translations;
+  });
+  return { ...fields, ...translations };
+}
+
 export async function updateAchievement(ctx: CareerContext, positionId: string, id: string, patch: AchievementPatch): Promise<Achievement | null> {
   const [row] = await ctx.db
     .update(positionAchievements)
-    .set({ ...patch, updatedAt: new Date() })
+    .set({ ...(await achievementChange(ctx, id, patch)), updatedAt: new Date() })
     .where(ownedAchievement(ctx, positionId, id))
     .returning(achievementColumns);
   return row ?? null;
@@ -145,7 +163,7 @@ export async function changeAchievement(ctx: CareerContext, id: string, patch: A
   if (moveTo !== undefined && !(await ownsPosition(ctx, moveTo))) throw new HttpError(404, 'position-not-found');
   const [row] = await ctx.db
     .update(positionAchievements)
-    .set({ ...patch, ...(moveTo === undefined ? {} : { positionId: moveTo }), updatedAt: new Date() })
+    .set({ ...(await achievementChange(ctx, id, patch)), ...(moveTo === undefined ? {} : { positionId: moveTo }), updatedAt: new Date() })
     .where(ownedRow(positionAchievements, ctx.accountId, id))
     .returning(achievementColumns);
   return row ?? null;

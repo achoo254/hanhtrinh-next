@@ -4,7 +4,7 @@
  * Every figure comes from the CV's own data; a section the owner hides simply drops its figure.
  */
 import type { ReactNode } from 'react';
-import type { PublicCv } from '../career/career-types';
+import type { PublicCv } from '../career/public-cv-types';
 import { yearOf } from '../career/format-date';
 import { useI18n, type Translate } from '../i18n';
 

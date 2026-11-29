@@ -1,10 +1,21 @@
 /**
  * The career data as the API sends it (apps/server/src/career), read defensively: a body that does not have the
  * expected shape is an ApiError `malformed` rather than a crash deep inside a component. Money amounts are whole VND;
- * an amount the server could not decrypt comes back null with `unreadable: true` on its item.
+ * an amount the server could not decrypt comes back null with `unreadable: true` on its item. The public CV is read by
+ * public-cv-types.ts.
  */
-import { ApiError } from '../api';
-import { readTranslations, type Translations } from './translations';
+import { bool, int, intOrNull, malformed, oneOf, record, str, strOrNull } from './read-json';
+import {
+  ACHIEVEMENT_TRANSLATED_FIELDS,
+  CERTIFICATION_TRANSLATED_FIELDS,
+  POSITION_TRANSLATED_FIELDS,
+  readFieldTranslations,
+  readTranslations,
+  type AchievementTranslations,
+  type CertificationTranslations,
+  type PositionTranslations,
+  type Translations,
+} from './translations';
 
 export const ACHIEVEMENT_KINDS = ['project', 'achievement'] as const;
 export type AchievementKind = (typeof ACHIEVEMENT_KINDS)[number];
@@ -45,6 +56,8 @@ export interface Achievement {
   readonly title: string;
   readonly description: string | null;
   readonly achievedOn: string | null;
+  /** English and Simplified Chinese title and description for the public CV; null when none. */
+  readonly translations: AchievementTranslations | null;
 }
 
 export interface Position {
@@ -60,6 +73,8 @@ export interface Position {
   readonly industry: string | null;
   readonly leaveReason: string | null;
   readonly estimated: boolean;
+  /** English and Simplified Chinese title and description for the public CV; null when none. */
+  readonly translations: PositionTranslations | null;
   readonly achievements: readonly Achievement[];
 }
 
@@ -94,6 +109,8 @@ export interface Certification {
   readonly name: string;
   readonly issuer: string | null;
   readonly issuedOn: string | null;
+  /** English and Simplified Chinese name and issuer for the public CV; null when none. */
+  readonly translations: CertificationTranslations | null;
 }
 
 export interface JournalEntry {
@@ -144,48 +161,6 @@ export interface CareerSummary {
 
 // Readers -----------------------------------------------------------------------------------------------------------
 
-type Rec = Readonly<Record<string, unknown>>;
-
-function malformed(what: string): never {
-  throw new ApiError(0, 'malformed', { what });
-}
-
-function record(value: unknown, what: string): Rec {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return malformed(what);
-  // Checked just above: a non-null, non-array object, read only through the typed readers below.
-  return value as Rec;
-}
-
-function str(o: Rec, key: string): string {
-  const value = o[key];
-  return typeof value === 'string' ? value : malformed(key);
-}
-
-function strOrNull(o: Rec, key: string): string | null {
-  const value = o[key];
-  if (value === null || value === undefined) return null;
-  return typeof value === 'string' ? value : malformed(key);
-}
-
-function int(o: Rec, key: string): number {
-  const value = o[key];
-  return typeof value === 'number' && Number.isInteger(value) ? value : malformed(key);
-}
-
-function intOrNull(o: Rec, key: string): number | null {
-  const value = o[key];
-  if (value === null || value === undefined) return null;
-  return typeof value === 'number' && Number.isInteger(value) ? value : malformed(key);
-}
-
-const bool = (o: Rec, key: string): boolean => o[key] === true;
-
-function oneOf<T extends string>(o: Rec, key: string, allowed: readonly T[]): T {
-  const value = o[key];
-  const match = allowed.find((option) => option === value);
-  return match ?? malformed(key);
-}
-
 /** `{ items: [...] }` of a list route, each item read by `read`. */
 export function readItems<T>(body: unknown, read: (value: unknown) => T): T[] {
   const items = record(body, 'list').items;
@@ -194,7 +169,7 @@ export function readItems<T>(body: unknown, read: (value: unknown) => T): T[] {
 }
 
 /** A CV theme the web knows; anything else (a theme added on the server first) shows as paper. */
-const cvTheme = (value: unknown): CvTheme => CV_THEMES.find((theme) => theme === value) ?? 'paper';
+export const cvTheme = (value: unknown): CvTheme => CV_THEMES.find((theme) => theme === value) ?? 'paper';
 
 export function readProfile(value: unknown): Profile {
   const o = record(value, 'profile');
@@ -226,6 +201,7 @@ export function readAchievement(value: unknown): Achievement {
     title: str(o, 'title'),
     description: strOrNull(o, 'description'),
     achievedOn: strOrNull(o, 'achievedOn'),
+    translations: readFieldTranslations(o.translations, ACHIEVEMENT_TRANSLATED_FIELDS),
   };
 }
 
@@ -242,6 +218,7 @@ export function readPosition(value: unknown): Position {
     industry: strOrNull(o, 'industry'),
     leaveReason: strOrNull(o, 'leaveReason'),
     estimated: bool(o, 'estimated'),
+    translations: readFieldTranslations(o.translations, POSITION_TRANSLATED_FIELDS),
     achievements: Array.isArray(achievements) ? achievements.map(readAchievement) : [],
   };
 }
@@ -284,7 +261,13 @@ export function readSkill(value: unknown): Skill {
 
 export function readCertification(value: unknown): Certification {
   const o = record(value, 'certification');
-  return { id: str(o, 'id'), name: str(o, 'name'), issuer: strOrNull(o, 'issuer'), issuedOn: strOrNull(o, 'issuedOn') };
+  return {
+    id: str(o, 'id'),
+    name: str(o, 'name'),
+    issuer: strOrNull(o, 'issuer'),
+    issuedOn: strOrNull(o, 'issuedOn'),
+    translations: readFieldTranslations(o.translations, CERTIFICATION_TRANSLATED_FIELDS),
+  };
 }
 
 export function readJournalEntry(value: unknown): JournalEntry {
@@ -331,99 +314,5 @@ export function readSummary(value: unknown): CareerSummary {
       };
     }),
     skillCount: intOrNull(o, 'skillCount') ?? 0,
-  };
-}
-
-// Public CV ---------------------------------------------------------------------------------------------------------
-
-/**
- * The public CV of `GET /api/public/:slug` (apps/server/src/public/public-cv.ts). A section is undefined when its
- * owner left it off, so the page shows nothing for it; there is never an amount, goal or journal line in it.
- */
-export interface PublicAchievement {
-  readonly kind: string;
-  readonly title: string;
-  readonly description: string | null;
-  readonly achievedOn: string | null;
-}
-
-export interface PublicPosition {
-  readonly title: string;
-  readonly company: string;
-  readonly startDate: string;
-  readonly endDate: string | null;
-  readonly description: string | null;
-  readonly achievements?: readonly PublicAchievement[];
-  /** A same-origin `/api/public/...` picture URL, only when drawn and shown. */
-  readonly pictureUrl?: string;
-}
-
-export interface PublicCv {
-  readonly slug: string;
-  readonly displayName: string | null;
-  readonly theme: CvTheme;
-  readonly indexable: boolean;
-  readonly headline?: string | null;
-  readonly bio?: string | null;
-  /** Sent with headline and bio; the page picks the viewer's language (see translations.ts). */
-  readonly headlineTranslations?: Translations | null;
-  readonly bioTranslations?: Translations | null;
-  readonly positions?: readonly PublicPosition[];
-  readonly skills?: readonly { readonly name: string; readonly level: number }[];
-  readonly certifications?: readonly { readonly name: string; readonly issuer: string | null; readonly issuedOn: string | null }[];
-  /** The newest drawn picture of the shown jobs (same-origin), for the page's hero. */
-  readonly heroUrl?: string;
-}
-
-/** `key` read by `read` when the body has it; omitted otherwise. */
-function optionalList<T>(o: Rec, key: string, read: (value: unknown) => T): readonly T[] | undefined {
-  const value = o[key];
-  if (value === undefined) return undefined;
-  return Array.isArray(value) ? value.map(read) : malformed(key);
-}
-
-function readPublicPosition(value: unknown): PublicPosition {
-  const o = record(value, 'public position');
-  const achievements = optionalList(o, 'achievements', (item): PublicAchievement => {
-    const a = record(item, 'public achievement');
-    return { kind: str(a, 'kind'), title: str(a, 'title'), description: strOrNull(a, 'description'), achievedOn: strOrNull(a, 'achievedOn') };
-  });
-  const picture = strOrNull(o, 'pictureUrl');
-  return {
-    title: str(o, 'title'),
-    company: str(o, 'company'),
-    startDate: str(o, 'startDate'),
-    endDate: strOrNull(o, 'endDate'),
-    description: strOrNull(o, 'description'),
-    ...(achievements ? { achievements } : {}),
-    // Only a picture this site serves for the CV is shown: never a link to somewhere else.
-    ...(picture?.startsWith('/api/public/') ? { pictureUrl: picture } : {}),
-  };
-}
-
-export function readPublicCv(value: unknown): PublicCv {
-  const o = record(value, 'public cv');
-  const positions = optionalList(o, 'positions', readPublicPosition);
-  const skills = optionalList(o, 'skills', (item) => {
-    const s = record(item, 'public skill');
-    return { name: str(s, 'name'), level: int(s, 'level') };
-  });
-  const certifications = optionalList(o, 'certifications', (item) => {
-    const c = record(item, 'public certification');
-    return { name: str(c, 'name'), issuer: strOrNull(c, 'issuer'), issuedOn: strOrNull(c, 'issuedOn') };
-  });
-  return {
-    slug: str(o, 'slug'),
-    displayName: strOrNull(o, 'displayName'),
-    theme: cvTheme(o.theme),
-    indexable: bool(o, 'indexable'),
-    ...('headline' in o ? { headline: strOrNull(o, 'headline') } : {}),
-    ...('bio' in o ? { bio: strOrNull(o, 'bio') } : {}),
-    ...('headlineTranslations' in o ? { headlineTranslations: readTranslations(o.headlineTranslations) } : {}),
-    ...('bioTranslations' in o ? { bioTranslations: readTranslations(o.bioTranslations) } : {}),
-    ...(positions ? { positions } : {}),
-    ...(skills ? { skills } : {}),
-    ...(certifications ? { certifications } : {}),
-    ...(typeof o.heroUrl === 'string' && o.heroUrl.startsWith('/') ? { heroUrl: o.heroUrl } : {}),
   };
 }

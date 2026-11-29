@@ -8,7 +8,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mcpTestClient, type McpTestClient } from '../mcp/mcp-test-client';
 import { apiRequest, startTestApp, type TestApp } from '../test-support';
-import { mergeTranslations } from './profile-repository';
+import { mergeTranslations } from './translations-merge';
 
 let app: TestApp;
 let mcp: McpTestClient;

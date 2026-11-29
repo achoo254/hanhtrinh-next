@@ -7,7 +7,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { artJobs, profiles, type Translations } from '@hanhtrinh/db';
+import { artJobs, certifications, positions, profiles, type PositionTranslations, type Translations } from '@hanhtrinh/db';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ArtFiles } from '../art/art-files';
@@ -87,10 +87,33 @@ function expectNothingPrivate(text: string): void {
 describe('the whitelist at the source', () => {
   it('public-cv.ts imports no career repository and reads none of the private tables', async () => {
     const source = await readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), 'public-cv.ts'), 'utf8');
-    const imports = [...source.matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1]);
+    // An import may span lines; every one of them is counted.
+    const imports = [...source.matchAll(/^import [\s\S]*? from '([^']+)';$/gm)].map((m) => m[1]);
     expect(imports.sort()).toEqual(['@hanhtrinh/db', 'drizzle-orm']);
-    const dbNames = /^import \{([^}]+)\} from '@hanhtrinh\/db';$/m.exec(source)?.[1]?.split(',').map((n) => n.trim().replace(/^type /, '')) ?? [];
-    expect(dbNames.sort()).toEqual(['Db', 'Translations', 'artJobs', 'certifications', 'positionAchievements', 'positions', 'profiles', 'readTranslations', 'skills']);
+    const dbNames =
+      /^import \{([^}]+)\} from '@hanhtrinh\/db';$/m
+        .exec(source)?.[1]
+        ?.split(',')
+        .map((n) => n.trim().replace(/^type /, ''))
+        .filter((n) => n !== '') ?? [];
+    expect(dbNames.sort()).toEqual([
+      'ACHIEVEMENT_TRANSLATED_FIELDS',
+      'AchievementTranslations',
+      'CERTIFICATION_TRANSLATED_FIELDS',
+      'CertificationTranslations',
+      'Db',
+      'POSITION_TRANSLATED_FIELDS',
+      'PositionTranslations',
+      'Translations',
+      'artJobs',
+      'certifications',
+      'positionAchievements',
+      'positions',
+      'profiles',
+      'readFieldTranslations',
+      'readTranslations',
+      'skills',
+    ]);
     const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
     for (const name of ['incomeYears', 'salaryChanges', 'goals', 'milestones', 'journalEntries', 'leaveReason', 'cipher', 'estimated', 'assessments', 'recommendations']) expect(code).not.toContain(name);
   });
@@ -135,12 +158,13 @@ describe('GET /api/public/:slug and /@:slug', () => {
           startDate: '2021-03-01',
           endDate: null,
           description: 'Làm API thanh toán.',
-          achievements: [{ kind: 'project', title: 'Hệ thống thanh toán', description: null, achievedOn: '2022-06-01' }],
+          translations: null,
+          achievements: [{ kind: 'project', title: 'Hệ thống thanh toán', description: null, achievedOn: '2022-06-01', translations: null }],
           pictureUrl: `/api/public/${slug}/art/${pictureId}`,
         },
       ],
       skills: [{ name: 'TypeScript', level: 4 }],
-      certifications: [{ name: 'AWS SAA', issuer: 'AWS', issuedOn: '2023-01-01' }],
+      certifications: [{ name: 'AWS SAA', issuer: 'AWS', issuedOn: '2023-01-01', translations: null }],
       heroUrl: `/api/public/${slug}/art/${pictureId}`,
     });
     expectNothingPrivate(res.text);
@@ -175,6 +199,46 @@ describe('GET /api/public/:slug and /@:slug', () => {
     // The page's title and description keep the original texts.
     await setProfile({ showBio: true });
     expect((await app.http().get(`/@${slug}`)).text).toContain('<meta property="og:description" content="Kỹ sư &quot;backend&quot;" />');
+  });
+
+  it('send each shown record with its translations, only the known languages and fields of its kind', async () => {
+    await setProfile({ cvPublic: true, ...switches(false), showPositions: true, showAchievements: true, showCertifications: true });
+    const write = (method: 'POST' | 'PATCH', url: string, body: object) => apiRequest(app, owner.cookie, method, url, body);
+    const achievement = await write('POST', `/api/positions/${positionId}/achievements`, {
+      kind: 'achievement',
+      title: 'Giảm 30% chi phí',
+      translations: { en: { title: 'Cut costs by 30%' }, 'zh-CN': { description: '成本降低三成' } },
+    });
+    expect(achievement.status).toBe(201);
+    expect((await write('PATCH', `/api/positions/${positionId}`, { translations: { en: { title: 'Software engineer', description: 'Built payment APIs.' } } })).status).toBe(200);
+    // A value written past the API (by hand, or an older shape): only en / zh-CN and the job's own fields leave the
+    // database; the cast is that bad value, which the column's type rightly refuses.
+    await app.handle.db
+      .update(positions)
+      .set({ translations: { en: { title: 'Software engineer', leaveReason: 'Quit' }, fr: { title: 'Ingénieure' } } as PositionTranslations })
+      .where(eq(positions.id, positionId));
+    await app.handle.db.update(certifications).set({ translations: { 'zh-CN': { name: 'AWS 架构师', issuer: '  ' } } }).where(eq(certifications.accountId, owner.accountId));
+
+    const res = await app.http().get(`/api/public/${slug}`);
+    const body = res.body as { positions: { translations: unknown; achievements: { title: string; translations: unknown }[] }[]; certifications: { translations: unknown }[] };
+    expect(body.positions[0]?.translations).toEqual({ en: { title: 'Software engineer' } });
+    expect(body.positions[0]?.achievements.find((a) => a.title === 'Giảm 30% chi phí')?.translations).toEqual({
+      en: { title: 'Cut costs by 30%' },
+      'zh-CN': { description: '成本降低三成' },
+    });
+    expect(body.certifications[0]?.translations).toEqual({ 'zh-CN': { name: 'AWS 架构师' } });
+    for (const text of ['Ingénieure', 'Quit']) expect(res.text).not.toContain(text);
+
+    // A section switched off takes its translations with it.
+    await setProfile({ showPositions: false, showCertifications: false });
+    const hidden = await app.http().get(`/api/public/${slug}`);
+    for (const text of ['Software engineer', 'Cut costs', 'AWS 架构师']) expect(hidden.text).not.toContain(text);
+
+    // Back as the other tests expect it.
+    await app.handle.db.update(positions).set({ translations: null }).where(eq(positions.id, positionId));
+    await app.handle.db.update(certifications).set({ translations: null }).where(eq(certifications.accountId, owner.accountId));
+    const added = achievement.body as { id: string };
+    expect((await apiRequest(app, owner.cookie, 'DELETE', `/api/positions/${positionId}/achievements/${added.id}`)).status).toBe(204);
   });
 
   it('leave out achievements and pictures when only jobs are on, and let search engines in on request', async () => {

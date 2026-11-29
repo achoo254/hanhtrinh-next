@@ -29,7 +29,8 @@ import { ConnectAiPage } from './pages/connect-ai-page';
 import { ProfilePage } from './pages/profile-page';
 import { RoadmapPage } from './pages/roadmap-page';
 import { HandleRoute } from './public-cv/handle-route';
-import { CertificationsPage, JournalPage, SkillsPage } from './pages/records-pages';
+import { CertificationsPage } from './pages/certifications-page';
+import { JournalPage, SkillsPage } from './pages/records-pages';
 import { SalaryPage } from './pages/salary-page';
 
 /** The assessment page (radar, recommendations) loads on first visit, keeping it out of the main bundle. */

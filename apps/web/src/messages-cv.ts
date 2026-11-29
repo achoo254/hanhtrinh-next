@@ -53,6 +53,9 @@ export const cvVi = {
   'profile.headlineZh': 'Dòng giới thiệu (中文)',
   'profile.bioEn': 'Giới thiệu (English)',
   'profile.bioZh': 'Giới thiệu (中文)',
+
+  'translations.group': 'Bản dịch (English, 中文)',
+  'translations.groupHint': 'CV công khai hiện theo ngôn ngữ người xem chọn. Ô để trống thì CV hiện bản gốc tiếng Việt ở trên.',
 } as const;
 
 type CvKey = keyof typeof cvVi;
@@ -110,6 +113,9 @@ export const cvEn: Readonly<Record<CvKey, string>> = {
   'profile.headlineZh': 'Headline (中文)',
   'profile.bioEn': 'About you (English)',
   'profile.bioZh': 'About you (中文)',
+
+  'translations.group': 'Translations (English, 中文)',
+  'translations.groupHint': 'The public CV shows the language its visitor picked. A blank box shows the Vietnamese original above.',
 };
 
 export const cvZhCN: Readonly<Record<CvKey, string>> = {
@@ -165,4 +171,7 @@ export const cvZhCN: Readonly<Record<CvKey, string>> = {
   'profile.headlineZh': '一句话简介（中文）',
   'profile.bioEn': '自我介绍（English）',
   'profile.bioZh': '自我介绍（中文）',
+
+  'translations.group': '翻译（English、中文）',
+  'translations.groupHint': '公开简历按访客选择的语言显示。留空的栏位会显示上面的越南语原文。',
 };

@@ -4,7 +4,7 @@
  * both fall back to plain lines (styles/cv.css).
  */
 import type { ReactNode } from 'react';
-import type { PublicCv } from '../career/career-types';
+import type { PublicCv } from '../career/public-cv-types';
 import { formatDate } from '../career/format-date';
 import { useI18n, type MessageKey } from '../i18n';
 

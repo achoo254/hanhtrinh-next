@@ -1,18 +1,19 @@
-/** /skills, /certifications and /journal: plain records, no money in them. */
+/** /skills and /journal: plain records, no money in them (/certifications is certifications-page.tsx). */
 import type { ReactNode } from 'react';
-import { certificationsApi, journalApi, skillsApi } from '../career/career-api';
-import { SKILL_LEVELS, YEAR_MAX, YEAR_MIN, type Certification, type JournalEntry, type Skill } from '../career/career-types';
+import { journalApi, skillsApi } from '../career/career-api';
+import { SKILL_LEVELS, YEAR_MAX, YEAR_MIN, type JournalEntry, type Skill } from '../career/career-types';
 import { formatDate, isIsoDate, todayIso } from '../career/format-date';
 import { useLoader } from '../career/use-loader';
 import { CareerPage, LoadState } from '../components/career-page';
 import { EditableList } from '../components/editable-list';
 import { FormActions, SelectField, TextAreaField, TextField } from '../components/form-fields';
-import { dateOrNull, textOrNull, useFormSubmit, useFormValues } from '../components/use-form-submit';
+import { useFormSubmit, useFormValues } from '../components/use-form-submit';
 import { useI18n, type MessageKey } from '../i18n';
 
 const levelName = (level: number): MessageKey => `skills.level.${SKILL_LEVELS.find((l) => l === level) ?? 1}`;
 
-function FormShell({ form, onSubmit, children }: { readonly form: string; readonly onSubmit: () => Promise<void>; readonly children: ReactNode }): ReactNode {
+/** A record form's frame: no browser validation, submit handled by `onSubmit`. */
+export function FormShell({ form, onSubmit, children }: { readonly form: string; readonly onSubmit: () => Promise<void>; readonly children: ReactNode }): ReactNode {
   return (
     <form
       className="record-form"
@@ -111,71 +112,6 @@ export function SkillsPage(): ReactNode {
           renderForm={(s, done) => <SkillForm item={s} done={done} saved={reload} />}
           onDelete={async (s) => {
             await skillsApi.remove(s.id);
-            reload();
-          }}
-        />
-      ) : (
-        <LoadState loaded={loaded} onRetry={reload} />
-      )}
-    </CareerPage>
-  );
-}
-
-// Certifications -------------------------------------------------------------------------------------------------------
-
-function CertificationForm({ item, done, saved }: { readonly item: Certification | null; readonly done: () => void; readonly saved: () => void }): ReactNode {
-  const { t } = useI18n();
-  const form = 'certification-form';
-  const [v, set] = useFormValues(() => ({ name: item?.name ?? '', issuer: item?.issuer ?? '', issuedOn: item?.issuedOn ?? '' }));
-  const { busy, formError, fieldErrors, submit } = useFormSubmit(['name', 'issuer', 'issuedOn']);
-  const onSubmit = async (): Promise<void> => {
-    const errors: Record<string, string> = {};
-    if (v.name.trim() === '') errors.name = t('common.required');
-    if (v.issuedOn !== '' && !isIsoDate(v.issuedOn)) errors.issuedOn = t('error.dateInvalid');
-    const body = { name: v.name.trim(), issuer: textOrNull(v.issuer), issuedOn: dateOrNull(v.issuedOn) };
-    const ok = await submit(errors, async () => {
-      if (item) await certificationsApi.update(item.id, body);
-      else await certificationsApi.create(body);
-    });
-    if (ok) {
-      saved();
-      done();
-    }
-  };
-  return (
-    <FormShell form={form} onSubmit={onSubmit}>
-      <div className="form-grid">
-        <TextField form={form} name="name" label={t('certs.name')} value={v.name} onChange={set('name')} required maxLength={200} error={fieldErrors.name} />
-        <TextField form={form} name="issuer" label={t('certs.issuer')} value={v.issuer} onChange={set('issuer')} maxLength={200} error={fieldErrors.issuer} />
-        <TextField form={form} name="issuedOn" type="date" label={t('certs.issuedOn')} value={v.issuedOn} onChange={set('issuedOn')} error={fieldErrors.issuedOn} />
-      </div>
-      <FormActions form={form} busy={busy} error={formError} onCancel={done} />
-    </FormShell>
-  );
-}
-
-export function CertificationsPage(): ReactNode {
-  const { t, locale } = useI18n();
-  const { loaded, reload } = useLoader(certificationsApi.list);
-  return (
-    <CareerPage id="certifications" title={t('certs.title')} lede={t('certs.lede')}>
-      {loaded.state === 'ready' ? (
-        <EditableList<Certification>
-          name="certification"
-          items={loaded.data}
-          keyOf={(c) => c.id}
-          labelOf={(c) => c.name}
-          addLabel={t('certs.add')}
-          emptyText={t('certs.empty')}
-          renderItem={(c) => (
-            <>
-              <h2 className="record-title">{c.name}</h2>
-              {c.issuer || c.issuedOn ? <p className="record-meta">{[c.issuer, c.issuedOn ? formatDate(c.issuedOn, locale) : null].filter(Boolean).join(' · ')}</p> : null}
-            </>
-          )}
-          renderForm={(c, done) => <CertificationForm item={c} done={done} saved={reload} />}
-          onDelete={async (c) => {
-            await certificationsApi.remove(c.id);
             reload();
           }}
         />

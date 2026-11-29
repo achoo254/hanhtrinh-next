@@ -1,10 +1,11 @@
-import { accounts, CV_THEMES, profiles, readTranslations, TRANSLATION_LOCALES, type TranslationLocale, type Translations } from '@hanhtrinh/db';
+import { accounts, CV_THEMES, profiles, readTranslations, type Translations } from '@hanhtrinh/db';
 import { eq } from 'drizzle-orm';
 import { isUniqueViolation } from '../database-errors';
 import { HttpError } from '../http-error';
 import type { CareerContext } from './career-context';
 import { isReservedSlug, slugCandidates } from './profile-slug';
-import type { ProfileUpdate, TranslationsPatch } from './schemas';
+import type { ProfileUpdate } from './schemas';
+import { mergeTranslations } from './translations-merge';
 
 export interface Profile {
   readonly slug: string;
@@ -58,17 +59,6 @@ const asProfile = (row: ProfileRow): Profile => ({
   bioTranslations: readTranslations(row.bioTranslations),
   cvTheme: CV_THEMES.find((theme) => theme === row.cvTheme) ?? 'paper',
 });
-
-/** `current` with `patch` applied: a language given as text is set, as null removed, left out kept; null clears all. */
-export function mergeTranslations(current: Translations | null, patch: TranslationsPatch): Translations | null {
-  if (patch === null) return null;
-  const merged: { [L in TranslationLocale]?: string } = {};
-  for (const locale of TRANSLATION_LOCALES) {
-    const next = patch[locale] === undefined ? current?.[locale] : patch[locale];
-    if (typeof next === 'string') merged[locale] = next;
-  }
-  return Object.keys(merged).length > 0 ? merged : null;
-}
 
 async function findProfile({ db, accountId }: CareerContext): Promise<Profile | null> {
   const [row] = await db.select(columns).from(profiles).where(eq(profiles.accountId, accountId));
