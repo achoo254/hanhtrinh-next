@@ -41,12 +41,24 @@ export const SLUG_MIN = 3;
 export const SLUG_MAX = 30;
 export const slug = z.string().trim().toLowerCase().min(SLUG_MIN).max(SLUG_MAX).regex(SLUG_PATTERN);
 
+export const HEADLINE_MAX = 200;
+export const BIO_MAX = 5000;
+
+/**
+ * A change to the translations of a profile text: each language given is set, or removed with null (or blank); a
+ * language not given stays as it is. Null as a whole removes every translation. Only `en` and `zh-CN` are accepted.
+ */
+const translationsPatch = (max: number) => z.strictObject({ en: optionalText(max), 'zh-CN': optionalText(max) }).partial().nullable();
+export type TranslationsPatch = z.infer<ReturnType<typeof translationsPatch>>;
+
 export const ProfileUpdate = z
   .strictObject({
     slug,
     displayName: optionalText(100),
-    headline: optionalText(200),
-    bio: optionalText(5000),
+    headline: optionalText(HEADLINE_MAX),
+    bio: optionalText(BIO_MAX),
+    headlineTranslations: translationsPatch(HEADLINE_MAX),
+    bioTranslations: translationsPatch(BIO_MAX),
     cvPublic: z.boolean(),
     showPositions: z.boolean(),
     showSkills: z.boolean(),

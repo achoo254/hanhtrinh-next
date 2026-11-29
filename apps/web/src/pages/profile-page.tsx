@@ -1,4 +1,4 @@
-/** /profile: display name, headline, bio and the link name (slug); below, the public CV settings, the Telegram reminders and the portrait for the AI pictures. */
+/** /profile: display name, headline, bio (with their English and Chinese versions for the public CV) and the link name (slug); below, the public CV settings, the Telegram reminders and the portrait for the AI pictures. */
 import { useState, type ReactNode } from 'react';
 import { PortraitPanel } from '../art/portrait-panel';
 import { getProfile, updateProfile, type ProfileInput } from '../career/career-api';
@@ -12,6 +12,9 @@ import { PublicCvSettings } from '../public-cv/public-cv-settings';
 import { TelegramReminders } from '../reminders/telegram-reminders';
 
 /** Same rule as the server: lowercase letters and digits, single hyphens between, 3–30 characters. */
+/** The API names of the translation fields, so a server refusal lands under its box. */
+const TRANSLATION_FIELDS = ['headlineTranslations.en', 'headlineTranslations.zh-CN', 'bioTranslations.en', 'bioTranslations.zh-CN'] as const;
+
 export const isValidSlug = (value: string): boolean => value.length >= 3 && value.length <= 30 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
 
 function ProfileForm({ profile, saved }: { readonly profile: Profile; readonly saved: () => void }): ReactNode {
@@ -22,9 +25,13 @@ function ProfileForm({ profile, saved }: { readonly profile: Profile; readonly s
     headline: profile.headline ?? '',
     bio: profile.bio ?? '',
     slug: profile.slug,
+    headlineEn: profile.headlineTranslations?.en ?? '',
+    headlineZh: profile.headlineTranslations?.['zh-CN'] ?? '',
+    bioEn: profile.bioTranslations?.en ?? '',
+    bioZh: profile.bioTranslations?.['zh-CN'] ?? '',
   }));
   const [savedNote, setSavedNote] = useState(false);
-  const { busy, formError, fieldErrors, submit } = useFormSubmit(['displayName', 'headline', 'bio', 'slug']);
+  const { busy, formError, fieldErrors, submit } = useFormSubmit(['displayName', 'headline', 'bio', 'slug', ...TRANSLATION_FIELDS]);
 
   const onSubmit = async (): Promise<void> => {
     setSavedNote(false);
@@ -35,6 +42,8 @@ function ProfileForm({ profile, saved }: { readonly profile: Profile; readonly s
       displayName: textOrNull(v.displayName),
       headline: textOrNull(v.headline),
       bio: textOrNull(v.bio),
+      headlineTranslations: { en: textOrNull(v.headlineEn), 'zh-CN': textOrNull(v.headlineZh) },
+      bioTranslations: { en: textOrNull(v.bioEn), 'zh-CN': textOrNull(v.bioZh) },
       ...(slug === profile.slug ? {} : { slug }),
     };
     const ok = await submit(errors, async () => {
@@ -62,6 +71,18 @@ function ProfileForm({ profile, saved }: { readonly profile: Profile; readonly s
       </div>
       <TextField form={form} name="headline" label={t('profile.headline')} hint={t('profile.headlineHint')} value={v.headline} onChange={set('headline')} maxLength={200} error={fieldErrors.headline} />
       <TextAreaField form={form} name="bio" label={t('profile.bio')} value={v.bio} onChange={set('bio')} maxLength={5000} rows={5} error={fieldErrors.bio} />
+      <fieldset className="cv-fieldset" data-id="profile-translations" aria-describedby="profile-translations-hint">
+        <legend className="field-label">{t('profile.translations')}</legend>
+        <p className="field-hint" id="profile-translations-hint">
+          {t('profile.translationsHint')}
+        </p>
+        <div className="form-grid">
+          <TextField form={form} name="headlineTranslations.en" label={t('profile.headlineEn')} value={v.headlineEn} onChange={set('headlineEn')} maxLength={200} error={fieldErrors['headlineTranslations.en']} />
+          <TextField form={form} name="headlineTranslations.zh-CN" label={t('profile.headlineZh')} value={v.headlineZh} onChange={set('headlineZh')} maxLength={200} error={fieldErrors['headlineTranslations.zh-CN']} />
+        </div>
+        <TextAreaField form={form} name="bioTranslations.en" label={t('profile.bioEn')} value={v.bioEn} onChange={set('bioEn')} maxLength={5000} rows={4} error={fieldErrors['bioTranslations.en']} />
+        <TextAreaField form={form} name="bioTranslations.zh-CN" label={t('profile.bioZh')} value={v.bioZh} onChange={set('bioZh')} maxLength={5000} rows={4} error={fieldErrors['bioTranslations.zh-CN']} />
+      </fieldset>
       {savedNote ? (
         <p className="notice" role="status" data-id="profile-saved">
           {t('common.saved')}

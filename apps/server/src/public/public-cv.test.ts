@@ -7,7 +7,8 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { artJobs } from '@hanhtrinh/db';
+import { artJobs, profiles, type Translations } from '@hanhtrinh/db';
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ArtFiles } from '../art/art-files';
 import { createToken } from '../mcp/personal-tokens';
@@ -52,7 +53,7 @@ beforeAll(async () => {
     expect(res.status, `${url} ${JSON.stringify(res.body)}`).toBeLessThan(300);
     return res.body as Record<string, unknown>;
   };
-  slug = String((await write('PUT', '/api/profile', { slug: 'lan-anh', displayName: 'Lan <Anh>', headline: 'Kỹ sư "backend"', bio: 'Thích làm hệ thống.' })).slug);
+  slug = String((await write('PUT', '/api/profile', { slug: 'lan-anh', displayName: 'Lan <Anh>', headline: 'Kỹ sư "backend"', bio: 'Thích làm hệ thống.', headlineTranslations: { en: 'Backend engineer' } })).slug);
   positionId = String((await write('POST', '/api/positions', { title: 'Kỹ sư phần mềm', company: 'Công ty A', startDate: '2021-03-01', endDate: null, description: 'Làm API thanh toán.', leaveReason: SECRET.leaveReason })).id);
   await write('POST', `/api/positions/${positionId}/achievements`, { kind: 'project', title: 'Hệ thống thanh toán', achievedOn: '2022-06-01' });
   await write('POST', '/api/skills', { name: 'TypeScript', level: 4 });
@@ -89,7 +90,7 @@ describe('the whitelist at the source', () => {
     const imports = [...source.matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1]);
     expect(imports.sort()).toEqual(['@hanhtrinh/db', 'drizzle-orm']);
     const dbNames = /^import \{([^}]+)\} from '@hanhtrinh\/db';$/m.exec(source)?.[1]?.split(',').map((n) => n.trim().replace(/^type /, '')) ?? [];
-    expect(dbNames.sort()).toEqual(['Db', 'artJobs', 'certifications', 'positionAchievements', 'positions', 'profiles', 'skills']);
+    expect(dbNames.sort()).toEqual(['Db', 'Translations', 'artJobs', 'certifications', 'positionAchievements', 'positions', 'profiles', 'readTranslations', 'skills']);
     const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
     for (const name of ['incomeYears', 'salaryChanges', 'goals', 'milestones', 'journalEntries', 'leaveReason', 'cipher', 'estimated', 'assessments', 'recommendations']) expect(code).not.toContain(name);
   });
@@ -125,6 +126,8 @@ describe('GET /api/public/:slug and /@:slug', () => {
       indexable: false,
       headline: 'Kỹ sư "backend"',
       bio: 'Thích làm hệ thống.',
+      headlineTranslations: { en: 'Backend engineer' },
+      bioTranslations: null,
       positions: [
         {
           title: 'Kỹ sư phần mềm',
@@ -154,6 +157,24 @@ describe('GET /api/public/:slug and /@:slug', () => {
     const picture = await app.http().get(`/api/public/${slug}/art/${pictureId}`);
     expect(picture.status).toBe(200);
     expect(picture.headers['content-type']).toBe('image/png');
+  });
+
+  it('send the translations with the bio section only, and never a language other than en and zh-CN', async () => {
+    await setProfile({ cvPublic: true, ...switches(false), showBio: true, bioTranslations: { en: 'Likes building systems.', 'zh-CN': '喜欢做系统。' } });
+    // A value written past the API (by hand, or an older shape) still leaves only the known languages; the cast is
+    // that bad value, which the column's type rightly refuses.
+    await app.handle.db.update(profiles).set({ headlineTranslations: { en: 'Backend engineer', fr: 'Ingénieure' } as Translations }).where(eq(profiles.accountId, owner.accountId));
+    const res = await app.http().get(`/api/public/${slug}`);
+    expect(res.body).toMatchObject({ headlineTranslations: { en: 'Backend engineer' }, bioTranslations: { en: 'Likes building systems.', 'zh-CN': '喜欢做系统。' } });
+    expect(res.text).not.toContain('Ingénieure');
+
+    await setProfile({ showBio: false });
+    const hidden = await app.http().get(`/api/public/${slug}`);
+    for (const key of ['headline', 'bio', 'headlineTranslations', 'bioTranslations']) expect(hidden.body, key).not.toHaveProperty(key);
+    expect(hidden.text).not.toContain('Likes building');
+    // The page's title and description keep the original texts.
+    await setProfile({ showBio: true });
+    expect((await app.http().get(`/@${slug}`)).text).toContain('<meta property="og:description" content="Kỹ sư &quot;backend&quot;" />');
   });
 
   it('leave out achievements and pictures when only jobs are on, and let search engines in on request', async () => {

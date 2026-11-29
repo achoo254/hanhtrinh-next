@@ -9,13 +9,26 @@ không lộ gì.
 | Cờ | Mục |
 |---|---|
 | `cvPublic` | Cả trang |
-| `showBio` | Dòng giới thiệu (`headline`) và đoạn giới thiệu (`bio`) |
+| `showBio` | Dòng giới thiệu (`headline`) và đoạn giới thiệu (`bio`), kèm bản dịch của chúng |
 | `showPositions` | Các công việc: chức danh, công ty, thời gian, mô tả |
 | `showAchievements` | Dự án, thành tích của các công việc đang hiện |
 | `showSkills`, `showCertifications` | Kỹ năng (kèm mức 1–5), chứng chỉ |
 | `showArt` | Ảnh AI đã vẽ của các công việc đang hiện; ảnh mới nhất làm ảnh xem trước khi chia sẻ link |
 | `cvTheme` | `paper` (giấy sáng) hoặc `ink` (mực tối) |
 | `cvIndexable` | Tắt thì trang và API gửi `noindex, nofollow` |
+
+## Bản dịch giới thiệu
+
+`headline` và `bio` là bản gốc, coi là tiếng Việt. Cột jsonb `headline_translations`, `bio_translations` của
+`profiles` giữ bản tiếng Anh và tiếng Trung giản thể: `{"en"?: string, "zh-CN"?: string}`, `null` khi chưa có. Zod chỉ
+nhận hai khoá đó, cùng giới hạn độ dài với bản gốc (200 và 5000 ký tự).
+
+- **Ghi:** form Hồ sơ (nhóm "Bản dịch cho CV công khai") hoặc `update_profile`. Bản vá gộp theo từng ngôn ngữ: chuỗi
+  thì đặt, `null` (hay chuỗi trống) thì xoá ngôn ngữ đó, ngôn ngữ không nêu thì giữ; `null` cho cả object xoá hết.
+- **Đọc:** `GET /api/public/:slug` gửi `headlineTranslations`, `bioTranslations` cùng cờ `showBio` với bản gốc, đã lọc
+  chỉ còn `en`/`zh-CN` (`readTranslations` của `@hanhtrinh/db`). Trang chọn theo ngôn ngữ người xem đang chọn ở
+  app-shell (vi / en / zh-CN); thiếu bản dịch thì hiện bản gốc. `<title>` và `og:description` do server chèn vẫn dùng
+  bản gốc.
 
 Thu nhập, mốc lương, roadmap, nhật ký, lý do nghỉ việc và cờ ước lượng **không bao giờ** công khai, dù bật mục nào.
 

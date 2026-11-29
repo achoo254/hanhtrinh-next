@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { boolean, check, date, foreignKey, index, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import type { Translations } from './translations';
 
 /** A hoandat.com account that signed in here, known only by the IdP's subject. */
 export const accounts = pgTable('accounts', {
@@ -64,6 +65,9 @@ export const profiles = pgTable('profiles', {
   displayName: text('display_name'),
   headline: text('headline'),
   bio: text('bio'),
+  /** The headline and bio in English and Simplified Chinese, for the public CV: `{"en"?, "zh-CN"?}`, null when none. */
+  headlineTranslations: jsonb('headline_translations').$type<Translations>(),
+  bioTranslations: jsonb('bio_translations').$type<Translations>(),
   /** The public CV as a whole, then each section it may show. Income, roadmap and journal are never public. */
   cvPublic: boolean('cv_public').notNull().default(false),
   showPositions: boolean('show_positions').notNull().default(false),

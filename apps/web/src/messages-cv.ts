@@ -46,6 +46,13 @@ export const cvVi = {
   'publicCv.band.solid': 'Thành thạo',
   'publicCv.band.basic': 'Nền tảng',
   'publicCv.heroAlt': 'Ảnh minh hoạ AI của {name}',
+
+  'profile.translations': 'Bản dịch cho CV công khai',
+  'profile.translationsHint': 'Trang CV hiện theo ngôn ngữ người xem chọn. Ô để trống thì trang hiện bản gốc ở trên.',
+  'profile.headlineEn': 'Dòng giới thiệu (English)',
+  'profile.headlineZh': 'Dòng giới thiệu (中文)',
+  'profile.bioEn': 'Giới thiệu (English)',
+  'profile.bioZh': 'Giới thiệu (中文)',
 } as const;
 
 type CvKey = keyof typeof cvVi;
@@ -96,6 +103,13 @@ export const cvEn: Readonly<Record<CvKey, string>> = {
   'publicCv.band.solid': 'Proficient',
   'publicCv.band.basic': 'Foundations',
   'publicCv.heroAlt': 'AI illustration of {name}',
+
+  'profile.translations': 'Translations for the public CV',
+  'profile.translationsHint': 'The public CV shows the language its visitor picked. A blank box shows the original above.',
+  'profile.headlineEn': 'Headline (English)',
+  'profile.headlineZh': 'Headline (中文)',
+  'profile.bioEn': 'About you (English)',
+  'profile.bioZh': 'About you (中文)',
 };
 
 export const cvZhCN: Readonly<Record<CvKey, string>> = {
@@ -144,4 +158,11 @@ export const cvZhCN: Readonly<Record<CvKey, string>> = {
   'publicCv.band.solid': '熟练',
   'publicCv.band.basic': '基础',
   'publicCv.heroAlt': '{name} 的 AI 插画',
+
+  'profile.translations': '公开简历的翻译',
+  'profile.translationsHint': '公开简历按访客选择的语言显示。留空的栏位会显示上面的原文。',
+  'profile.headlineEn': '一句话简介（English）',
+  'profile.headlineZh': '一句话简介（中文）',
+  'profile.bioEn': '自我介绍（English）',
+  'profile.bioZh': '自我介绍（中文）',
 };

@@ -78,6 +78,13 @@
       "when": 1795943023654,
       "tag": "0010_art-engines-and-ai-keys",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795948261911,
+      "tag": "0011_profile-translations",
+      "breakpoints": true
     }
   ]
 }

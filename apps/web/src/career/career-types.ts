@@ -4,6 +4,7 @@
  * an amount the server could not decrypt comes back null with `unreadable: true` on its item.
  */
 import { ApiError } from '../api';
+import { readTranslations, type Translations } from './translations';
 
 export const ACHIEVEMENT_KINDS = ['project', 'achievement'] as const;
 export type AchievementKind = (typeof ACHIEVEMENT_KINDS)[number];
@@ -27,6 +28,9 @@ export type Profile = {
   readonly displayName: string | null;
   readonly headline: string | null;
   readonly bio: string | null;
+  /** English and Simplified Chinese versions of headline and bio for the public CV; null when none. */
+  readonly headlineTranslations: Translations | null;
+  readonly bioTranslations: Translations | null;
   /** The page `/@slug` answers only while this is on. */
   readonly cvPublic: boolean;
   readonly cvTheme: CvTheme;
@@ -199,6 +203,8 @@ export function readProfile(value: unknown): Profile {
     displayName: strOrNull(o, 'displayName'),
     headline: strOrNull(o, 'headline'),
     bio: strOrNull(o, 'bio'),
+    headlineTranslations: readTranslations(o.headlineTranslations),
+    bioTranslations: readTranslations(o.bioTranslations),
     cvPublic: bool(o, 'cvPublic'),
     cvTheme: cvTheme(o.cvTheme),
     cvIndexable: bool(o, 'cvIndexable'),
@@ -359,6 +365,9 @@ export interface PublicCv {
   readonly indexable: boolean;
   readonly headline?: string | null;
   readonly bio?: string | null;
+  /** Sent with headline and bio; the page picks the viewer's language (see translations.ts). */
+  readonly headlineTranslations?: Translations | null;
+  readonly bioTranslations?: Translations | null;
   readonly positions?: readonly PublicPosition[];
   readonly skills?: readonly { readonly name: string; readonly level: number }[];
   readonly certifications?: readonly { readonly name: string; readonly issuer: string | null; readonly issuedOn: string | null }[];
@@ -410,6 +419,8 @@ export function readPublicCv(value: unknown): PublicCv {
     indexable: bool(o, 'indexable'),
     ...('headline' in o ? { headline: strOrNull(o, 'headline') } : {}),
     ...('bio' in o ? { bio: strOrNull(o, 'bio') } : {}),
+    ...('headlineTranslations' in o ? { headlineTranslations: readTranslations(o.headlineTranslations) } : {}),
+    ...('bioTranslations' in o ? { bioTranslations: readTranslations(o.bioTranslations) } : {}),
     ...(positions ? { positions } : {}),
     ...(skills ? { skills } : {}),
     ...(certifications ? { certifications } : {}),

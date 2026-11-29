@@ -1,10 +1,11 @@
 /**
  * The submit cycle shared by every form: client checks first (field errors, nothing sent), then the call, then the
- * server's refusal turned into words. A 400 naming a field of this form lands under that field; everything else
+ * server's refusal turned into words. A 400 naming a field of this form lands under that field (a nested path
+ * such as "bioTranslations.en" when the form has a control of that name, else its top field); everything else
  * (rate limit, record cap, network) shows as the form's error.
  */
 import { useCallback, useState } from 'react';
-import { errorMessage, invalidField } from '../career/api-error-message';
+import { errorMessage, invalidField, invalidFieldPath } from '../career/api-error-message';
 import { useI18n } from '../i18n';
 
 export type FieldErrors = Readonly<Record<string, string>>;
@@ -37,8 +38,10 @@ export function useFormSubmit(fields: readonly string[]): FormSubmit {
         await action();
         return true;
       } catch (error) {
-        const field = invalidField(error);
-        if (field !== null && fieldList.split('\n').includes(field)) setFieldErrors({ [field]: t('error.fieldInvalid') });
+        const known = fieldList.split('\n');
+        const path = invalidFieldPath(error);
+        const field = path !== null && known.includes(path) ? path : invalidField(error);
+        if (field !== null && known.includes(field)) setFieldErrors({ [field]: t('error.fieldInvalid') });
         setFormError(errorMessage(error, t));
         return false;
       } finally {

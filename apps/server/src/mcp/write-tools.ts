@@ -164,6 +164,9 @@ const updateProfileTool = defineTool({
   title: 'Change the profile',
   description:
     'Changes the person\'s profile: displayName, headline (one line, e.g. "Senior Backend Engineer · 8 năm"), bio, and slug (3–30 lowercase letters, digits, single hyphens: the address of the public CV). ' +
+    'headline and bio are the originals, in Vietnamese; headlineTranslations and bioTranslations hold their English and Simplified Chinese versions for the public CV, which shows the language of whoever views it and falls back to the original: ' +
+    'an object with "en" and/or "zh-CN" (no other key); a language given is set, null removes it, a language left out stays; null for the whole object removes every translation. ' +
+    'Translate faithfully when the person asks, e.g. {"headlineTranslations":{"en":"Senior Backend Engineer · 8 years","zh-CN":"高级后端工程师 · 8 年"}}. ' +
     'The cvPublic and show* switches (showBio, showPositions, showAchievements, showSkills, showCertifications, showArt) decide what the public CV shows, cvTheme ("paper" or "ink") its colours and cvIndexable whether search engines may list it; change them only when the person asks to. Only the fields given change.',
   scope: 'read_write',
   annotations: SETS,

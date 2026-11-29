@@ -31,12 +31,18 @@ import {
   type SalaryChangeReason,
   type Skill,
 } from './career-types';
+import type { TranslationLocale } from './translations';
+
+export type TranslationsInput = { readonly [L in TranslationLocale]?: string | null };
 
 export interface ProfileInput {
   readonly slug?: string;
   readonly displayName?: string | null;
   readonly headline?: string | null;
   readonly bio?: string | null;
+  /** Per language: text sets it, null removes it, a language left out stays. */
+  readonly headlineTranslations?: TranslationsInput | null;
+  readonly bioTranslations?: TranslationsInput | null;
   readonly cvPublic?: boolean;
   readonly cvTheme?: CvTheme;
   readonly cvIndexable?: boolean;

@@ -5,7 +5,7 @@
  * the assessment are out of its reach, not merely filtered (public-cv.test.ts checks the imports). Each section
  * appears only when the person switched it on, and nothing at all unless the CV is public.
  */
-import { artJobs, certifications, positionAchievements, positions, profiles, skills, type Db } from '@hanhtrinh/db';
+import { artJobs, certifications, positionAchievements, positions, profiles, readTranslations, skills, type Db, type Translations } from '@hanhtrinh/db';
 import { and, asc, desc, eq, isNotNull } from 'drizzle-orm';
 
 export interface PublicAchievement {
@@ -34,6 +34,9 @@ export interface PublicCv {
   readonly indexable: boolean;
   readonly headline?: string | null;
   readonly bio?: string | null;
+  /** The headline and bio in English and Simplified Chinese, sent with them (bio section on); null when none. */
+  readonly headlineTranslations?: Translations | null;
+  readonly bioTranslations?: Translations | null;
   readonly positions?: readonly PublicPosition[];
   readonly skills?: readonly { readonly name: string; readonly level: number }[];
   readonly certifications?: readonly { readonly name: string; readonly issuer: string | null; readonly issuedOn: string | null }[];
@@ -47,6 +50,8 @@ interface PublicProfileRow {
   readonly displayName: string | null;
   readonly headline: string | null;
   readonly bio: string | null;
+  readonly headlineTranslations: unknown;
+  readonly bioTranslations: unknown;
   readonly showBio: boolean;
   readonly showPositions: boolean;
   readonly showAchievements: boolean;
@@ -66,6 +71,8 @@ async function publicProfile(db: Db, slug: string): Promise<PublicProfileRow | n
       displayName: profiles.displayName,
       headline: profiles.headline,
       bio: profiles.bio,
+      headlineTranslations: profiles.headlineTranslations,
+      bioTranslations: profiles.bioTranslations,
       showBio: profiles.showBio,
       showPositions: profiles.showPositions,
       showAchievements: profiles.showAchievements,
@@ -100,7 +107,16 @@ export async function publicCv(db: Db, slug: string): Promise<PublicCv | null> {
   if (!profile) return null;
   const { accountId } = profile;
   let cv: PublicCv = { slug: profile.slug, displayName: profile.displayName, theme: profile.cvTheme, indexable: profile.cvIndexable };
-  if (profile.showBio) cv = { ...cv, headline: profile.headline, bio: profile.bio };
+  if (profile.showBio) {
+    // Same switch as the original texts; only the known languages leave the database (readTranslations).
+    cv = {
+      ...cv,
+      headline: profile.headline,
+      bio: profile.bio,
+      headlineTranslations: readTranslations(profile.headlineTranslations),
+      bioTranslations: readTranslations(profile.bioTranslations),
+    };
+  }
 
   if (profile.showPositions) {
     const jobs = await db

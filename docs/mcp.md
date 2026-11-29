@@ -100,7 +100,7 @@ nguyên VND ("600 triệu" = `600000000`); `estimated: true` đánh dấu số h
 
 | Tool | Quyền | Đầu vào | Trả về |
 |---|---|---|---|
-| `get_profile_summary` | `read` | không | `profile`, `positions[]` (kèm `industry`, `achievements`, `id`), `incomeSeries[]` (thực tế + mục tiêu), `salarySteps[]`, `skills[]`, `counts` (công việc, kỹ năng, chứng chỉ, nhật ký) |
+| `get_profile_summary` | `read` | không | `profile` (kèm `headlineTranslations`, `bioTranslations`: `{en?, zh-CN?}` hoặc `null`), `positions[]` (kèm `industry`, `achievements`, `id`), `incomeSeries[]` (thực tế + mục tiêu), `salarySteps[]`, `skills[]`, `counts` (công việc, kỹ năng, chứng chỉ, nhật ký) |
 | `compare_income_years` | `read` | `yearA`, `yearB` | `yearA`, `yearB` (hoặc `null`), `changes` (mỗi khoản cả hai năm có: `from`, `to`, `difference`, `percent`), `missingYears` |
 | `search_history` | `read` | `query` (1–200), `limit?` (1–50, mặc định 20) | `{query, total, results[]}`: công việc, dự án/thành tích, nhật ký chứa mọi từ của `query` (không phân biệt hoa thường, bỏ dấu), mới nhất trước |
 | `list_records` | `read` | `kind` (`certifications`/`journal`/`salary_changes`/`income_years`/`goals`), `limit?` (1–200, mặc định 50), `offset?` | `{kind, total, offset, items}`: bản ghi đầy đủ kèm `id` (mục tiêu mọi năm kèm tiến độ, mốc, lịch sử dời) |
@@ -115,7 +115,7 @@ nguyên VND ("600 triệu" = `600000000`); `estimated: true` đánh dấu số h
 | `update_certification` | `read_write` | `id`, `name?`, `issuer?`, `issuedOn?` | `{certification}` |
 | `add_journal_entry` | `read_write` | `happenedOn`, `content`, `tags?` | `{journalEntry}` |
 | `update_journal_entry` | `read_write` | `id`, `happenedOn?`, `content?`, `tags?` (thay cả danh sách) | `{journalEntry}` |
-| `update_profile` | `read_write` | `displayName`, `headline`, `bio`, `slug`, `cvPublic`, `showBio`, `showPositions`, `showAchievements`, `showSkills`, `showCertifications`, `showArt`, `cvTheme` (`paper`/`ink`), `cvIndexable` (đều tuỳ chọn) | `{profile}` |
+| `update_profile` | `read_write` | `displayName`, `headline`, `bio`, `headlineTranslations`, `bioTranslations`, `slug`, `cvPublic`, `showBio`, `showPositions`, `showAchievements`, `showSkills`, `showCertifications`, `showArt`, `cvTheme` (`paper`/`ink`), `cvIndexable` (đều tuỳ chọn). `headlineTranslations`/`bioTranslations`: object chỉ khoá `en`, `zh-CN` (bản dịch cho CV công khai, [`public-cv.md`](public-cv.md)); chuỗi thì đặt, `null` xoá một ngôn ngữ, ngôn ngữ không nêu giữ nguyên, `null` cả object xoá hết; khoá khác bị từ chối | `{profile}` |
 | `get_plan_progress` | `read` | không | kế hoạch (giờ Việt Nam, như `GET /api/plan`): `today`, `year`, `thisYear[]` (mục tiêu năm nay kèm `progress` 0–1, `achieved`, mốc), `nextYears[]` (mục tiêu các năm sau, năm gần trước, kèm tiến độ và mốc), `upcoming[]` (mốc chưa xong của mọi mục tiêu đến hạn trong 30 ngày), `goalCount`, `achievedCount` |
 | `upsert_goal` | `read_write` | `id?`, `horizon` (1/3/5), `targetYear`, `title`, `kind` + tiêu chí của loại (`income`: `incomeField` `net`/`gross`, `incomeThreshold`; `position`: `positionTitle`; `skill`: `skillName`, `skillLevel`; `other`: không), `description?`, `milestones?` (≤ 20, mỗi mốc `title`, `dueOn`) | thêm hoặc sửa theo `id`, rồi thêm các mốc; `{goal, action}` |
 | `upsert_milestone` | `read_write` | thêm: `goalId`, `title`, `dueOn`, `status?`, `note?`; sửa: `id` + trường bất kỳ (không `goalId`) | `{milestone, action}` |

@@ -1,5 +1,6 @@
 /**
- * The public CV `/@slug`, for anyone, signed in or not: name, headline and bio, the jobs newest first on a timeline
+ * The public CV `/@slug`, for anyone, signed in or not: name, headline and bio (in the viewer's language when the
+ * owner translated them, else the original), the jobs newest first on a timeline
  * with their pictures and achievements, then skills and certifications. Only the sections the JSON carries show;
  * there is no money, goal or journal on it because the server never sends any. The owner's theme (paper or ink)
  * sits on the page root. Printing (the "Tải PDF" button, or opening `?print=1`) gives a plain one-column version
@@ -11,6 +12,7 @@ import { ApiError } from '../api';
 import { getPublicCv } from '../career/career-api';
 import type { PublicCv, PublicPosition } from '../career/career-types';
 import { formatDate, yearOf } from '../career/format-date';
+import { localized } from '../career/translations';
 import { LoadState } from '../components/career-page';
 import { TimelineVisual } from '../dashboard/timeline-visual';
 import { useI18n } from '../i18n';
@@ -125,8 +127,10 @@ function CvSection({ id, index, title, children }: { readonly id: string; readon
   );
 }
 
-function CvBody({ cv }: { readonly cv: PublicCv }): ReactNode {
-  const { t } = useI18n();
+function CvBody({ cv: sent }: { readonly cv: PublicCv }): ReactNode {
+  const { t, locale } = useI18n();
+  // Headline and bio in the viewer's language when the owner translated them, else the original.
+  const cv: PublicCv = { ...sent, headline: localized(sent.headline, sent.headlineTranslations, locale), bio: localized(sent.bio, sent.bioTranslations, locale) };
   const name = cv.displayName ?? cv.slug;
   const url = publicCvUrl(cv.slug);
   const { positions, skills, certifications } = cv;
