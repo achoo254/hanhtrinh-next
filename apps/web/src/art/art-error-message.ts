@@ -49,6 +49,9 @@ const FAILURE_KEYS = {
   'ai-key-rejected': 'art.failed.ai-key-rejected',
   'ai-quota': 'art.failed.ai-quota',
   'ai-refused': 'art.failed.ai-refused',
+  'ai-bad-request': 'art.failed.ai-bad-request',
+  'ai-timeout': 'art.failed.ai-timeout',
+  'ai-bad-response': 'art.failed.ai-bad-response',
   'ai-key-missing': 'art.failed.ai-key-missing',
   'pc-not-allowed': 'art.failed.pc-not-allowed',
 } as const;

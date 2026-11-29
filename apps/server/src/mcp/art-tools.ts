@@ -99,7 +99,8 @@ const getArtworkStatus = defineTool({
   description:
     'Who draws the pictures (engine: "pc", "openai", "gemini" or "none"), whether the person added their own AI key (hasKey, provider, last4; the key itself is never shown), ' +
     'whether a portrait is uploaded, the PC quota used this month and year, and the latest jobs with their status (pending, working, done, failed) and, for a failed one, why ' +
-    '(ai-key-rejected: the key was refused, ai-quota: their AI account is out of credit or rate-limited, ai-refused: the service would not draw it).',
+    '(ai-key-rejected: the key was refused, ai-quota: their AI account is out of credit or rate-limited, ai-refused: the service would not draw it, ' +
+    'ai-bad-request: the service would not take the request, ai-timeout or ai-bad-response: no usable picture came back and the service may have charged them, so they should check their AI account before asking again).',
   scope: 'read',
   annotations: READ_ONLY,
   input: z.strictObject({}),

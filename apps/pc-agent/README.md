@@ -17,7 +17,10 @@ lên. Server không bao giờ gọi vào PC; PC tắt thì job nằm chờ. Hợ
   thư mục là đường dẫn tuyệt đối cố định `C:\AI\ComfyUI_windows_portable\ComfyUI\output\artgen` và `...\ComfyUI\input`;
   chỉ xoá từng file thường bằng `unlink` (không symlink, không thư mục, không xoá đệ quy hay theo mẫu), file khác
   trong thư mục (của công cụ khác dùng cùng tiền tố) không bị đụng. Mỗi file xoá ghi một dòng `đã xoá <đường dẫn>`;
-  xoá lỗi chỉ ghi log, job vẫn xong. Job hỏng, lease-lost hay tải kết quả lỗi thì không xoá gì.
+  xoá lỗi chỉ ghi log, job vẫn xong.
+- Job hỏng (kể cả tải kết quả lỗi) cũng xoá ảnh đầu vào của nó và các file kết quả mà `/history` của prompt đã liệt kê
+  lúc đó; job mất lease (`lease-lost`) chỉ xoá ảnh đầu vào (tên có số lần claim, lần claim khác không dùng tới), không
+  đụng output. ComfyUI chưa trả tên ảnh đầu vào (upload hỏng) thì không xoá gì. Cùng các kiểm tra an toàn ở trên.
 - Heartbeat mỗi 5 phút khi đang vẽ. Server trả `409 lease-lost` thì bỏ việc, dừng prompt trong ComfyUI, không gửi kết
   quả. Hỏng thì gửi `/fail` với một dòng lỗi ngắn (giai đoạn + loại lỗi, không có prompt hay dữ liệu người dùng; chi
   tiết chỉ ghi vào log trên PC). Mỗi lúc một job.

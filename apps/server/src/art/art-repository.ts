@@ -10,13 +10,13 @@ import type { ImageType } from './art-files';
 import { drawingEngine, type AiKeyInfo, type DrawingEngine } from './ai-keys';
 import { clipPrompt, positionPrompt, scenePrompt, yearPrompt } from './art-prompts';
 import { checkOwnKeyRate, checkPcQuota, pcQuota, type PcQuota } from './art-quota';
-import { latestImageOfYear, profileOf, type ArtContext, type ArtEngine, type ArtJobRow, type ArtJobStatus, type ArtKind } from './art-store';
+import { latestImageOfYear, lockArtRequests, profileOf, type ArtContext, type ArtEngine, type ArtJobRow, type ArtJobStatus, type ArtKind } from './art-store';
 
 /** Jobs listed to the person. */
 const LISTED_JOBS = 100;
 
 /** Why a job failed, said to the person; anything else a drawer reported stays internal. */
-const PUBLIC_FAILURES = new Set(['ai-key-rejected', 'ai-quota', 'ai-refused', 'ai-error', 'ai-key-missing', 'pc-not-allowed', 'input-missing']);
+const PUBLIC_FAILURES = new Set(['ai-key-rejected', 'ai-quota', 'ai-refused', 'ai-bad-request', 'ai-timeout', 'ai-bad-response', 'ai-error', 'ai-key-missing', 'pc-not-allowed', 'input-missing']);
 
 /** What a person asks to be drawn. */
 export type ArtRequest =
@@ -163,15 +163,19 @@ export async function requestArt(ctx: ArtContext, request: ArtRequest, now: Date
     const profile = await profileOf(db, accountId);
     if (profile?.portraitMime == null && profile?.referenceMime == null) throw new HttpError(409, 'portrait-required');
   }
-  if (engine === 'pc') await checkPcQuota(db, accountId, request.kind, now);
-  else await checkOwnKeyRate(db, accountId, now);
-
   try {
-    const [row] = await db
-      .insert(artJobs)
-      .values({ accountId, kind: request.kind, engine, positionId: request.positionId ?? null, year: request.year ?? null, status: 'pending', prompt, seed: randomSeed(), createdAt: now })
-      .returning();
-    if (!row) throw new Error('art job insert returned no row');
+    // The count and the insert under one per-account lock: two requests at once cannot both take the last place.
+    const row = await db.transaction(async (tx) => {
+      await lockArtRequests(tx, accountId);
+      if (engine === 'pc') await checkPcQuota(tx, accountId, request.kind, now);
+      else await checkOwnKeyRate(tx, accountId, now);
+      const [inserted] = await tx
+        .insert(artJobs)
+        .values({ accountId, kind: request.kind, engine, positionId: request.positionId ?? null, year: request.year ?? null, status: 'pending', prompt, seed: randomSeed(), createdAt: now })
+        .returning();
+      if (!inserted) throw new Error('art job insert returned no row');
+      return inserted;
+    });
     return jobInfo(row);
   } catch (error) {
     if (isUniqueViolation(error)) throw new HttpError(409, 'art-job-pending');

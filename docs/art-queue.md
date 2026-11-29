@@ -39,11 +39,16 @@ số (tiền, số điện thoại) và tên công ty. Thu nhập và tên công
 | `pending` | Chờ agent |
 | `working` | Agent đã claim, có hạn thuê `leaseUntil` (15 phút, gia hạn bằng heartbeat) |
 | `done` | Có kết quả; kết quả mới của cùng chủ đề (vẽ lại hay tải lên) thay kết quả cũ |
-| `failed` | Hỏng 3 lần (agent báo lỗi hoặc hết hạn thuê), hoặc hỏng hẳn ngay với mã rõ (xem worker AI); không tính vào hạn mức |
+| `failed` | Hỏng 3 lần (agent báo lỗi hoặc hết hạn thuê; job `openai`/`gemini` hết hạn thuê: 2 lần), hoặc hỏng hẳn ngay với mã rõ (xem worker AI); không tính vào hạn mức |
 | `replaced` | Từng `done`, bị kết quả mới hơn của cùng chủ đề thay: file đã xoá, dòng giữ lại để hạn mức PC vẫn đếm lần vẽ đó; không hiện trong `GET /api/art` |
 
-Hết hạn thuê mà chưa có kết quả (PC tắt, agent chết) thì lần claim kế tiếp đưa job về `pending`, hoặc `failed` khi đã
-đủ 3 lần.
+Hết hạn thuê mà chưa có kết quả (PC tắt, agent chết) thì lần claim kế tiếp đưa job về `pending`, hoặc `failed` với
+`lease-expired` khi đã đủ 3 lần. Job `openai`/`gemini` chỉ được lấy lại một lần (`failed` khi đủ 2 lần): server dừng
+giữa lúc vẽ thì dịch vụ có thể đã vẽ và tính tiền khoá của người dùng.
+
+Hai kết quả cùng chủ đề (vẽ xong hay tải lên) được lưu lần lượt dưới khoá `pg_advisory_xact_lock` theo (tài khoản, loại,
+công việc hay năm), nên kết quả sau luôn thay kết quả trước. Bước đếm hạn mức (hay giới hạn tốc độ) và tạo job chạy
+trong một giao dịch dưới khoá theo tài khoản, nên hai yêu cầu cùng lúc không cùng lấy được chỗ cuối.
 
 ## Hạn mức
 
@@ -70,7 +75,9 @@ web; MCP chỉ xoá được.
 
 Chạy trong tiến trình server (`apps/server/src/art/ai-art-worker.ts`, như job nhắc nhở), cứ 15 giây một lượt, mỗi lượt
 lấy tối đa 2 job `openai`/`gemini` `pending` bằng `FOR UPDATE SKIP LOCKED` với hạn thuê 5 phút (một lần vẽ tối đa
-180 giây), nên server dừng giữa chừng thì job quay lại hàng đợi rồi hỏng sau 3 lần, không kẹt. Ảnh đầu vào giống PC
+180 giây), nên server dừng giữa chừng thì job quay lại hàng đợi một lần rồi hỏng (`lease-expired`), không kẹt. Một
+lượt chỉ kết thúc khi mọi job của nó đã xong (`Promise.allSettled`), kể cả khi một job ném lỗi, nên không có hai lượt
+chạy chồng nhau. Ảnh đầu vào giống PC
 (ảnh nhân vật, không có thì chân dung), cùng lời nhắc; kết quả lưu như job PC (ảnh đầu tiên thành ảnh nhân vật).
 
 | Dịch vụ | Gọi | Model (hằng số trong `ai-image-providers.ts`) |
@@ -78,17 +85,26 @@ lấy tối đa 2 job `openai`/`gemini` `pending` bằng `FOR UPDATE SKIP LOCKED
 | OpenAI | `POST https://api.openai.com/v1/images/edits` (JSON, ảnh đầu vào là data URL base64), `size` `1024x640`, `quality` `medium`, `output_format` `webp`; [tài liệu](https://developers.openai.com/api/reference/resources/images/methods/edit) | `gpt-image-2.5-sunburst` |
 | Gemini | `POST https://generativelanguage.googleapis.com/v1beta/interactions` (Interactions API, `Api-Revision: 2026-05-20`), `response_format` ảnh PNG `16:9` `1K` (không có 16:10), `store: false`; [tài liệu](https://ai.google.dev/gemini-api/docs/image-generation), [API](https://ai.google.dev/api/interactions-api) | `gemini-nano-banana-2.1` |
 
-Phản hồi đọc tối đa 32 MB; chỉ nhận ảnh PNG, JPEG, WebP (kiểm byte đầu). Lỗi:
+Phản hồi đọc tối đa 32 MB; chỉ nhận ảnh PNG, JPEG, WebP (kiểm byte đầu). Mỗi lần gọi có thể tính tiền khoá của người
+dùng, nên chỉ thử lại khi chắc dịch vụ chưa vẽ: chưa nhận được phản hồi nào (không kết nối được, mất kết nối trước khi
+có phản hồi) hoặc 5xx. Lỗi:
 
 | Mã lỗi của job | Khi | Thử lại |
 |---|---|---|
 | `ai-key-rejected` | 401/403 (Gemini: 400 `API_KEY_INVALID`) | Không, `failed` ngay |
 | `ai-quota` | 429 (hết hạn mức hay hết tiền) | Không |
 | `ai-refused` | Dịch vụ chặn nội dung (OpenAI 400 an toàn; Gemini trả lời xong mà không có ảnh) | Không |
+| `ai-bad-request` | 4xx khác (400, 404, 422…): gửi lại vẫn bị từ chối | Không |
+| `ai-timeout` | Đã gửi yêu cầu mà quá 180 giây chưa nhận đủ phản hồi (có thể đã bị tính tiền) | Không |
+| `ai-bad-response` | Phản hồi bị cắt giữa chừng, quá 32 MB, hay không có ảnh dùng được (có thể đã bị tính tiền) | Không |
 | `ai-key-missing` | Khoá bị xoá, hay đổi sang dịch vụ khác, sau khi xếp job | Không |
-| `ai-error` | Mạng, hết giờ, 5xx, phản hồi không có ảnh dùng được | Có, tới 3 lần |
+| `ai-error` | Chưa nhận được phản hồi (lỗi mạng trước phản hồi) hoặc 5xx | Có, tới 3 lần |
 
-`GET /api/art` trả `error` của job `failed` (chỉ các mã trên, `pc-not-allowed`, `input-missing`); web nói lý do.
+Ảnh đã vẽ mà server không lưu được thì job hỏng hẳn (`store-failed`, không vẽ lại để khỏi tính tiền hai lần). Khi lưu
+khoá, mọi lỗi khác 401/403/429 (kể cả phản hồi bị cắt giữa chừng) là 502 `ai-key-check-failed`.
+
+`GET /api/art` trả `error` của job `failed` (chỉ các mã trên, `pc-not-allowed`, `input-missing`); web nói lý do bằng
+ba ngôn ngữ (với `ai-timeout`, `ai-bad-response` thì nhắc xem tài khoản AI trước khi vẽ lại).
 
 ## API của người dùng (phiên đăng nhập)
 
@@ -112,7 +128,9 @@ Lỗi của `POST /api/art/jobs`: 409 `portrait-required` (chưa có chân dung 
 ## API của agent (`Authorization: Bearer <AGENT_TOKEN>`)
 
 `AGENT_TOKEN` (≥ 32 ký tự) đặt trong env của server; chưa đặt thì các route này trả 503 `agent-disabled`. Token sai trả
-401. Mọi route trả `Cache-Control: no-store`.
+401. Mọi route trả `Cache-Control: no-store`. Token agent chỉ chạm được job engine `pc` của tài khoản trong
+`ART_PC_ACCOUNT_IDS`: với job khác (job `openai`/`gemini` worker AI đang vẽ, job `pc` của tài khoản đã ra khỏi danh
+sách), `inputs` trả 404 và `heartbeat`, `result`, `fail` trả 409 `lease-lost`.
 
 ### `POST /api/agent/claim`
 
@@ -166,6 +184,7 @@ Chạy như service thứ ba của `tools/ai-tray` trong workspace `hoandat-app`
   đang bận việc khác thì không claim, job nằm chờ;
 - tải ảnh đầu vào lên ComfyUI (`/upload/image`), chạy workflow, đợi `/history`, tải kết quả lên server;
 - tải kết quả thành công thì xoá file kết quả của chính prompt trong `ComfyUI\output\artgen` và ảnh đầu vào vừa upload
-  trong `ComfyUI\input` (thư mục cố định, đúng tên ComfyUI trả về; chi tiết ở README của agent); job hỏng thì giữ;
+  trong `ComfyUI\input` (thư mục cố định, đúng tên ComfyUI trả về; chi tiết ở README của agent). Job hỏng cũng xoá ảnh
+  đầu vào, và file kết quả nào `/history` của prompt đã liệt kê; mất lease (`lease-lost`) chỉ xoá ảnh đầu vào;
 - gửi heartbeat mỗi 5 phút khi đang vẽ;
 - trả lời `GET http://127.0.0.1:8190/health` cho tray (trạng thái, lần kéo cuối, job đang làm).

@@ -1,7 +1,7 @@
 /** The OpenAI and Gemini adapters against the fake services: request shape, the picture read back, failure codes. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FAKE_KEYS, FAKE_PICTURE, startFakeImageServer, type FakeImageServer } from './ai-image-fake-server';
-import { AiProviderError, checkAiKey, drawWithAiKey, GEMINI_IMAGE_MODEL, OPENAI_IMAGE_MODEL, type AiFailureCode, type AiProvider } from './ai-image-providers';
+import { AI_FAILURE_CODES, AiProviderError, checkAiKey, drawWithAiKey, GEMINI_IMAGE_MODEL, isRetryableAiFailure, OPENAI_IMAGE_MODEL, type AiFailureCode, type AiProvider } from './ai-image-providers';
 
 let fake: FakeImageServer;
 const reference = { bytes: Buffer.from(FAKE_PICTURE), mediaType: 'image/png' as const };
@@ -50,8 +50,14 @@ describe('drawing', () => {
     ['gemini', FAKE_KEYS.broke, 'ai-quota'],
     ['openai', FAKE_KEYS.prude, 'ai-refused'],
     ['gemini', FAKE_KEYS.prude, 'ai-refused'],
-    ['openai', FAKE_KEYS.huge, 'ai-error'],
-    ['openai', FAKE_KEYS.text, 'ai-error'],
+    ['openai', FAKE_KEYS.huge, 'ai-bad-response'],
+    ['openai', FAKE_KEYS.text, 'ai-bad-response'],
+    ['openai', FAKE_KEYS.cut, 'ai-bad-response'],
+    ['gemini', FAKE_KEYS.cut, 'ai-bad-response'],
+    ['openai', FAKE_KEYS.odd, 'ai-bad-request'],
+    ['gemini', FAKE_KEYS.odd, 'ai-bad-request'],
+    ['openai', FAKE_KEYS.flaky, 'ai-error'],
+    ['gemini', FAKE_KEYS.flaky, 'ai-error'],
   ])('%s with %s fails as %s, naming neither the key nor the service text', async (provider, key, code) => {
     const result = await failure(() => drawWithAiKey(fake.apis, provider, key, reference, 'p'));
     expect(result.code).toBe(code);
@@ -64,6 +70,16 @@ describe('drawing', () => {
     const down = { openai: 'http://127.0.0.1:9/v1', gemini: 'http://127.0.0.1:9/v1beta' };
     expect((await failure(() => drawWithAiKey(down, 'openai', FAKE_KEYS.good, reference, 'p'))).code).toBe('ai-error');
   });
+
+  it('fails as ai-timeout when the answer does not come in time after the request went out', async () => {
+    expect((await failure(() => drawWithAiKey(fake.apis, 'openai', FAKE_KEYS.slow, reference, 'p', 200))).code).toBe('ai-timeout');
+    expect((await failure(() => drawWithAiKey(fake.apis, 'gemini', FAKE_KEYS.slow, reference, 'p', 200))).code).toBe('ai-timeout');
+    expect(fake.calls.at(-1)?.path).toBe('/gemini/interactions');
+  });
+
+  it('retries only a failure where the service surely did not draw: no answer at all, or a 5xx', () => {
+    expect(AI_FAILURE_CODES.filter(isRetryableAiFailure)).toEqual(['ai-error']);
+  });
 });
 
 describe('checking a key', () => {
@@ -73,5 +89,9 @@ describe('checking a key', () => {
     await expect(checkAiKey(fake.apis, 'gemini', FAKE_KEYS.good)).resolves.toBeUndefined();
     expect(fake.calls.at(-1)?.path).toBe('/gemini/models');
     expect((await failure(() => checkAiKey(fake.apis, 'gemini', FAKE_KEYS.bad))).code).toBe('ai-key-rejected');
+  });
+
+  it('turns an answer cut off midway into an AiProviderError, not a crash', async () => {
+    expect((await failure(() => checkAiKey(fake.apis, 'openai', FAKE_KEYS.cut))).code).toBe('ai-bad-response');
   });
 });

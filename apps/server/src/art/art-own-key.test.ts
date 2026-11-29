@@ -9,10 +9,12 @@ import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createToken } from '../mcp/personal-tokens';
 import { apiRequest, ORIGIN, startTestApp, type TestApp } from '../test-support';
+import { inputSignature } from './agent-routes';
 import { runAiArtWorker } from './ai-art-worker';
 import { FAKE_KEYS, FAKE_PICTURE, startFakeImageServer, type FakeImageServer } from './ai-image-fake-server';
 import { openAiKey } from './ai-keys';
 import { ArtFiles } from './art-files';
+import { MONTHLY_IMAGE_LIMIT } from './art-store';
 
 const AGENT_TOKEN = 'agent-'.padEnd(48, 'y');
 const PNG = FAKE_PICTURE;
@@ -114,7 +116,57 @@ describe('who draws', () => {
   });
 });
 
+describe('the PC quota', () => {
+  it('lets only one of two requests at once take the last place of the month', async () => {
+    await uploadPortrait(owner.cookie);
+    const now = new Date();
+    await app.handle.db.insert(artJobs).values(
+      Array.from({ length: MONTHLY_IMAGE_LIMIT - 1 }, (_, i) => ({ accountId: owner.accountId, kind: 'image' as const, year: 1990 + i, status: 'done' as const, prompt: 'p', seed: 1, createdAt: now })),
+    );
+    const both = await Promise.all([2001, 2002].map((year) => apiRequest(app, owner.cookie, 'POST', '/api/art/jobs', { kind: 'image', year })));
+    expect(both.map((res) => res.status).sort()).toEqual([201, 429]);
+  });
+});
+
+describe('the agent token', () => {
+  const agent = (path: string) => app.http().post(path).set('Authorization', `Bearer ${AGENT_TOKEN}`);
+
+  it('cannot read, extend, hand in or fail a job the AI worker holds', async () => {
+    await uploadPortrait(bob.cookie);
+    await saveKey(bob.cookie, 'openai', FAKE_KEYS.good);
+    const { id } = (await apiRequest(app, bob.cookie, 'POST', '/api/art/jobs', { kind: 'image', year: 2021 })).body as { id: string };
+    // Held by the AI worker, under a live lease.
+    await app.handle.db.update(artJobs).set({ status: 'working', attempts: 1, leaseUntil: new Date(Date.now() + 60_000) }).where(eq(artJobs.id, id));
+
+    expect((await agent(`/api/agent/jobs/${id}/heartbeat?attempt=1`)).body).toEqual({ error: 'lease-lost' });
+    const result = await agent(`/api/agent/jobs/${id}/result?attempt=1`).set('Content-Type', 'image/png').send(PNG);
+    expect(result.status).toBe(409);
+    expect((await agent(`/api/agent/jobs/${id}/fail?attempt=1`).send({ error: 'boom' })).status).toBe(409);
+    const exp = Date.now() + 60_000;
+    const input = await app.http().get(`/api/agent/inputs/${id}?attempt=1&exp=${exp}&sig=${inputSignature(AGENT_TOKEN, id, 1, exp)}`);
+    expect(input.status).toBe(404);
+    expect(await app.handle.db.select().from(artJobs).where(eq(artJobs.id, id))).toMatchObject([{ status: 'working', attempts: 1, error: null, resultMime: null }]);
+  });
+
+  it('cannot touch a pc job of an account the PC no longer draws for', async () => {
+    const [row] = await app.handle.db
+      .insert(artJobs)
+      .values({ accountId: bob.accountId, kind: 'image', year: 2019, status: 'working', attempts: 1, leaseUntil: new Date(Date.now() + 60_000), prompt: 'p', seed: 1, createdAt: new Date() })
+      .returning();
+    if (!row) throw new Error('no job row');
+    expect((await agent(`/api/agent/jobs/${row.id}/heartbeat?attempt=1`)).status).toBe(409);
+    expect((await agent(`/api/agent/jobs/${row.id}/fail?attempt=1`).send({ error: 'boom' })).status).toBe(409);
+  });
+});
+
 describe('the own key', () => {
+  it('answers 502 ai-key-check-failed, storing nothing, when the service drops the answer midway', async () => {
+    const res = await saveKey(bob.cookie, 'openai', FAKE_KEYS.cut);
+    expect(res.status).toBe(502);
+    expect(res.body).toEqual({ error: 'ai-key-check-failed', provider: 'openai' });
+    expect(await app.handle.db.select().from(artAiKeys)).toHaveLength(0);
+  });
+
   it('is checked with the service, stored sealed, and never shown back', async () => {
     const refused = await saveKey(bob.cookie, 'openai', FAKE_KEYS.bad);
     expect(refused.status).toBe(422);
@@ -182,6 +234,84 @@ describe('the AI worker', () => {
     expect((await overviewOf(bob.cookie)).jobs[0]).toMatchObject({ status: 'failed', error: code, attempts: 1 });
   });
 
+  /** Bob's job drawn with `key`, the key swapped in after it was checked (the fake refuses nothing on /models). */
+  async function bobJobWithKey(key: string, year = 2021): Promise<string> {
+    await uploadPortrait(bob.cookie);
+    await saveKey(bob.cookie, 'openai', FAKE_KEYS.good);
+    await app.handle.db.update(artAiKeys).set({ keySealed: secrets.encrypt(bob.accountId, { table: 'art_ai_keys', column: 'key_sealed' }, key) }).where(eq(artAiKeys.accountId, bob.accountId));
+    return ((await apiRequest(app, bob.cookie, 'POST', '/api/art/jobs', { kind: 'image', year })).body as { id: string }).id;
+  }
+  const jobRow = async (id: string) => (await app.handle.db.select().from(artJobs).where(eq(artJobs.id, id)))[0];
+  const drawCalls = (): number => fake.calls.filter((call) => call.path.endsWith('/images/edits')).length;
+
+  it.each([
+    [FAKE_KEYS.odd, 'ai-bad-request'],
+    [FAKE_KEYS.cut, 'ai-bad-response'],
+  ])('does not ask again when the service answered with key %s (%s): it may have charged already', async (key, code) => {
+    const id = await bobJobWithKey(key);
+    const before = drawCalls();
+    expect(await work()).toEqual({ done: 0, failed: 1 });
+    expect(await work()).toEqual({ done: 0, failed: 0 });
+    expect(drawCalls() - before).toBe(1);
+    expect(await jobRow(id)).toMatchObject({ status: 'failed', error: code, attempts: 1 });
+    expect((await overviewOf(bob.cookie)).jobs[0]).toMatchObject({ status: 'failed', error: code });
+  });
+
+  it('does not ask again after a timeout once the request went out', async () => {
+    const id = await bobJobWithKey(FAKE_KEYS.slow);
+    const before = drawCalls();
+    expect(await runAiArtWorker({ db: app.handle.db, files, secrets, apis: fake.apis, drawTimeoutMs: 200 })).toEqual({ done: 0, failed: 1 });
+    expect(await work()).toEqual({ done: 0, failed: 0 });
+    expect(drawCalls() - before).toBe(1);
+    expect(await jobRow(id)).toMatchObject({ status: 'failed', error: 'ai-timeout', attempts: 1 });
+  });
+
+  it('asks again after a 5xx, up to the last attempt', async () => {
+    const id = await bobJobWithKey(FAKE_KEYS.flaky);
+    const before = drawCalls();
+    await work();
+    expect(await jobRow(id)).toMatchObject({ status: 'pending', error: 'ai-error', attempts: 1 });
+    await work();
+    await work();
+    expect(await work()).toEqual({ done: 0, failed: 0 });
+    expect(drawCalls() - before).toBe(3);
+    expect(await jobRow(id)).toMatchObject({ status: 'failed', error: 'ai-error', attempts: 3 });
+  });
+
+  it('takes a job back once after its lease ran out mid-drawing, then gives it up', async () => {
+    const id = await bobJobWithKey(FAKE_KEYS.good);
+    // The server stopped mid-drawing, twice: the claim is left working with its lease in the past.
+    await app.handle.db.update(artJobs).set({ status: 'working', attempts: 1, leaseUntil: new Date(Date.now() - 1000) }).where(eq(artJobs.id, id));
+    expect(await work()).toEqual({ done: 1, failed: 0 });
+    expect(await jobRow(id)).toMatchObject({ status: 'done', attempts: 2 });
+
+    const second = await bobJobWithKey(FAKE_KEYS.good, 2020);
+    await app.handle.db.update(artJobs).set({ status: 'working', attempts: 2, leaseUntil: new Date(Date.now() - 1000) }).where(eq(artJobs.id, second));
+    const before = drawCalls();
+    expect(await work()).toEqual({ done: 0, failed: 0 });
+    expect(drawCalls()).toBe(before);
+    expect(await jobRow(second)).toMatchObject({ status: 'failed', error: 'lease-expired', attempts: 2 });
+  });
+
+  it('settles every drawing of a pass before it returns, even when one of them throws', async () => {
+    await bobJobWithKey(FAKE_KEYS.slow);
+    await uploadPortrait(carol.cookie);
+    await saveKey(carol.cookie, 'gemini', FAKE_KEYS.good);
+    await apiRequest(app, carol.cookie, 'POST', '/api/art/jobs', { kind: 'image', year: 2021 });
+    // Carol's portrait is found when her job is claimed, then the disk fails when the worker reads it again.
+    let carolLookups = 0;
+    const brittle = new (class extends ArtFiles {
+      override portraitPath(accountId: string): string {
+        if (accountId === carol.accountId && ++carolLookups === 2) throw new Error('disk gone');
+        return super.portraitPath(accountId);
+      }
+    })(app.config.artDir);
+    const run = await runAiArtWorker({ db: app.handle.db, files: brittle, secrets, apis: fake.apis, drawTimeoutMs: 300 });
+    expect(run).toEqual({ done: 0, failed: 2 });
+    // Bob's slow drawing had finished (timed out) by then: nothing of the pass is still running.
+    expect((await overviewOf(bob.cookie)).jobs[0]).toMatchObject({ status: 'failed', error: 'ai-timeout' });
+  });
+
   it('fails a waiting job whose key was deleted', async () => {
     await uploadPortrait(bob.cookie);
     await saveKey(bob.cookie, 'openai', FAKE_KEYS.good);
@@ -216,6 +346,14 @@ describe('uploading a picture', () => {
     const file = await apiRequest(app, carol.cookie, 'GET', `/api/art/files/${(second.body as { id: string }).id}`);
     expect(file.status).toBe(200);
     expect(file.headers['content-type']).toBe('image/png');
+  });
+
+  it('keeps exactly one picture of a subject when two uploads of it land together', async () => {
+    const positionId = await addPosition(carol.cookie, 'Giáo viên');
+    const both = await Promise.all([upload(carol.cookie, { positionId }), upload(carol.cookie, { positionId })]);
+    expect(both.map((res) => res.status)).toEqual([201, 201]);
+    const done = (await overviewOf(carol.cookie)).jobs.filter((job) => job.positionId === positionId);
+    expect(done).toHaveLength(1);
   });
 
   it('refuses a file that is not a picture, another account\'s job, and a form without a subject', async () => {

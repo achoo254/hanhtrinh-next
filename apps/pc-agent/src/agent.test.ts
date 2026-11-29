@@ -371,10 +371,50 @@ describe('Agent cleanup of ComfyUI files', () => {
     expect(await readdir(dirs.inputDir)).toEqual([]);
   });
 
-  it('keeps every file when the result upload fails', async () => {
+  it('deletes the input and the outputs its /history lists when the job fails after drawing', async () => {
     const dirs = await comfyTree();
     const comfy = await comfyForJob();
     const api = await fakeApi({ job: { id: JOB_ID }, resultStatus: 500 });
+
+    expect(await agentFor(api.url, comfy.url, 60_000, dirs).tick()).toBe('worked');
+
+    expect(paths(api.log)).toContain(`/api/agent/jobs/${JOB_ID}/fail`);
+    expect(await readdir(dirs.outputDir)).toEqual(['klein-edit_00001_.png']);
+    expect(await readdir(dirs.inputDir)).toEqual([]);
+  });
+
+  it('deletes the input, and no output, when ComfyUI refuses the prompt', async () => {
+    const dirs = await comfyTree();
+    const comfy = await fakeComfy({
+      uploaded: { name: INPUT_NAME, subfolder: '' },
+      promptAnswer: { status: 400, body: { error: { type: 'prompt_outputs_failed_validation' }, node_errors: {} } },
+    });
+    const api = await fakeApi({ job: { id: JOB_ID } });
+
+    expect(await agentFor(api.url, comfy.url, 60_000, dirs).tick()).toBe('worked');
+
+    expect(paths(api.log)).toContain(`/api/agent/jobs/${JOB_ID}/fail`);
+    expect(paths(comfy.log)).not.toContain('/history/p1');
+    expect((await readdir(dirs.outputDir)).sort()).toEqual(['klein-edit_00001_.png', 'klein-edit_00627_.png']);
+    expect(await readdir(dirs.inputDir)).toEqual([]);
+  });
+
+  it('deletes only the input when the lease is lost mid-drawing', async () => {
+    const dirs = await comfyTree();
+    const comfy = await fakeComfy({ pollsUntilDone: Number.POSITIVE_INFINITY, uploaded: { name: INPUT_NAME, subfolder: '' } });
+    const api = await fakeApi({ job: { id: JOB_ID }, heartbeatStatus: 409 });
+
+    expect(await agentFor(api.url, comfy.url, 50, dirs).tick()).toBe('worked');
+
+    expect(paths(api.log)).not.toContain(`/api/agent/jobs/${JOB_ID}/fail`);
+    expect((await readdir(dirs.outputDir)).sort()).toEqual(['klein-edit_00001_.png', 'klein-edit_00627_.png']);
+    expect(await readdir(dirs.inputDir)).toEqual([]);
+  });
+
+  it('deletes nothing it was not told the name of when the input upload fails', async () => {
+    const dirs = await comfyTree();
+    const comfy = await fakeComfy({ uploaded: { name: '', subfolder: '' } });
+    const api = await fakeApi({ job: { id: JOB_ID } });
 
     expect(await agentFor(api.url, comfy.url, 60_000, dirs).tick()).toBe('worked');
 

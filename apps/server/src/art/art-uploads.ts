@@ -10,7 +10,7 @@ import { and, eq } from 'drizzle-orm';
 import { HttpError } from '../http-error';
 import type { ImageType } from './art-files';
 import { jobInfo, type ArtJobInfo } from './art-repository';
-import { sameSubject, type ArtContext } from './art-store';
+import { lockSubject, sameSubject, type ArtContext } from './art-store';
 
 export type PictureSubject = { readonly positionId: string; readonly year?: undefined } | { readonly year: number; readonly positionId?: undefined };
 
@@ -23,6 +23,7 @@ export async function saveUploadedPicture(ctx: ArtContext, subject: PictureSubje
   const id = randomUUID();
   await files.write(files.resultPath(accountId, id), bytes);
   const outcome = await db.transaction(async (tx) => {
+    await lockSubject(tx, { accountId, kind: 'image', positionId: subject.positionId ?? null, year: subject.year ?? null });
     const [row] = await tx
       .insert(artJobs)
       .values({

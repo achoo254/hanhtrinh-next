@@ -1,7 +1,8 @@
 // Tests only: a stand-in for OpenAI's and Gemini's image APIs on 127.0.0.1, so no test ever calls the real services.
 // What it answers depends on the key presented: GOOD draws, BAD is refused (401), BROKE is out of quota (429), PRUDE
 // declines to draw (OpenAI's moderation 400, Gemini's completed answer without a picture), HUGE answers past the size
-// limit, TEXT answers a "picture" that is not one.
+// limit, TEXT answers a "picture" that is not one, FLAKY fails with a 500, ODD gets a plain 400 (a request the service
+// will not take), SLOW never answers, CUT starts a 200 answer and drops the connection midway.
 import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { AiImageApis } from '../config';
@@ -13,6 +14,10 @@ export const FAKE_KEYS = {
   prude: 'sk-prude-0123456789abcdefghi',
   huge: 'sk-huge-0123456789abcdefghij',
   text: 'sk-text-0123456789abcdefghij',
+  flaky: 'sk-flaky-0123456789abcdefghi',
+  odd: 'sk-odd-0123456789abcdefghijk',
+  slow: 'sk-slow-0123456789abcdefghij',
+  cut: 'sk-cut-0123456789abcdefghijk',
 } as const;
 
 export const FAKE_PICTURE = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 7)]);
@@ -53,6 +58,15 @@ export async function startFakeImageServer(): Promise<FakeImageServer> {
         if (gemini) return send(400, { error: { code: 400, status: 'INVALID_ARGUMENT', message: 'API key not valid.', details: [{ reason: 'API_KEY_INVALID' }] } });
         return send(401, { error: { message: `Incorrect API key provided: ${key.slice(0, 5)}****${key.slice(-4)}`, code: 'invalid_api_key' } });
       }
+      if (key === FAKE_KEYS.slow) return; // held open until the client gives up or the server closes
+      if (key === FAKE_KEYS.cut) {
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': '100000' });
+        res.write('{"data":[{"b64_json":"');
+        setTimeout(() => res.destroy(), 20);
+        return;
+      }
+      if (key === FAKE_KEYS.flaky) return send(500, { error: { message: 'The server had an error', type: 'server_error' } });
+      if (key === FAKE_KEYS.odd && !path.endsWith('/models')) return send(400, { error: { message: 'Invalid value for size.', type: 'invalid_request_error', code: 'invalid_value' } });
       if (key === FAKE_KEYS.broke) return send(429, { error: { message: 'You exceeded your current quota', code: 'insufficient_quota' } });
       if (path.endsWith('/models')) return send(200, { data: [{ id: 'some-model' }], models: [] });
       const picture = (key === FAKE_KEYS.text ? Buffer.from('not a picture') : FAKE_PICTURE).toString('base64');
@@ -79,6 +93,10 @@ export async function startFakeImageServer(): Promise<FakeImageServer> {
   return {
     apis: { openai: `${base}/openai`, gemini: `${base}/gemini` },
     calls,
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      }),
   };
 }

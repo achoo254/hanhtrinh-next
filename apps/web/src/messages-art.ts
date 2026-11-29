@@ -60,6 +60,9 @@ export const artVi = {
   'art.failed.ai-key-rejected': 'Dịch vụ AI không nhận khoá của bạn. Đổi khoá ở trang Hồ sơ.',
   'art.failed.ai-quota': 'Tài khoản AI của bạn hết hạn mức hoặc hết tiền.',
   'art.failed.ai-refused': 'Dịch vụ AI từ chối vẽ ảnh này.',
+  'art.failed.ai-bad-request': 'Dịch vụ AI không nhận yêu cầu vẽ này. Thử lại sau, hoặc tự tải ảnh lên.',
+  'art.failed.ai-timeout': 'Dịch vụ AI trả lời quá lâu nên đã dừng chờ. Xem tài khoản AI trước khi vẽ lại vì có thể đã bị tính tiền.',
+  'art.failed.ai-bad-response': 'Dịch vụ AI trả về kết quả không dùng được. Xem tài khoản AI trước khi vẽ lại vì có thể đã bị tính tiền.',
   'art.failed.ai-key-missing': 'Khoá AI đã bị xoá trước khi vẽ.',
   'art.failed.pc-not-allowed': 'Máy của chủ app không vẽ cho tài khoản này. Thêm khoá AI để vẽ.',
 } as const;
@@ -126,6 +129,9 @@ export const artEn: Readonly<Record<ArtKey, string>> = {
   'art.failed.ai-key-rejected': 'The AI service refused your key. Change it on the Profile page.',
   'art.failed.ai-quota': 'Your AI account is out of quota or credit.',
   'art.failed.ai-refused': 'The AI service declined to draw this picture.',
+  'art.failed.ai-bad-request': 'The AI service did not accept this drawing request. Try again later, or upload a picture yourself.',
+  'art.failed.ai-timeout': 'The AI service took too long to answer, so the wait was stopped. Check your AI account before drawing again: it may have been charged.',
+  'art.failed.ai-bad-response': 'The AI service sent back a result that could not be used. Check your AI account before drawing again: it may have been charged.',
   'art.failed.ai-key-missing': 'The AI key was deleted before drawing.',
   'art.failed.pc-not-allowed': "The app owner's machine does not draw for this account. Add an AI key to draw.",
 };
@@ -189,6 +195,9 @@ export const artZhCN: Readonly<Record<ArtKey, string>> = {
   'art.failed.ai-key-rejected': 'AI 服务拒绝了你的密钥，请在个人资料页更换。',
   'art.failed.ai-quota': '你的 AI 账户额度或余额已用完。',
   'art.failed.ai-refused': 'AI 服务拒绝绘制这张插画。',
+  'art.failed.ai-bad-request': 'AI 服务不接受这次绘制请求。请稍后再试，或自己上传图片。',
+  'art.failed.ai-timeout': 'AI 服务响应太慢，已停止等待。重新绘制前请先查看你的 AI 账户，可能已经扣费。',
+  'art.failed.ai-bad-response': 'AI 服务返回的结果无法使用。重新绘制前请先查看你的 AI 账户，可能已经扣费。',
   'art.failed.ai-key-missing': '绘制前 AI 密钥已被删除。',
   'art.failed.pc-not-allowed': '应用作者的机器不为这个账户绘制，请添加 AI 密钥。',
 };

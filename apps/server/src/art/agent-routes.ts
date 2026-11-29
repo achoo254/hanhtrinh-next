@@ -9,7 +9,8 @@
  *   POST /api/agent/jobs/:id/heartbeat?attempt=N       200 {leaseUntil}
  *   POST /api/agent/jobs/:id/result?attempt=N          raw picture or clip body, 204
  *   POST /api/agent/jobs/:id/fail?attempt=N            {error}, 204
- * A claim that is no longer live answers 409 `lease-lost`; without AGENT_TOKEN everything answers 503.
+ * A claim that is no longer live, or a job that is not a `pc` job of ART_PC_ACCOUNT_IDS, answers 409 `lease-lost`
+ * (404 for the input); without AGENT_TOKEN everything answers 503.
  */
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import type { Db } from '@hanhtrinh/db';
@@ -21,7 +22,7 @@ import type { ServerConfig } from '../config';
 import { HttpError } from '../http-error';
 import { isMissing, sniffMediaType, type ArtFiles } from './art-files';
 import { workflowOf } from './art-prompts';
-import { claimNextJob, completeJob, extendLease, failJob, heldJob, jobInput } from './art-job-claims';
+import { claimNextJob, completeJob, extendLease, failJob, heldJob, jobInput, type Drawer } from './art-job-claims';
 import type { ArtJobRow } from './art-store';
 
 /** Largest result accepted: a 5 s clip at 832×480 is a few MB. */
@@ -55,6 +56,8 @@ export function agentRoutes(config: ServerConfig, db: Db, files: ArtFiles, now: 
   const router = express.Router();
   const token = config.agentToken;
   const tokenHash = token ? sha256(token) : null;
+  // The agent token reaches only `pc` jobs of the accounts the PC draws for, never a job the AI worker holds.
+  const pc: Drawer = { kind: 'pc', accounts: config.artPcAccountIds };
 
   router.use('/api/agent', (_req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -70,7 +73,7 @@ export function agentRoutes(config: ServerConfig, db: Db, files: ArtFiles, now: 
     const exp = typeof req.query.exp === 'string' && /^\d{1,15}$/.test(req.query.exp) ? Number(req.query.exp) : 0;
     const sig = typeof req.query.sig === 'string' ? req.query.sig : '';
     if (exp < now().getTime() || !sameText(sig, inputSignature(token, id, attempt, exp))) throw new HttpError(403, 'invalid-signature');
-    const job = await heldJob(db, id, attempt, now());
+    const job = await heldJob(db, pc, id, attempt, now());
     const input = job ? await jobInput(db, files, job) : null;
     if (!input) throw new HttpError(404, 'not-found');
     res.type(input.mediaType);
@@ -116,7 +119,7 @@ export function agentRoutes(config: ServerConfig, db: Db, files: ArtFiles, now: 
   });
 
   router.post('/api/agent/jobs/:id/heartbeat', async (req, res) => {
-    const leaseUntil = await extendLease(db, idParam(req.params.id), attemptParam(req.query.attempt), now());
+    const leaseUntil = await extendLease(db, pc, idParam(req.params.id), attemptParam(req.query.attempt), now());
     if (!leaseUntil) throw new HttpError(409, 'lease-lost');
     res.json({ leaseUntil: leaseUntil.toISOString() });
   });
@@ -137,7 +140,7 @@ export function agentRoutes(config: ServerConfig, db: Db, files: ArtFiles, now: 
       const bytes: unknown = req.body;
       const type = Buffer.isBuffer(bytes) ? sniffMediaType(bytes) : null;
       if (!Buffer.isBuffer(bytes) || !type) throw new HttpError(415, 'unsupported-media');
-      if (!(await completeJob(db, files, id, attempt, bytes, type, now()))) throw new HttpError(409, 'lease-lost');
+      if (!(await completeJob(db, files, pc, id, attempt, bytes, type, now()))) throw new HttpError(409, 'lease-lost');
       console.info('art job done', id, type, `${bytes.length} bytes`);
       res.status(204).end();
     },
@@ -152,7 +155,7 @@ export function agentRoutes(config: ServerConfig, db: Db, files: ArtFiles, now: 
     const id = idParam(String(req.params.id));
     const attempt = attemptParam(req.query.attempt);
     const { error } = parseBody(FailInput, req.body);
-    if (!(await failJob(db, id, attempt, error, now()))) throw new HttpError(409, 'lease-lost');
+    if (!(await failJob(db, pc, id, attempt, error, now()))) throw new HttpError(409, 'lease-lost');
     console.warn('art job failed', id, `attempt ${attempt}`, error);
     res.status(204).end();
   });

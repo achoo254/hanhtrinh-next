@@ -10,7 +10,25 @@ import { artJobs, artProfiles, type Db } from '@hanhtrinh/db';
 import { and, asc, eq, inArray, lt, notInArray, sql, type SQL } from 'drizzle-orm';
 import { copyFile } from 'node:fs/promises';
 import type { ArtFiles, ResultType } from './art-files';
-import { ART_MAX_ATTEMPTS, LEASE_MS, latestImageOfYear, profileOf, sameSubject, type ArtJobRow } from './art-store';
+import { AI_LEASE_MAX_ATTEMPTS, ART_MAX_ATTEMPTS, LEASE_MS, latestImageOfYear, lockSubject, profileOf, sameSubject, type ArtJobRow } from './art-store';
+
+/** The engines the server's AI worker draws. */
+const AI_ENGINES = ['openai', 'gemini'] as const;
+
+/**
+ * Who hands a job in: the PC agent may only touch `pc` jobs of the accounts it draws for (ART_PC_ACCOUNT_IDS), the AI
+ * worker only `openai`/`gemini` jobs. Every call that reads or moves a held job is limited to its drawer's jobs.
+ */
+export type Drawer = { readonly kind: 'pc'; readonly accounts: ReadonlySet<string> } | { readonly kind: 'ai' };
+
+export const AI_DRAWER: Drawer = { kind: 'ai' };
+
+function drawerJobs(drawer: Drawer): SQL {
+  if (drawer.kind === 'ai') return inArray(artJobs.engine, [...AI_ENGINES]);
+  const accounts = [...drawer.accounts];
+  if (accounts.length === 0) return sql`false`;
+  return sql`(${eq(artJobs.engine, 'pc')} and ${inArray(artJobs.accountId, accounts)})`;
+}
 
 /** The file a job is drawn from: the character reference or the portrait for a picture, the year's picture for a clip. */
 export async function jobInput(db: Db, files: ArtFiles, job: ArtJobRow): Promise<{ path: string; mediaType: string } | null> {
@@ -24,15 +42,19 @@ export async function jobInput(db: Db, files: ArtFiles, job: ArtJobRow): Promise
   return null;
 }
 
-/** Jobs whose lease ran out go back to the queue, or are given up once they had ART_MAX_ATTEMPTS claims. */
+/**
+ * Jobs whose lease ran out go back to the queue, or are given up once they had ART_MAX_ATTEMPTS claims
+ * (AI_LEASE_MAX_ATTEMPTS for an `openai`/`gemini` job: the lost drawing may already have been charged).
+ */
 export async function releaseExpiredLeases(db: Db, now: Date): Promise<void> {
+  const exhausted = sql`${artJobs.attempts} >= (case when ${inArray(artJobs.engine, [...AI_ENGINES])} then ${AI_LEASE_MAX_ATTEMPTS}::int else ${ART_MAX_ATTEMPTS}::int end)`;
   await db
     .update(artJobs)
     .set({
-      status: sql`case when ${artJobs.attempts} >= ${ART_MAX_ATTEMPTS} then 'failed' else 'pending' end`,
+      status: sql`case when ${exhausted} then 'failed' else 'pending' end`,
       leaseUntil: null,
       error: 'lease-expired',
-      finishedAt: sql`case when ${artJobs.attempts} >= ${ART_MAX_ATTEMPTS} then ${now.toISOString()}::timestamptz else null end`,
+      finishedAt: sql`case when ${exhausted} then ${now.toISOString()}::timestamptz else null end`,
     })
     .where(and(eq(artJobs.status, 'working'), lt(artJobs.leaseUntil, now)));
 }
@@ -86,7 +108,7 @@ export async function claimNextJob(db: Db, files: ArtFiles, pcAccounts: Readonly
     .set({ status: 'failed', error: 'pc-not-allowed', finishedAt: now })
     .where(and(eq(artJobs.status, 'pending'), eq(artJobs.engine, 'pc'), allowed.length > 0 ? notInArray(artJobs.accountId, allowed) : undefined));
   if (allowed.length === 0) return null;
-  return claimOne(db, files, and(eq(artJobs.engine, 'pc'), inArray(artJobs.accountId, allowed)), LEASE_MS, now);
+  return claimOne(db, files, drawerJobs({ kind: 'pc', accounts: pcAccounts }), LEASE_MS, now);
 }
 
 /** Up to `limit` jobs for the AI worker, drawn with the person's own key at OpenAI or Gemini. */
@@ -94,25 +116,29 @@ export async function claimAiJobs(db: Db, files: ArtFiles, limit: number, leaseM
   await releaseExpiredLeases(db, now);
   const jobs: ArtJobRow[] = [];
   while (jobs.length < limit) {
-    const job = await claimOne(db, files, inArray(artJobs.engine, ['openai', 'gemini']), leaseMs, now);
+    const job = await claimOne(db, files, drawerJobs(AI_DRAWER), leaseMs, now);
     if (!job) break;
     jobs.push(job);
   }
   return jobs;
 }
 
-/** The job, while it is still held by the claim of `attempt`; null otherwise. */
-export async function heldJob(db: Db, jobId: string, attempt: number, now: Date): Promise<ArtJobRow | null> {
-  const [row] = await db.select().from(artJobs).where(and(eq(artJobs.id, jobId), eq(artJobs.status, 'working'), eq(artJobs.attempts, attempt)));
+/** The claim of `attempt` on a job of `drawer`, still in `working`. */
+const heldBy = (drawer: Drawer, jobId: string, attempt: number): SQL | undefined =>
+  and(eq(artJobs.id, jobId), eq(artJobs.status, 'working'), eq(artJobs.attempts, attempt), drawerJobs(drawer));
+
+/** The job, while it is still held by the claim of `attempt` and belongs to `drawer`; null otherwise. */
+export async function heldJob(db: Db, drawer: Drawer, jobId: string, attempt: number, now: Date): Promise<ArtJobRow | null> {
+  const [row] = await db.select().from(artJobs).where(heldBy(drawer, jobId, attempt));
   return row && row.leaseUntil && row.leaseUntil > now ? row : null;
 }
 
-export async function extendLease(db: Db, jobId: string, attempt: number, now: Date): Promise<Date | null> {
+export async function extendLease(db: Db, drawer: Drawer, jobId: string, attempt: number, now: Date): Promise<Date | null> {
   const leaseUntil = new Date(now.getTime() + LEASE_MS);
   const rows = await db
     .update(artJobs)
     .set({ leaseUntil })
-    .where(and(eq(artJobs.id, jobId), eq(artJobs.status, 'working'), eq(artJobs.attempts, attempt), sql`${artJobs.leaseUntil} > ${now.toISOString()}::timestamptz`))
+    .where(and(heldBy(drawer, jobId, attempt), sql`${artJobs.leaseUntil} > ${now.toISOString()}::timestamptz`))
     .returning({ id: artJobs.id });
   return rows.length > 0 ? leaseUntil : null;
 }
@@ -123,15 +149,25 @@ export async function extendLease(db: Db, jobId: string, attempt: number, now: D
  * deleted once no picture waits for it, unless the person keeps it.
  * False when the claim is no longer the live one (the result is then dropped).
  */
-export async function completeJob(db: Db, files: ArtFiles, jobId: string, attempt: number, bytes: Buffer, type: ResultType, now: Date): Promise<boolean> {
-  const job = await heldJob(db, jobId, attempt, now);
+export async function completeJob(
+  db: Db,
+  files: ArtFiles,
+  drawer: Drawer,
+  jobId: string,
+  attempt: number,
+  bytes: Buffer,
+  type: ResultType,
+  now: Date,
+): Promise<boolean> {
+  const job = await heldJob(db, drawer, jobId, attempt, now);
   if (!job) return false;
   await files.write(files.resultPath(job.accountId, job.id), bytes);
   const outcome = await db.transaction(async (tx) => {
+    await lockSubject(tx, job);
     const [row] = await tx
       .update(artJobs)
       .set({ status: 'done', resultMime: type, leaseUntil: null, error: null, finishedAt: now })
-      .where(and(eq(artJobs.id, job.id), eq(artJobs.status, 'working'), eq(artJobs.attempts, attempt)))
+      .where(heldBy(drawer, job.id, attempt))
       .returning();
     if (!row) return null;
     const replaced = await tx.update(artJobs).set({ status: 'replaced' }).where(sameSubject(row)).returning({ id: artJobs.id });
@@ -165,7 +201,7 @@ async function afterPicture(db: Db, files: ArtFiles, accountId: string, picture:
 }
 
 /** The drawer could not draw the job: back to the queue, or given up after ART_MAX_ATTEMPTS claims. */
-export async function failJob(db: Db, jobId: string, attempt: number, error: string, now: Date): Promise<boolean> {
+export async function failJob(db: Db, drawer: Drawer, jobId: string, attempt: number, error: string, now: Date): Promise<boolean> {
   const rows = await db
     .update(artJobs)
     .set({
@@ -174,7 +210,7 @@ export async function failJob(db: Db, jobId: string, attempt: number, error: str
       error: error.slice(0, 500),
       finishedAt: sql`case when ${artJobs.attempts} >= ${ART_MAX_ATTEMPTS} then ${now.toISOString()}::timestamptz else null end`,
     })
-    .where(and(eq(artJobs.id, jobId), eq(artJobs.status, 'working'), eq(artJobs.attempts, attempt)))
+    .where(heldBy(drawer, jobId, attempt))
     .returning({ id: artJobs.id });
   return rows.length > 0;
 }

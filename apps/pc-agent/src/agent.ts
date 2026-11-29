@@ -1,6 +1,6 @@
 // The agent loop: check ComfyUI, claim one job, draw it, upload the result. One job at a time.
-import { ComfyClient, type ComfyState, loadImageValue, outputFiles } from './comfy';
-import { type CleanupDirs, cleanupJobFiles } from './comfy-cleanup';
+import { ComfyClient, type ComfyState, type UploadedImage, loadImageValue, outputFiles } from './comfy';
+import { type CleanupDirs, cleanupInput, cleanupJobFiles, cleanupOutputs } from './comfy-cleanup';
 import type { ConfigResult } from './config';
 import { JobError, LeaseLostError, describeError } from './http';
 import { logError, logInfo } from './log';
@@ -36,7 +36,7 @@ export interface HealthStatus {
 
 export interface AgentDeps {
   loadConfig: () => Promise<ConfigResult>;
-  /** ComfyUI folders to delete a job's files from after its result is uploaded; null turns cleanup off. */
+  /** ComfyUI folders to delete a job's files from once it is uploaded, failed or lost; null turns cleanup off. */
   cleanupDirs: CleanupDirs | null;
   timings?: Partial<AgentTimings>;
 }
@@ -157,10 +157,12 @@ export class Agent {
 
     let stage = 'download input';
     let promptId: string | null = null;
+    // Where ComfyUI stored the portrait for this job, once it said so: a failed or lost job deletes it too.
+    let uploaded: UploadedImage | null = null;
     try {
       const input = await server.downloadInput(job, abort.signal);
       stage = 'upload input to ComfyUI';
-      const uploaded = await comfy.upload(input.bytes, `hanhtrinh-${job.id}-${job.attempt}.${input.ext}`, input.contentType, abort.signal);
+      uploaded = await comfy.upload(input.bytes, `hanhtrinh-${job.id}-${job.attempt}.${input.ext}`, input.contentType, abort.signal);
       const workflow = buildWorkflow(job.workflow, {
         prompt: job.prompt,
         negative: job.negative,
@@ -188,18 +190,26 @@ export class Agent {
       const seconds = Math.round((Date.now() - startedAt.getTime()) / 1000);
       logInfo(`xong job ${job.id}: ${contentType}, ${bytes.byteLength} byte, ${seconds} giây`);
       this.lastError = null;
-      // Only now, with the result on the server: a failed, lost or not uploaded job keeps its files.
       if (this.deps.cleanupDirs) await cleanupJobFiles(this.deps.cleanupDirs, uploaded, outputs);
     } catch (err) {
       if (promptId) await comfy.cancel(promptId);
+      const dirs = this.deps.cleanupDirs;
       if (leaseLost || err instanceof LeaseLostError) {
         this.recordError(`job ${job.id} đã trao cho lần claim khác (lease-lost), bỏ việc đang làm`);
+        // The input name carries this claim's attempt, so the claim that took over never uses this file. Outputs are
+        // left alone: the prompt may still be writing them.
+        if (dirs && uploaded) await cleanupInput(dirs, uploaded);
         return;
       }
       const message = `${stage}: ${describeError(err)}`;
       const detail = err instanceof JobError && err.logDetail ? ` (${err.logDetail})` : '';
       this.recordError(`job ${job.id} hỏng: ${message}${detail}`);
       await this.reportFailure(server, job, message);
+      if (dirs) {
+        if (uploaded) await cleanupInput(dirs, uploaded);
+        // Only what the prompt's own /history lists by now; a retry draws everything again.
+        if (promptId) await cleanupOutputs(dirs, await comfy.historyOutputs(promptId));
+      }
     } finally {
       clearInterval(heartbeat);
       this.job = null;

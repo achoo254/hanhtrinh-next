@@ -18,6 +18,11 @@ export const MONTHLY_IMAGE_LIMIT = 20;
 export const YEARLY_CLIP_LIMIT = 1;
 /** Claims of one job before it is given up as failed. */
 export const ART_MAX_ATTEMPTS = 3;
+/**
+ * Claims of an `openai`/`gemini` job whose lease ran out (server stopped mid-drawing) before it is given up: one more
+ * try only, since the service may have drawn, and charged the person for, the lost picture.
+ */
+export const AI_LEASE_MAX_ATTEMPTS = 2;
 /** How long a PC agent's claim holds a job without news from it; a heartbeat extends it by as much again. */
 export const LEASE_MS = 15 * 60_000;
 
@@ -63,6 +68,20 @@ export async function latestImageOfYear(db: Db, accountId: string, year: number)
 }
 
 /** Finished pictures or clips of the same subject, other than `job`: replaced by it (status `replaced`, file deleted). */
+/**
+ * Holds, until the end of the transaction `tx`, a lock on one subject (account, kind, job or year), so two results of
+ * the same subject finishing together are stored one after the other and the later one replaces the earlier.
+ */
+export async function lockSubject(tx: Db, job: Pick<ArtJobRow, 'accountId' | 'kind' | 'positionId' | 'year'>): Promise<void> {
+  const subject = `art-subject:${job.accountId}:${job.kind}:${job.positionId ?? ''}:${job.year ?? ''}`;
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${subject}, 0))`);
+}
+
+/** Holds, until the end of `tx`, a lock on one account's art requests, so a quota count and its insert are one step. */
+export async function lockArtRequests(tx: Db, accountId: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`art-request:${accountId}`}, 0))`);
+}
+
 export function sameSubject(job: Pick<ArtJobRow, 'id' | 'accountId' | 'kind' | 'positionId' | 'year'>) {
   return and(
     eq(artJobs.accountId, job.accountId),

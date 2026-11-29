@@ -1,6 +1,7 @@
-// Deletes the files a finished job left in ComfyUI once its result is safely on the server: the outputs its own
-// /history entry lists under output/artgen, and the input image it uploaded. Safety first, because the folders are
-// shared with other tools on the PC:
+// Deletes the files a job left in ComfyUI: once its result is safely on the server, the outputs its own /history
+// entry lists under output/artgen and the input image it uploaded; when it fails, the input image and the outputs its
+// /history lists by then; when its lease is lost, the input image only. Safety first, because the folders are shared
+// with other tools on the PC:
 // - the folders are fixed absolute paths (an override is checked hard and turns cleanup off when wrong, never falls
 //   back to another folder);
 // - a file is deleted only when its exact name came from ComfyUI for this job and matches the agent's own naming;
@@ -105,11 +106,8 @@ export async function deleteFileIn(dir: string, name: string, pattern: RegExp): 
   return true;
 }
 
-/**
- * After a successful result upload: deletes this prompt's own outputs under output/artgen and the input image this
- * job uploaded. Files elsewhere are left alone and logged. Never throws.
- */
-export async function cleanupJobFiles(dirs: CleanupDirs, input: UploadedImage, outputs: readonly OutputFile[]): Promise<void> {
+/** Deletes the outputs a prompt's own /history entry listed, when they sit under output/artgen. Never throws. */
+export async function cleanupOutputs(dirs: CleanupDirs, outputs: readonly OutputFile[]): Promise<void> {
   for (const file of outputs) {
     if (file.type !== 'output' || file.subfolder !== OUTPUT_SUBFOLDER) {
       logInfo(`không xoá output ${JSON.stringify(file.filename)}: thư mục con ${JSON.stringify(file.subfolder)} không phải ${OUTPUT_SUBFOLDER}`);
@@ -117,9 +115,22 @@ export async function cleanupJobFiles(dirs: CleanupDirs, input: UploadedImage, o
     }
     await deleteFileIn(dirs.outputDir, file.filename, OUTPUT_NAME);
   }
+}
+
+/** Deletes the input image a job uploaded, under the name ComfyUI answered with. Never throws. */
+export async function cleanupInput(dirs: CleanupDirs, input: UploadedImage): Promise<void> {
   if (input.subfolder !== '') {
     logInfo(`không xoá ảnh đầu vào ${JSON.stringify(input.name)}: nằm trong thư mục con ${JSON.stringify(input.subfolder)}`);
     return;
   }
   await deleteFileIn(dirs.inputDir, input.name, INPUT_NAME);
+}
+
+/**
+ * After a successful result upload: deletes this prompt's own outputs under output/artgen and the input image this
+ * job uploaded. Files elsewhere are left alone and logged. Never throws.
+ */
+export async function cleanupJobFiles(dirs: CleanupDirs, input: UploadedImage, outputs: readonly OutputFile[]): Promise<void> {
+  await cleanupOutputs(dirs, outputs);
+  await cleanupInput(dirs, input);
 }

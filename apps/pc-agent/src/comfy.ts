@@ -179,6 +179,17 @@ export class ComfyClient {
     }
   }
 
+  /** The outputs the prompt's /history entry lists so far; [] when it has none or ComfyUI cannot say. Never throws. */
+  async historyOutputs(promptId: string): Promise<OutputFile[]> {
+    try {
+      const res = await request(`${this.base}/history/${encodeURIComponent(promptId)}`, {}, SMALL_TIMEOUT_MS);
+      const body = await readJson(res);
+      return res.ok && isRecord(body) ? outputFiles(body[promptId]) : [];
+    } catch {
+      return [];
+    }
+  }
+
   async download(file: OutputFile, maxBytes: number, signal?: AbortSignal): Promise<Uint8Array> {
     const query = new URLSearchParams({ filename: file.filename, subfolder: file.subfolder, type: file.type });
     const res = await request(`${this.base}/view?${query.toString()}`, {}, VIEW_TIMEOUT_MS, signal);
