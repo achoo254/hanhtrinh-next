@@ -88,10 +88,25 @@ upload bằng `hanhtrinh-deploy` vào `/var/www/hanhtrinh/ci-incoming/<id>` rồ
 `sudo /usr/local/sbin/hanhtrinh-activate-incoming <id>`, cuối cùng kiểm từ ngoài: trang chủ 200, `/healthz`, `/RELEASE`
 trả đúng mã release.
 
-`infra/activate-incoming.sh` (root, `flock` trên `/run/hanhtrinh-activate.lock`): kiểm bản upload (không link, đủ
-bundle, migration, script backup), ghi `RELEASE`, `pnpm install --prod` cho `@hanhtrinh/server` **bằng user
-`hanhtrinh`** (không bao giờ bằng root), đổi `app/` (giữ `app.prev`), bật timer backup, restart `hanhtrinh-server` và
-đợi `/healthz` 20 giây. Không lên thì tự đổi về `app.prev`, restart rồi thoát mã khác 0.
+`infra/activate-incoming.sh` (root, `flock` trên `/run/hanhtrinh-activate.lock`). Root **không bao giờ xử lý cây file
+mà user khác còn chạm được** (đổi tên thư mục không đuổi được tiến trình đang giữ cwd trong đó):
+
+1. Chép bản upload bằng `tar` đọc dưới quyền `hanhtrinh-deploy` vào thư mục mới `mktemp -d` chỉ root vào được
+   (`--no-same-owner --no-same-permissions`, umask 077), rồi xoá `ci-incoming/<id>`. Từ chối nếu có link hay file đặc
+   biệt, hoặc thiếu bundle, migration, script backup.
+2. `pnpm install --prod` cho `@hanhtrinh/server` **bằng user `hanhtrinh`** (không bao giờ bằng root) trong bản sao
+   scratch của user đó, qua `systemd-run --uid --gid --wait --pipe --collect -p PrivateTmp=yes`: xong là mọi tiến trình
+   con bị dừng. Kết quả chép về root theo đúng cách ở bước 1. Link chỉ được nằm trong `node_modules` và phải trỏ vào
+   trong cây.
+3. Ghi `RELEASE`, đặt quyền `root:hanhtrinh`, thư mục 750, file 640 (không ai ngoài root ghi được); kiểm lại từng file
+   (chủ root, không bit ghi nhóm/khác) rồi mới đổi `app/` (giữ `app.prev`).
+4. Bật timer backup, restart `hanhtrinh-server` và đợi 20 giây tới khi `/healthz` trả lời **từ chính tiến trình của
+   unit** (`MainPID` đang nghe cổng 4880; tiến trình lạ giữ cổng không làm xanh giả). Không lên thì tự đổi về
+   `app.prev`, restart rồi thoát mã khác 0. Server không trả mã release; mã release kiểm từ ngoài qua `/RELEASE` (nginx).
+
+Fd của khoá không truyền cho `runuser`/`systemd-run`. Lỗi giữa chừng thì thư mục tạm và bản upload đều bị xoá.
+`bash infra/activate-incoming.test.sh` (chạy trong `ci`, Linux) kiểm bước chép và các bước kiểm cây: thư mục 0777, link
+`RELEASE` ra ngoài, FIFO, archive dựng sẵn ghi xuyên link hay có `..`, link `node_modules` ra ngoài cây.
 
 Bản upload **không đổi được máy chủ**: unit systemd, site nginx và chính lệnh activate chỉ cài bằng
 `infra/deploy.sh setup` từ máy dev qua SSH admin. Activate chỉ so sánh: unit hay nginx của bản upload khác bản đang cài
@@ -99,7 +114,9 @@ thì in cảnh báo và vẫn kích hoạt code. Lý do: khoá deploy nằm trê
 root. Đổi unit hay nginx thì sau khi push chạy `deploy.sh setup`, rồi mới deploy.
 
 **Dự phòng khi CI hỏng:** `SSH_TARGET=<root>@<SERVER_65_IP> SSH_OPTS=... bash infra/deploy.sh release`. Script từ chối
-worktree chưa sạch và commit chưa lên `origin/main`, chạy gate và build ở máy dev, rồi chạy đúng bước activate như CI.
+worktree chưa sạch và commit chưa lên `origin/main`, chạy gate và build ở máy dev, upload bằng `hanhtrinh-deploy` như CI
+rồi chạy lệnh activate **đã cài**. Lệnh dự phòng không cài activate từ bản upload: đổi `infra/activate-incoming.sh` thì
+chạy `deploy.sh setup` trước. `setup` giải nén `infra/` vào thư mục `mktemp -d` riêng, không dùng đường `/tmp` cố định.
 
 **Quay lại bản trước bằng tay:** `cd /var/www/hanhtrinh && rm -rf app && mv app.prev app && systemctl restart hanhtrinh-server`.
 Database chỉ nhận migration giữ được bản trước chạy tiếp.

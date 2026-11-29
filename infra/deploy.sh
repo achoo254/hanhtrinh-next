@@ -12,8 +12,9 @@
 #          deploy user and the nginx site are separate steps of that guide.
 # release  break-glass only: deploys go through .github/workflows/deploy.yml. Refuses a dirty tree or a commit not on
 #          origin/main, runs the gates and the build here, packs (infra/pack-release.sh), uploads to ci-incoming/<id>
-#          and runs the same activation as CI (infra/activate-incoming.sh: pnpm install --prod as the app user, switch
-#          app/, keep app.prev, /healthz, rollback).
+#          as `hanhtrinh-deploy` (as CI does) and runs the activation command `setup` installed (infra/activate-incoming.sh:
+#          copy into a root-only directory, pnpm install --prod as the app user, switch app/, keep app.prev, /healthz,
+#          rollback). A changed activate-incoming.sh needs `setup` first.
 # Units, the nginx site and the activation command reach the host only through `setup` (an admin login): a release
 # uploaded by CI cannot change them.
 #
@@ -32,26 +33,28 @@ cd "$(git rev-parse --show-toplevel)"
 remote() { ssh "${ssh_opts[@]}" "$SSH_TARGET" "$@"; }
 
 setup() {
+	# A fresh directory of its own (mktemp), never a fixed /tmp path another user could create first.
 	tar -czf - infra | remote "set -euo pipefail
-		rm -rf /tmp/hanhtrinh-setup && mkdir -p /tmp/hanhtrinh-setup && tar xzf - --no-same-owner -C /tmp/hanhtrinh-setup
+		d=\$(mktemp -d)
+		trap 'rm -rf \"\$d\"' EXIT
+		tar xzf - --no-same-owner -C \"\$d\"
 		id hanhtrinh >/dev/null 2>&1 || useradd --system --home-dir $REMOTE --shell /sbin/nologin hanhtrinh
 		usermod -aG hanhtrinh nginx
 		mkdir -p $REMOTE /etc/hanhtrinh
 		chmod 751 $REMOTE
 		install -d -m 700 -o hanhtrinh -g hanhtrinh $REMOTE/backups
 		chmod 750 /etc/hanhtrinh && chown root:hanhtrinh /etc/hanhtrinh
-		install -m 644 /tmp/hanhtrinh-setup/infra/systemd/* /etc/systemd/system/
-		install -m 755 -o root -g root /tmp/hanhtrinh-setup/infra/activate-incoming.sh /usr/local/sbin/hanhtrinh-activate-incoming
+		install -m 644 \$d/infra/systemd/* /etc/systemd/system/
+		install -m 755 -o root -g root \$d/infra/activate-incoming.sh /usr/local/sbin/hanhtrinh-activate-incoming
 		systemctl daemon-reload
 		systemctl enable hanhtrinh-db-backup.timer
 		conf=/etc/nginx/conf.d/hanhtrinh.hoandat.com.conf
-		if ! cmp -s /tmp/hanhtrinh-setup/infra/nginx/hanhtrinh.hoandat.com.conf \$conf; then
+		if ! cmp -s \$d/infra/nginx/hanhtrinh.hoandat.com.conf \$conf; then
 			[ -f \$conf ] && cp \$conf \$conf.prev
-			install -m 644 /tmp/hanhtrinh-setup/infra/nginx/hanhtrinh.hoandat.com.conf \$conf
+			install -m 644 \$d/infra/nginx/hanhtrinh.hoandat.com.conf \$conf
 			if nginx -t; then systemctl reload nginx && rm -f \$conf.prev && echo 'nginx site installed'
 			else if [ -f \$conf.prev ]; then mv \$conf.prev \$conf; else rm -f \$conf; fi; echo 'nginx -t failed: site restored' >&2; exit 1; fi
 		fi
-		rm -rf /tmp/hanhtrinh-setup
 		[ -s /etc/hanhtrinh/production.env ] || echo 'next: write /etc/hanhtrinh/production.env (docs/deployment-guide.md), then release'
 		echo setup done"
 }
@@ -85,9 +88,11 @@ release() {
 	bash infra/pack-release.sh "$work/release"
 
 	echo "== upload $id"
+	# Uploaded as the deploy user, like CI. The activation command is never installed from an upload: only `setup` does.
 	tar -czf - -C "$work/release" . |
-		remote "set -euo pipefail; mkdir -p $REMOTE/ci-incoming/$id; tar xzf - --no-same-owner -C $REMOTE/ci-incoming/$id
-			install -m 755 -o root -g root $REMOTE/ci-incoming/$id/infra/activate-incoming.sh /usr/local/sbin/hanhtrinh-activate-incoming"
+		remote "set -euo pipefail; cd /
+			runuser -u hanhtrinh-deploy -- mkdir $REMOTE/ci-incoming/$id
+			runuser -u hanhtrinh-deploy -- tar xzf - -C $REMOTE/ci-incoming/$id"
 
 	echo "== activate (the same step CI runs; it waits for any other activation)"
 	remote "/usr/local/sbin/hanhtrinh-activate-incoming $id" </dev/null
