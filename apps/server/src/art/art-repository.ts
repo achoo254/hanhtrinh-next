@@ -12,7 +12,7 @@ import { copyFile } from 'node:fs/promises';
 import { saigonToday } from '../career/goal-progress';
 import { HttpError } from '../http-error';
 import { ArtFiles, type ImageType, type ResultType } from './art-files';
-import { clipPrompt, positionPrompt, yearPrompt } from './art-prompts';
+import { clipPrompt, positionPrompt, scenePrompt, yearPrompt } from './art-prompts';
 
 export type ArtKind = (typeof ART_KINDS)[number];
 export type ArtJobStatus = (typeof ART_JOB_STATUSES)[number];
@@ -38,8 +38,8 @@ export interface ArtContext {
 
 /** What a person asks to be drawn. */
 export type ArtRequest =
-  | { readonly kind: 'image'; readonly positionId: string; readonly year?: undefined }
-  | { readonly kind: 'image' | 'clip'; readonly year: number; readonly positionId?: undefined };
+  | { readonly kind: 'image'; readonly positionId: string; readonly year?: undefined; readonly scene?: string }
+  | { readonly kind: 'image' | 'clip'; readonly year: number; readonly positionId?: undefined; readonly scene?: string };
 
 export interface ArtJobInfo {
   readonly id: string;
@@ -199,20 +199,25 @@ async function latestImageOfYear(db: Db, accountId: string, year: number): Promi
 export async function requestArt(ctx: ArtContext, request: ArtRequest, now: Date): Promise<ArtJobInfo> {
   const { db, accountId } = ctx;
   let prompt: string;
+  if (request.kind === 'clip' && request.scene !== undefined) throw new HttpError(400, 'scene-only-for-pictures');
   if (request.positionId !== undefined) {
     const [position] = await db
       .select({ title: positions.title, industry: positions.industry, description: positions.description, company: positions.company })
       .from(positions)
       .where(and(eq(positions.accountId, accountId), eq(positions.id, request.positionId)));
     if (!position) throw new HttpError(404, 'position-not-found');
-    prompt = positionPrompt(position);
+    prompt =
+      request.scene === undefined ? positionPrompt(position) : scenePrompt({ scene: request.scene, title: position.title, company: position.company });
   } else if (request.kind === 'image') {
     const rows = await db
       .select({ title: positions.title, industry: positions.industry, company: positions.company })
       .from(positions)
       .where(and(eq(positions.accountId, accountId), sql`extract(year from ${positions.startDate}) <= ${request.year}`, or(sql`${positions.endDate} is null`, sql`extract(year from ${positions.endDate}) >= ${request.year}`)))
       .orderBy(asc(positions.startDate));
-    prompt = yearPrompt(request.year, rows);
+    prompt =
+      request.scene === undefined
+        ? yearPrompt(request.year, rows)
+        : scenePrompt({ scene: request.scene, year: request.year, companies: rows.map((row) => row.company) });
   } else {
     if (!(await latestImageOfYear(db, accountId, request.year))) throw new HttpError(409, 'clip-needs-image');
     prompt = clipPrompt();

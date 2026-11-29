@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DESCRIPTION_MAX, positionPrompt, STYLE, yearPrompt } from './art-prompts';
+import { DESCRIPTION_MAX, positionPrompt, scenePrompt, STYLE, yearPrompt } from './art-prompts';
 
 const sceneOf = (prompt: string): string => prompt.slice(STYLE.length);
 
@@ -75,5 +75,23 @@ describe('yearPrompt', () => {
       `${STYLE} Scene: a moment that sums up the year 2023 of their career working as Kỹ sư, looking ahead with quiet confidence.`,
     );
     expect(yearPrompt(2023, [])).toBe(`${STYLE} Scene: a moment that sums up the year 2023 of their career, looking ahead with quiet confidence.`);
+  });
+});
+
+describe('scenePrompt', () => {
+  it('leads with the scene the AI wrote, keeps the style and the role, drops companies and numbers', () => {
+    const prompt = scenePrompt({ scene: 'a vaccination centre of VNVC hallway with 3 vaccine fridges; they walk with a tablet', title: 'Trưởng bộ phận', company: 'VNVC' });
+    expect(prompt.startsWith(STYLE)).toBe(true);
+    expect(prompt).toContain('The workplace is the main subject and fills the frame. Scene: a vaccination centre of hallway with vaccine fridges; they walk with a tablet.');
+    expect(prompt).toContain('working as Trưởng bộ phận');
+    expect(prompt).not.toContain('VNVC');
+    expect(prompt.slice(STYLE.length)).not.toMatch(/\d/);
+  });
+
+  it('frames a year and removes every company of that year', () => {
+    const prompt = scenePrompt({ scene: 'moving from FoodCo to MedCo, a bright logistics hub at dawn', year: 2021, companies: ['FoodCo', null, 'MedCo'] });
+    expect(prompt).toContain('A moment of the year 2021 of their career.');
+    expect(prompt).not.toContain('FoodCo');
+    expect(prompt).not.toContain('MedCo');
   });
 });

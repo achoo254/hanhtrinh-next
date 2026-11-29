@@ -2,9 +2,22 @@
 import { z } from 'zod';
 import { careerYear } from '../career/schemas';
 
+export const SCENE_MAX = 400;
+
+/**
+ * The person's own AI may describe the scene of a picture in concrete English (the workplace and what they do there);
+ * the image model draws a far more specific scene from that than from a short industry and description in Vietnamese.
+ */
+const scene = z
+  .string()
+  .trim()
+  .min(10)
+  .max(SCENE_MAX)
+  .describe('Pictures only: the setting and action in concrete English, 1–3 sentences. No names, companies, numbers or words to show.');
+
 export const ArtRequestInput = z.union([
-  z.strictObject({ kind: z.literal('image'), positionId: z.uuid().describe('The job the picture is of.') }),
-  z.strictObject({ kind: z.enum(['image', 'clip']), year: careerYear.describe('The year the picture or the recap clip is of.') }),
+  z.strictObject({ kind: z.literal('image'), positionId: z.uuid().describe('The job the picture is of.'), scene: scene.optional() }),
+  z.strictObject({ kind: z.enum(['image', 'clip']), year: careerYear.describe('The year the picture or the recap clip is of.'), scene: scene.optional() }),
 ]);
 export type ArtRequestInput = z.infer<typeof ArtRequestInput>;
 

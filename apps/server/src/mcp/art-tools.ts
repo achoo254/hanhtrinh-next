@@ -43,6 +43,13 @@ const RequestArtworkInput = z.strictObject({
   kind: z.enum(['image', 'clip']).describe('"image" for a picture, "clip" for a recap clip of a year.'),
   positionId: z.uuid().optional().describe('The job a picture is of (from get_profile_summary).'),
   year: careerYear.optional().describe('The year a picture or clip is of.'),
+  scene: z
+    .string()
+    .optional()
+    .describe(
+      'Pictures only, recommended: the setting and action in concrete English, 1–3 sentences, e.g. "a large pharmaceutical warehouse with tall shelves of medicine boxes; they stand in the aisle with a tablet, checking stock against the records". ' +
+        "Write it from the job's industry and description. No names, companies, numbers or words to show. Without it the scene comes from the industry and description, which draws a vaguer picture.",
+    ),
 });
 
 const requestArtwork = defineTool({

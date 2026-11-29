@@ -99,6 +99,30 @@ export function positionPrompt({ title, industry, description, company }: Positi
   );
 }
 
+export const SCENE_PROMPT_MAX = 400;
+
+export interface SceneArtInput {
+  /** The setting and action written by the person's own AI, in concrete English. */
+  readonly scene: string;
+  /** A job's picture: its title, and its company only to remove it from the scene. */
+  readonly title?: string;
+  readonly company?: string | null;
+  /** A year's picture: the year, and the companies of that year only to remove them from the scene. */
+  readonly year?: number;
+  readonly companies?: readonly (string | null)[];
+}
+
+/**
+ * A picture whose scene the person's AI described: the same cleaning as a description (no numbers, URLs, emails or
+ * company names), the workplace leading the frame, the same STYLE.
+ */
+export function scenePrompt({ scene, title, company, year, companies = [] }: SceneArtInput): string {
+  const cleaned = [company, ...companies].reduce<string>((text, name) => scrub(text, SCENE_PROMPT_MAX, name), scene);
+  const who = title === undefined ? '' : ` The person, working as ${clean(title)}, is the one from the reference image.`;
+  const when = year === undefined ? '' : ` A moment of the year ${year} of their career.`;
+  return `${STYLE} The workplace is the main subject and fills the frame. Scene: ${cleaned}.${who}${when} Wide shot.`;
+}
+
 export interface YearRole {
   readonly title: string;
   readonly industry?: string | null;

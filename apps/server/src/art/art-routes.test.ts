@@ -132,6 +132,23 @@ describe('requesting a picture', () => {
     expect((await apiRequest(app, alice.cookie, 'POST', '/api/art/jobs', { kind: 'clip', positionId: bobPosition })).status).toBe(400);
   });
 
+  it("draws the scene the person's AI described, cleaned like a description; a clip takes no scene", async () => {
+    await uploadPortrait(alice.cookie, PNG);
+    const positionId = await addPosition(alice.cookie, 'Kiểm soát nội bộ');
+    const scene = 'a large pharmaceutical warehouse of Công ty A with 12 tall shelves of medicine boxes; they stand in the aisle with a tablet';
+    expect((await apiRequest(app, alice.cookie, 'POST', '/api/art/jobs', { kind: 'image', positionId, scene })).status).toBe(201);
+    const job = await claim();
+    if (!job) throw new Error('nothing claimed');
+    expect(job.prompt).toContain('Scene: a large pharmaceutical warehouse of with tall shelves of medicine boxes; they stand in the aisle with a tablet.');
+    expect(job.prompt).toContain('working as Kiểm soát nội bộ');
+    expect(job.prompt).not.toContain('Công ty A');
+    expect(job.prompt).not.toMatch(/\d/);
+    const clip = await apiRequest(app, alice.cookie, 'POST', '/api/art/jobs', { kind: 'clip', year: 2024, scene });
+    expect(clip.status).toBe(400);
+    expect(clip.body).toEqual({ error: 'scene-only-for-pictures' });
+    expect((await apiRequest(app, alice.cookie, 'POST', '/api/art/jobs', { kind: 'image', positionId, scene: 'x'.repeat(401) })).status).toBe(400);
+  });
+
   it('stops at the monthly quota; failed jobs do not count', async () => {
     await uploadPortrait(alice.cookie, PNG);
     const now = new Date();
