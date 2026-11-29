@@ -4,10 +4,12 @@
 # may run only this command through sudo (infra/setup-deploy-user.sh).
 #   hanhtrinh-activate-incoming <release-id>
 # One activation at a time (flock). The upload moves to a root-owned directory, is rejected if it holds links or
-# special files or misses a bundle, gets `pnpm install --prod` for the server, then replaces app/ (the previous one
-# kept as app.prev). Changed units and the nginx site are installed (nginx -t first), the backup timer is enabled,
-# hanhtrinh-server restarts (running the database migrations) and must answer /healthz within 20 s, otherwise
-# app.prev comes back and the script exits 1.
+# special files or misses a bundle, gets `pnpm install --prod` for the server (run as the app user, never as root),
+# then replaces app/ (the previous one kept as app.prev). hanhtrinh-server restarts (running the database migrations)
+# and must answer /healthz within 20 s, otherwise app.prev comes back and the script exits 1.
+# The release never changes the host: systemd units, the nginx site and this script itself are installed only by
+# `infra/deploy.sh setup` from an admin machine. A release whose units or nginx site differ from the installed ones
+# gets a warning, and its code is activated anyway.
 set -euo pipefail
 ROOT=/var/www/hanhtrinh
 PORT=4880
@@ -40,7 +42,12 @@ done
 printf '%s\n' "$ID" >"$NEW/apps/web/dist/RELEASE"
 
 export PATH=/opt/node22/bin:$PATH
-(cd "$NEW" && $PNPM install --prod --frozen-lockfile --filter '@hanhtrinh/server...' --reporter=silent)
+# Install scripts of the dependencies run as the app user, which runs this code anyway, in a throwaway home.
+chown -R hanhtrinh:hanhtrinh "$NEW"
+INSTALL_HOME="$(mktemp -d)"
+chown hanhtrinh:hanhtrinh "$INSTALL_HOME"
+runuser -u hanhtrinh -- env HOME="$INSTALL_HOME" npm_config_cache="$INSTALL_HOME/npm" PATH="$PATH" 	sh -c "cd '$NEW' && $PNPM install --prod --frozen-lockfile --filter '@hanhtrinh/server...' --reporter=silent"
+rm -rf "$INSTALL_HOME"
 # Readable by the app user and by nginx (in group hanhtrinh, from setup), by nobody else.
 chown -R root:hanhtrinh "$NEW" && chmod -R g+rX,o-rwx "$NEW"
 cd "$ROOT"
@@ -51,54 +58,15 @@ mv incoming app
 # The backups directory (the timer's dumps) belongs to the app user and nobody else.
 install -d -m 700 -o hanhtrinh -g hanhtrinh "$ROOT/backups"
 
-# Units this release changes are copied to units.prev first, so a release that fails its health check gets
-# the previous units back along with the previous app (a new unit could point at files only the new app has).
-rm -rf units.prev && mkdir units.prev
-changed=0
+# Host files come only from `infra/deploy.sh setup`: here they are compared, never installed.
+host_drift=0
 for unit in app/infra/systemd/*; do
-	name="$(basename "$unit")"
-	if ! cmp -s "$unit" "/etc/systemd/system/$name"; then
-		if [ -f "/etc/systemd/system/$name" ]; then cp -p "/etc/systemd/system/$name" units.prev/; else touch "units.prev/$name.new"; fi
-		install -m 644 "$unit" "/etc/systemd/system/$name"
-		changed=1
-	fi
+	cmp -s "$unit" "/etc/systemd/system/$(basename "$unit")" || { echo "warning: $(basename "$unit") differs from the installed unit" >&2; host_drift=1; }
 done
-if [ "$changed" = 1 ]; then systemctl daemon-reload; fi
+cmp -s app/infra/nginx/hanhtrinh.hoandat.com.conf /etc/nginx/conf.d/hanhtrinh.hoandat.com.conf ||
+	{ echo "warning: the nginx site differs from the installed one" >&2; host_drift=1; }
+if [ "$host_drift" = 1 ]; then echo "warning: run infra/deploy.sh setup from an admin machine to install them" >&2; fi
 systemctl enable --now hanhtrinh-db-backup.timer >/dev/null
-
-conf=/etc/nginx/conf.d/hanhtrinh.hoandat.com.conf
-nginx_changed=0
-rm -f "$conf.prev"
-if ! cmp -s app/infra/nginx/hanhtrinh.hoandat.com.conf "$conf"; then
-	nginx_changed=1
-	if [ -f "$conf" ]; then cp "$conf" "$conf.prev"; fi
-	cp app/infra/nginx/hanhtrinh.hoandat.com.conf "$conf"
-	if ! nginx -t; then
-		if [ -f "$conf.prev" ]; then mv "$conf.prev" "$conf"; else rm -f "$conf"; fi
-		echo "nginx -t failed: config restored, nothing reloaded" >&2
-		exit 1
-	fi
-	systemctl reload nginx
-	echo "nginx config installed and reloaded"
-fi
-
-# Puts back the units and the nginx site this release replaced (see units.prev above).
-restore_previous_units() {
-	local saved name
-	for saved in units.prev/*; do
-		[ -e "$saved" ] || continue
-		name="$(basename "$saved")"
-		case "$name" in
-		*.new) rm -f "/etc/systemd/system/${name%.new}" ;;
-		*) install -m 644 "$saved" "/etc/systemd/system/$name" ;;
-		esac
-	done
-	systemctl daemon-reload
-	if [ "$nginx_changed" = 1 ]; then
-		if [ -f "$conf.prev" ]; then mv "$conf.prev" "$conf"; else rm -f "$conf"; fi
-		nginx -t && systemctl reload nginx
-	fi
-}
 
 healthy() {
 	for _ in $(seq 1 20); do
@@ -114,7 +82,6 @@ if ! healthy; then
 	if [ -d app.prev ]; then
 		echo "healthz failed: switching back to the previous release" >&2
 		rm -rf app.failed && mv app app.failed && mv app.prev app
-		restore_previous_units
 		systemctl restart hanhtrinh-server
 		if healthy; then echo "previous release is back and healthy" >&2; else echo "previous release is not healthy either" >&2; fi
 	fi

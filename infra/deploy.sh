@@ -7,13 +7,15 @@
 #
 # setup    one-time and idempotent: system user `hanhtrinh` (nginx joins its group to read the web build),
 #          /var/www/hanhtrinh (751) and its backups/ (700), /etc/hanhtrinh, the systemd units and the daily database
-#          backup timer, the activation command. It writes no secret: the env file /etc/hanhtrinh/production.env comes
+#          backup timer, the nginx site (nginx -t first), the activation command. It writes no secret: the env file /etc/hanhtrinh/production.env comes
 #          from the iCloud env folder "ENV production/hanhtrinh-next/" (see docs/deployment-guide.md). The database, the
 #          deploy user and the nginx site are separate steps of that guide.
 # release  break-glass only: deploys go through .github/workflows/deploy.yml. Refuses a dirty tree or a commit not on
 #          origin/main, runs the gates and the build here, packs (infra/pack-release.sh), uploads to ci-incoming/<id>
-#          and runs the same activation as CI (infra/activate-incoming.sh: pnpm install --prod, switch app/, keep
-#          app.prev, units, nginx, /healthz, rollback).
+#          and runs the same activation as CI (infra/activate-incoming.sh: pnpm install --prod as the app user, switch
+#          app/, keep app.prev, /healthz, rollback).
+# Units, the nginx site and the activation command reach the host only through `setup` (an admin login): a release
+# uploaded by CI cannot change them.
 #
 # Rollback: ssh in, `cd /var/www/hanhtrinh && rm -rf app && mv app.prev app && systemctl restart hanhtrinh-server`.
 # The database only ever gains migrations that keep the previous release working.
@@ -42,6 +44,13 @@ setup() {
 		install -m 755 -o root -g root /tmp/hanhtrinh-setup/infra/activate-incoming.sh /usr/local/sbin/hanhtrinh-activate-incoming
 		systemctl daemon-reload
 		systemctl enable hanhtrinh-db-backup.timer
+		conf=/etc/nginx/conf.d/hanhtrinh.hoandat.com.conf
+		if ! cmp -s /tmp/hanhtrinh-setup/infra/nginx/hanhtrinh.hoandat.com.conf \$conf; then
+			[ -f \$conf ] && cp \$conf \$conf.prev
+			install -m 644 /tmp/hanhtrinh-setup/infra/nginx/hanhtrinh.hoandat.com.conf \$conf
+			if nginx -t; then systemctl reload nginx && rm -f \$conf.prev && echo 'nginx site installed'
+			else if [ -f \$conf.prev ]; then mv \$conf.prev \$conf; else rm -f \$conf; fi; echo 'nginx -t failed: site restored' >&2; exit 1; fi
+		fi
 		rm -rf /tmp/hanhtrinh-setup
 		[ -s /etc/hanhtrinh/production.env ] || echo 'next: write /etc/hanhtrinh/production.env (docs/deployment-guide.md), then release'
 		echo setup done"

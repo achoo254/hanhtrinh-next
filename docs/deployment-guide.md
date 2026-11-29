@@ -15,7 +15,7 @@ chủ vào đây; dùng placeholder `<SERVER_65_IP>`, `<SSH_PORT>`. Quy tắc ch
 | Database | Postgres đang chạy trên `.65`, database `hanhtrinh`, role `hanhtrinh` (không dựng instance mới). Migration (`packages/db/drizzle`) tự chạy khi `hanhtrinh-server` khởi động; cần Postgres ≥ 15 (migration 0002 dùng `ON DELETE SET NULL (position_id)`) |
 | Backup DB | `hanhtrinh-db-backup.timer` 02:55 giờ Việt Nam chạy `infra/backup-hanhtrinh-db.sh` bằng user `hanhtrinh`: `pg_dump --format=custom` vào `/var/www/hanhtrinh/backups/hanhtrinh-<UTC>.dump` (640), giữ tối đa 14 bản mới nhất và không bản nào quá 14 ngày (xoá theo tuổi chạy cả khi `pg_dump` lỗi). Thư mục `backups/` 700. Không mã hoá thêm file dump: khi có dữ liệu thu nhập, các trường tiền được server mã hoá trước khi lưu nên trong dump chỉ là ciphertext |
 | Env | `/etc/hanhtrinh/production.env` (640 `root:hanhtrinh`), nguồn ở thư mục env iCloud `ENV production/hanhtrinh-next/` |
-| nginx | `/etc/nginx/conf.d/hanhtrinh.hoandat.com.conf` (từ `infra/nginx/`), activate cài khi đổi, `nginx -t` trước khi reload |
+| nginx | `/etc/nginx/conf.d/hanhtrinh.hoandat.com.conf` (từ `infra/nginx/`), chỉ `deploy.sh setup` cài, `nginx -t` trước khi reload |
 | User deploy | `hanhtrinh-deploy`: khoá ed25519 `restrict`, chỉ ghi `/var/www/hanhtrinh/ci-incoming`, sudo đúng một lệnh `/usr/local/sbin/hanhtrinh-activate-incoming` |
 
 **Kết nối ra ngoài ưu tiên IPv4.** IPv6 đi ra từ .65 không chạy và kết nối IPv4 đôi khi mất hơn 2 giây, nên server
@@ -89,9 +89,14 @@ upload bằng `hanhtrinh-deploy` vào `/var/www/hanhtrinh/ci-incoming/<id>` rồ
 trả đúng mã release.
 
 `infra/activate-incoming.sh` (root, `flock` trên `/run/hanhtrinh-activate.lock`): kiểm bản upload (không link, đủ
-bundle, migration, script backup), ghi `RELEASE`, `pnpm install --prod` cho `@hanhtrinh/server`, đổi `app/` (giữ
-`app.prev`), cài unit đã đổi, bật timer backup, cài site nginx đã đổi (`nginx -t` trước), restart `hanhtrinh-server`
-và đợi `/healthz` 20 giây. Không lên thì tự đổi về `app.prev`, restart rồi thoát mã khác 0.
+bundle, migration, script backup), ghi `RELEASE`, `pnpm install --prod` cho `@hanhtrinh/server` **bằng user
+`hanhtrinh`** (không bao giờ bằng root), đổi `app/` (giữ `app.prev`), bật timer backup, restart `hanhtrinh-server` và
+đợi `/healthz` 20 giây. Không lên thì tự đổi về `app.prev`, restart rồi thoát mã khác 0.
+
+Bản upload **không đổi được máy chủ**: unit systemd, site nginx và chính lệnh activate chỉ cài bằng
+`infra/deploy.sh setup` từ máy dev qua SSH admin. Activate chỉ so sánh: unit hay nginx của bản upload khác bản đang cài
+thì in cảnh báo và vẫn kích hoạt code. Lý do: khoá deploy nằm trên GitHub; nếu lộ, bản upload không được là đường lên
+root. Đổi unit hay nginx thì sau khi push chạy `deploy.sh setup`, rồi mới deploy.
 
 **Dự phòng khi CI hỏng:** `SSH_TARGET=<root>@<SERVER_65_IP> SSH_OPTS=... bash infra/deploy.sh release`. Script từ chối
 worktree chưa sạch và commit chưa lên `origin/main`, chạy gate và build ở máy dev, rồi chạy đúng bước activate như CI.
