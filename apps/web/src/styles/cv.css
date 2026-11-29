@@ -77,9 +77,15 @@
 
 .cv-stats {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: var(--space-3);
 	margin: var(--space-2) 0 0;
+}
+
+@media (min-width: 560px) {
+	.cv-stats {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+	}
 }
 
 .cv-stat {
@@ -111,6 +117,39 @@
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--space-3);
+}
+
+.cv-hero-actions .shell-btn {
+	min-height: 2.75rem;
+	padding: var(--space-2) var(--space-5);
+	border: 0;
+	border-radius: var(--radius-full);
+	background: linear-gradient(135deg, var(--c-primary-solid), var(--c-primary-solid-hover));
+	color: var(--c-on-primary);
+	font-weight: 600;
+	box-shadow: 0 var(--space-2) var(--space-5) color-mix(in srgb, var(--c-primary-solid) 40%, transparent);
+	transition:
+		filter 200ms ease,
+		transform 200ms ease;
+}
+
+.cv-hero-actions .shell-btn:hover {
+	filter: brightness(1.12);
+	transform: translateY(-1px);
+}
+
+.cv-hero-actions .shell-btn:active {
+	transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.cv-hero-actions .shell-btn {
+		transition: none;
+	}
+
+	.cv-hero-actions .shell-btn:hover {
+		transform: none;
+	}
 }
 
 .cv-hero-art {
