@@ -55,6 +55,7 @@ describe('timeline pictures', () => {
     expect(picture.getAttribute('alt')).toContain('Kỹ sư');
     const yearCard = byDataId('timeline-year-art');
     expect(yearCard.querySelector('[data-id="timeline-visual"]')).not.toBeNull();
+    expect(yearCard.querySelector('.record-title')?.textContent).toBe('Tổng kết năm 2022');
     expect(yearCard.querySelector('[data-id="art-status"]')?.textContent).toContain('Đang chờ máy vẽ');
   });
 

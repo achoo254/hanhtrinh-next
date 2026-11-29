@@ -49,7 +49,10 @@ function PositionCard({ position, art }: { readonly position: Position; readonly
   );
 }
 
-/** The picture of a past year as a whole, and its recap clip once that picture is drawn. */
+/**
+ * The recap of a past year, last in the year: one picture of the year as a whole (drawn from that year's jobs) and its
+ * recap clip once that picture is drawn. Titled and explained, so it does not read as a stray job card.
+ */
 function YearArt({ year, art }: { readonly year: number; readonly art: ArtState }): ReactNode {
   const { t } = useI18n();
   const picture = subjectArt(art, 'image', { year });
@@ -61,6 +64,10 @@ function YearArt({ year, art }: { readonly year: number; readonly art: ArtState 
         <ArtAction art={art} request={{ kind: 'image', year }} label={t('art.drawYear', { year })} entry={picture} />
       </div>
       <div className="tl-card-body">
+        <h4 className="record-title">{t('timeline.yearArt.title', { year })}</h4>
+        <p className="record-meta muted" data-id="timeline-year-art-hint">
+          {t(art.engine === 'pc' ? 'timeline.yearArt.hintClip' : 'timeline.yearArt.hint')}
+        </p>
         <ArtClip entry={clip} year={year} />
         {picture.done && art.engine === 'pc' ? <ArtAction art={art} request={{ kind: 'clip', year }} label={t('art.makeClip', { year })} entry={clip} /> : null}
       </div>
@@ -80,7 +87,6 @@ function YearBlock({ entry, art }: { readonly entry: TimelineYear; readonly art:
         {entry.positions.map((position) => (
           <PositionCard key={position.id} position={position} art={entry.future ? null : art} />
         ))}
-        {art && !entry.future ? <YearArt year={entry.year} art={art} /> : null}
         {entry.skills.length > 0 ? (
           <p className="tl-line" data-id="timeline-skills">
             <span className="record-label">{t('timeline.newSkills')}:</span> {entry.skills.map((s) => s.name).join(', ')}
@@ -95,6 +101,7 @@ function YearBlock({ entry, art }: { readonly entry: TimelineYear; readonly art:
             ))}
           </ul>
         ) : null}
+        {art && !entry.future ? <YearArt year={entry.year} art={art} /> : null}
         {entry.future && (entry.targetNet !== null || entry.unreadable) ? (
           <div className="shell-card tl-card tl-target" data-id="timeline-target">
             <TimelineVisual seed={entry.year} />
