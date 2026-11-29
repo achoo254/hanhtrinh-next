@@ -487,10 +487,12 @@
 @media print {
 	@page {
 		size: A4;
-		margin: 16mm 15mm;
+		margin: 12mm 13mm;
 	}
 
-	body:has(.cv) {
+	/* The shell's grid paper (app-shell) stays on screen only. */
+	body:has(.cv),
+	body:has(.cv) .shell {
 		background: none;
 	}
 
@@ -512,28 +514,28 @@
 	}
 
 	.cv {
-		gap: var(--space-4);
+		gap: var(--space-3);
 		padding: 0;
 		border: 0;
 		border-radius: 0;
 		background: none;
-		font-size: 10.5pt;
-		line-height: 1.4;
+		font-size: 9.5pt;
+		line-height: 1.35;
 	}
 
 	.cv .cv-name {
-		font-size: 20pt;
+		font-size: 18pt;
 	}
 
 	.cv-headline {
-		font-size: 12pt;
+		font-size: 11pt;
 	}
 
 	.cv .section-title {
 		margin: 0 0 var(--space-2);
 		padding-bottom: var(--space-1);
 		border-bottom: 1px solid var(--c-border);
-		font-size: 13pt;
+		font-size: 12pt;
 	}
 
 	.cv h2,
@@ -542,7 +544,7 @@
 	}
 
 	.cv .tl-years {
-		gap: var(--space-3);
+		gap: var(--space-2);
 		padding-left: 0;
 	}
 
@@ -552,7 +554,7 @@
 	}
 
 	.cv .tl-year-body {
-		gap: var(--space-3);
+		gap: var(--space-2);
 	}
 
 	.cv .tl-card {
@@ -562,11 +564,20 @@
 		border-radius: 0;
 		box-shadow: none;
 		background: none;
+	}
+
+	/* A long job may run onto the next page (no half-empty pages); its heading and each project stay whole. */
+	.cv .record-title,
+	.cv .record-meta {
+		break-after: avoid;
+	}
+
+	.cv .tl-achievements li {
 		break-inside: avoid;
 	}
 
 	.cv .record-title {
-		font-size: 11.5pt;
+		font-size: 10.5pt;
 	}
 
 	.cv .badge {
