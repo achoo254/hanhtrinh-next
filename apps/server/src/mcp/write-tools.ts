@@ -1,7 +1,7 @@
 /**
  * The write tools (scope `read_write`): each takes the zod schema of the matching REST route (career/schemas.ts) and
  * calls the same owner-scoped repository, so a record an agent writes is exactly one the web form could have written.
- * None deletes anything: deleting stays on the web.
+ * Changing the records the add_* tools write is in update-tools.ts, deleting in delete-tools.ts.
  */
 import { z } from 'zod';
 import { salaryChangesRepository, upsertIncomeYear } from '../career/income-repository';
@@ -33,7 +33,7 @@ const upsertPosition = defineTool({
     'Adds a job (position) the person held, or changes one when `id` is given (only the fields given change; null clears an optional one). ' +
     'To add: company, title and startDate are required; endDate null or omitted means it is the current job. ' +
     `leaveReason: why they left (lý do nghỉ). ${DATE_RULES} ` +
-    'Projects and achievements of the job go in add_achievement, salary in add_salary_change. ' +
+    'Projects and achievements of the job go in add_achievement, salary in add_salary_change; delete_position deletes a job. ' +
     'Example: {"company":"FPT Software","title":"Backend Developer","startDate":"2019-07-01","endDate":"2022-03-01","estimated":true}.',
   scope: 'read_write',
   annotations: WRITES,
@@ -104,11 +104,14 @@ const upsertSkill = defineTool({
   title: 'Add or change a skill',
   description:
     'Adds a skill or changes one: by `id` when given, otherwise the skill with the same name (case-insensitive) is changed, so calling it again does not make a duplicate. ' +
-    'level is 1–5 (1 beginner, 3 works alone, 5 expert); startedYear is the year they started learning it. ' +
+    'level is 1–5 (1 beginner, 3 works alone, 5 expert) and is required when the skill is new (no id, no skill of that name yet); startedYear is the year they started learning it. ' +
     'Example: {"name":"TypeScript","level":4,"startedYear":2018}.',
   scope: 'read_write',
   annotations: SETS,
-  input: SkillPatch.extend({ id: recordId.optional().describe('The skill to change; omit to match by name or add.') }),
+  input: SkillPatch.extend({
+    id: recordId.optional().describe('The skill to change; omit to match by name or add.'),
+    level: SkillPatch.shape.level.describe('1–5. Required when adding a new skill; optional when changing one.'),
+  }),
   async run({ career }, { id, ...fields }) {
     if (id !== undefined) {
       const skill = await skillsRepository.update(career, id, fields);

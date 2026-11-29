@@ -37,6 +37,8 @@ Mỗi tài khoản giữ tối đa 200 bản đánh giá.
 |---|---|---|---|
 | Tool | `get_assessment_context` | `read` | Hồ sơ, công việc kèm thành tích và id, kỹ năng, chứng chỉ, mục tiêu kèm tiến độ, bản đánh giá gần nhất, lịch sử mức các mảng, đề xuất cũ kèm trạng thái và lý do bỏ qua. Không số tiền (bỏ cả ngưỡng của mục tiêu thu nhập); `include_income: true` thì thêm thu nhập từng năm |
 | Tool | `save_assessment` | `read_write` | Lưu bản đánh giá như trên; trả `id`, số đề xuất, link trang |
+| Tool | `list_assessments`, `get_assessment`, `list_recommendations` | `read` | Như `GET /api/assessments`, `/api/assessments/:id`, `/api/recommendations` dưới |
+| Tool | `accept_recommendation`, `dismiss_recommendation` (`reason` bắt buộc), `set_recommendation_status` (`done`/`new`) | `read_write` | Như các nút trên trang Năng lực (các route `POST /api/recommendations/:id/*` dưới) |
 | Prompt | `danh-gia-nang-luc`, `skill-review` | | Các bước ở trên; tham số `focus` tuỳ chọn |
 
 ## API web (cần phiên)

@@ -48,6 +48,11 @@ export const READ_ONLY: ToolAnnotations = { readOnlyHint: true, destructiveHint:
 export const WRITES: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
 /** Sets a record to the given values: calling it twice with the same arguments changes nothing more. */
 export const SETS: ToolAnnotations = { ...WRITES, idempotentHint: true };
+/** Deletes a record for good (no undo, no trash): clients should confirm with the person first. */
+export const DELETES: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
+
+/** Text shared by the descriptions of tools that delete. */
+export const DELETE_RULES = 'This deletes for good: there is no undo and no trash. Ask the person to confirm first, naming what will be deleted.';
 
 export interface McpTool {
   readonly name: string;

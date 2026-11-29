@@ -9,14 +9,36 @@ import { databaseErrorAsHttp } from '../database-errors';
 import { HttpError } from '../http-error';
 import { ART_TOOLS } from './art-tools';
 import { ASSESSMENT_PROMPTS, ASSESSMENT_TOOLS } from './assessment-tools';
+import { DELETE_TOOLS } from './delete-tools';
 import { GOAL_TOOLS } from './goal-tools';
 import { PUBLIC_TOOLS } from './public-tools';
 import { READ_TOOLS } from './read-tools';
+import { RECOMMENDATION_TOOLS } from './recommendation-tools';
+import { RECORD_LIST_TOOLS } from './record-list-tools';
+import { REMINDER_TOOLS } from './reminder-tools';
 import type { TokenScope } from './personal-tokens';
 import { APP_NAME, SERVER_NAME, ToolError, type McpPrompt, type McpTool, type ToolContext } from './tool-kit';
+import { UPDATE_TOOLS } from './update-tools';
 import { WRITE_TOOLS } from './write-tools';
 
-export const TOOLS: readonly McpTool[] = [...READ_TOOLS, ...WRITE_TOOLS, ...GOAL_TOOLS, ...ART_TOOLS, ...PUBLIC_TOOLS, ...ASSESSMENT_TOOLS];
+/**
+ * Every tool. Over MCP a person can do everything the web does with their career data, except on purpose: making or
+ * revoking personal tokens (a token must not mint or revoke tokens), deleting the account (decided at the IdP), and
+ * uploading a portrait (see art-tools.ts).
+ */
+export const TOOLS: readonly McpTool[] = [
+  ...READ_TOOLS,
+  ...RECORD_LIST_TOOLS,
+  ...WRITE_TOOLS,
+  ...UPDATE_TOOLS,
+  ...GOAL_TOOLS,
+  ...ART_TOOLS,
+  ...PUBLIC_TOOLS,
+  ...ASSESSMENT_TOOLS,
+  ...RECOMMENDATION_TOOLS,
+  ...REMINDER_TOOLS,
+  ...DELETE_TOOLS,
+];
 const TOOL_BY_NAME = new Map(TOOLS.map((tool) => [tool.name, tool]));
 
 /** Prompts clients offer as commands: the skill assessment, in Vietnamese and English. */
@@ -44,10 +66,12 @@ const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05
 const SERVER_INFO = { name: SERVER_NAME, title: APP_NAME, version: '1.0.0' };
 
 const INSTRUCTIONS = `Tools act on one person's ${APP_NAME} account: their career memory (jobs, projects, income per year, salary, skills, certifications, journal). Nobody else's data is reachable.
-Start with get_profile_summary: it shows what is recorded and the ids other tools take; get_plan_progress shows this year's roadmap. request_artwork queues a watercolour picture of a job or a year for the timeline. For a skill assessment, follow the prompt danh-gia-nang-luc (or skill-review): get_assessment_context, web search for sourced trends, then save_assessment.
-When the person tells their story (an old CV, a LinkedIn profile, a long message), split it into records and write each with the matching tool; say briefly what you recorded. Ask before overwriting a value they recorded earlier.
+Start with get_profile_summary: it shows what is recorded and the ids other tools take; list_records gives the full records of one kind (certifications, journal, salary changes, income years, goals of every year); get_plan_progress shows this year's roadmap and the goals of the years ahead. request_artwork queues a watercolour picture of a job or a year for the timeline. For a skill assessment, follow the prompt danh-gia-nang-luc (or skill-review): get_assessment_context, web search for sourced trends, then save_assessment.
+When the person tells their story (an old CV, a LinkedIn profile, a long message), split it into records and write each with the matching tool; say briefly what you recorded.
+Everything the web does can be done here: add, change and delete every kind of record, goals and milestones, act on assessment recommendations, reminders, the portrait. Ask before overwriting a value they recorded earlier. The delete_* tools (and delete_portrait) delete for good, with no undo: always name what will be deleted and get the person's yes first.
 Money is whole VND as integers ("600 triệu" = 600000000). Mark rough numbers or dates with estimated: true.
-Income and salary are private: show them only to the person in this conversation. Nothing here deletes data; deleting is done on the web.`;
+Income and salary are private: show them only to the person in this conversation.
+Not available here, on purpose: making or revoking personal tokens, deleting the account, uploading a portrait (all on the web).`;
 
 export type JsonRpcId = string | number;
 

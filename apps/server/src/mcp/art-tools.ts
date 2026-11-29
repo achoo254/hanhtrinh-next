@@ -1,14 +1,17 @@
 /**
- * The artwork tools: ask for a watercolour picture of a job or a year (or a recap clip of a year), and read where the
- * queue stands. Same repository and checks as the web's /api/art routes; the picture is drawn later on the owner's PC,
- * so the tool only queues it.
+ * The artwork tools: ask for a watercolour picture of a job or a year (or a recap clip of a year), read where the
+ * queue stands, keep or delete the portrait. Same repository and checks as the web's /api/art routes; the picture is
+ * drawn later on the owner's PC, so the tool only queues it.
+ *
+ * Uploading a portrait stays on the web: a photo (up to 8 MB) is far above the MCP body limit (64 KB), and an AI
+ * client rarely holds the person's photo as bytes it could send.
  */
 import { z } from 'zod';
-import { artOverview, MONTHLY_IMAGE_LIMIT, requestArt, YEARLY_CLIP_LIMIT } from '../art/art-repository';
-import { ArtRequestInput } from '../art/art-schemas';
+import { artOverview, MONTHLY_IMAGE_LIMIT, removePortrait, requestArt, setKeepPortrait, YEARLY_CLIP_LIMIT } from '../art/art-repository';
+import { ArtRequestInput, KeepPortraitInput } from '../art/art-schemas';
 import { careerYear } from '../career/schemas';
 import { HttpError } from '../http-error';
-import { defineTool, parseArguments, READ_ONLY, ToolError, WRITES, type McpTool } from './tool-kit';
+import { DELETE_RULES, DELETES, defineTool, parseArguments, READ_ONLY, SETS, ToolError, WRITES, type McpTool } from './tool-kit';
 
 /** The refusals of requestArt, said so the model can pass them on and suggest the next step. */
 function artFailure(error: unknown): never {
@@ -77,4 +80,34 @@ const getArtworkStatus = defineTool({
   },
 });
 
-export const ART_TOOLS: readonly McpTool[] = [requestArtwork, getArtworkStatus];
+const setPortraitKeep = defineTool({
+  name: 'set_portrait_keep',
+  title: 'Keep or drop the portrait after drawing',
+  description:
+    'Whether the uploaded portrait is kept after the pictures waiting are drawn (keep: true), or deleted then, leaving only the drawn character reference (keep: false, the default). ' +
+    'Change it only when the person asks to.',
+  scope: 'read_write',
+  annotations: SETS,
+  input: KeepPortraitInput,
+  async run({ art }, { keep }) {
+    await setKeepPortrait(art, keep, new Date());
+    return { keep };
+  },
+});
+
+const deletePortrait = defineTool({
+  name: 'delete_portrait',
+  title: 'Delete the portrait',
+  description:
+    "Deletes the person's uploaded portrait and the character reference drawn from it (both show their face). Pictures already drawn stay. " +
+    `New pictures need a new portrait, uploaded on the web page Profile. ${DELETE_RULES}`,
+  scope: 'read_write',
+  annotations: DELETES,
+  input: z.strictObject({}),
+  async run({ art }) {
+    await removePortrait(art, new Date());
+    return { deleted: 'portrait' };
+  },
+});
+
+export const ART_TOOLS: readonly McpTool[] = [requestArtwork, getArtworkStatus, setPortraitKeep, deletePortrait];

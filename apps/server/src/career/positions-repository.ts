@@ -134,3 +134,24 @@ export async function removeAchievement(ctx: CareerContext, positionId: string, 
   const gone = await ctx.db.delete(positionAchievements).where(ownedAchievement(ctx, positionId, id)).returning({ id: positionAchievements.id });
   return gone.length > 0;
 }
+
+/**
+ * Changes an achievement found by its own id (the MCP tools address it without its job) and, when `moveTo` is given,
+ * moves it to that job. Null when the achievement is not the account's; 404 `position-not-found` when `moveTo` is not
+ * one of the account's jobs (the composite foreign key would refuse it too).
+ */
+export async function changeAchievement(ctx: CareerContext, id: string, patch: AchievementPatch, moveTo?: string): Promise<Achievement | null> {
+  if (moveTo !== undefined && !(await ownsPosition(ctx, moveTo))) throw new HttpError(404, 'position-not-found');
+  const [row] = await ctx.db
+    .update(positionAchievements)
+    .set({ ...patch, ...(moveTo === undefined ? {} : { positionId: moveTo }), updatedAt: new Date() })
+    .where(ownedRow(positionAchievements, ctx.accountId, id))
+    .returning(achievementColumns);
+  return row ?? null;
+}
+
+/** Deletes an achievement found by its own id; false when it is not the account's. */
+export async function removeAchievementById(ctx: CareerContext, id: string): Promise<boolean> {
+  const gone = await ctx.db.delete(positionAchievements).where(ownedRow(positionAchievements, ctx.accountId, id)).returning({ id: positionAchievements.id });
+  return gone.length > 0;
+}

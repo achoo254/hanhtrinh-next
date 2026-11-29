@@ -1,13 +1,15 @@
 /**
- * The roadmap tools: read the plan of this year, add or change a goal (with its milestones), and mark a milestone.
+ * The roadmap tools: read the plan of this year, add or change a goal (with its milestones), add, change or mark a
+ * milestone, and carry an unfinished goal over to the next year. Deleting a goal or a milestone is in delete-tools.ts.
  * Same repositories and zod schemas as the roadmap's REST routes (career/goals-*.ts); progress is worked out there from
  * the account's records, never by the agent.
  */
 import { z } from 'zod';
-import { createMilestone, setMilestoneStatus } from '../career/goals-milestones-repository';
+import { changeMilestone, createMilestone, setMilestoneStatus } from '../career/goals-milestones-repository';
 import { planProgress } from '../career/goals-plan';
-import { createGoal, getGoal, updateGoal } from '../career/goals-repository';
-import { GoalCreate, GoalPatch, MILESTONE_STATUSES, MilestoneCreate } from '../career/goals-schemas';
+import { carryOverGoal, createGoal, getGoal, updateGoal } from '../career/goals-repository';
+import { CarryOverInput, GoalCreate, GoalPatch, MILESTONE_STATUSES, MilestoneCreate, MilestonePatch } from '../career/goals-schemas';
+import { HttpError } from '../http-error';
 import { DATE_RULES, defineTool, MONEY_RULES, parseArguments, READ_ONLY, SETS, ToolError, WRITES, type McpTool } from './tool-kit';
 
 const recordId = z.uuid();
@@ -19,7 +21,8 @@ const getPlanProgress = defineTool({
   title: 'Progress of this year\'s plan',
   description:
     'The roadmap of this year (Vietnam time): each goal whose target year is this year with its progress from 0 to 1 (worked out from the recorded income, jobs, skills or milestones), ' +
-    'whether it is achieved, its milestones, and the milestones still to do in the next 30 days. Also how many goals there are in all and how many are achieved. ' +
+    'whether it is achieved, its milestones; nextYears: the goals of the years ahead (3 and 5 year roadmap), nearest year first, with their progress and milestones; ' +
+    'upcoming: the milestones (of any goal) still to do in the next 30 days. Also how many goals there are in all and how many are achieved. ' +
     'Use it to review the plan with the person or to suggest the next step.',
   scope: 'read',
   annotations: READ_ONLY,
@@ -77,4 +80,57 @@ const setMilestoneStatusTool = defineTool({
   },
 });
 
-export const GOAL_TOOLS: readonly McpTool[] = [getPlanProgress, upsertGoal, setMilestoneStatusTool];
+const goalNotFound = (): ToolError => new ToolError('not_found', 'No goal with this id for this account; get_plan_progress or list_records (kind "goals") lists them.');
+
+const upsertMilestone = defineTool({
+  name: 'upsert_milestone',
+  title: 'Add or change a milestone',
+  description:
+    'Adds a milestone (a step) to a goal: goalId, title and dueOn required, status ("todo", "done", "dropped"; default todo) and note optional. ' +
+    'Or changes one when `id` is given (without goalId): only the fields given change, null clears the note. ' +
+    `Ids come from get_plan_progress or list_records (kind "goals"). ${DATE_RULES} ` +
+    'Examples: {"goalId":"…","title":"Thi chứng chỉ CKA","dueOn":"2026-09-30"}; {"id":"…","dueOn":"2026-12-31"}.',
+  scope: 'read_write',
+  annotations: WRITES,
+  input: MilestonePatch.extend({
+    id: recordId.optional().describe('The milestone to change; omit to add one.'),
+    goalId: recordId.optional().describe('The goal to add the milestone to (only when adding).'),
+  }),
+  async run({ career }, { id, goalId, ...fields }) {
+    if (id !== undefined) {
+      if (goalId !== undefined) throw new ToolError('invalid_arguments', 'goalId: give it only when adding a milestone; a milestone stays with its goal.');
+      const milestone = await changeMilestone(career, id, fields);
+      if (!milestone) throw new ToolError('not_found', 'No milestone with this id for this account; get_plan_progress lists them.');
+      return { milestone, action: 'updated' };
+    }
+    if (goalId === undefined) throw new ToolError('invalid_arguments', 'goalId: required to add a milestone (or give id to change one).');
+    const milestone = await createMilestone(career, goalId, parseArguments(MilestoneCreate, fields));
+    if (!milestone) throw goalNotFound();
+    return { milestone, action: 'created' };
+  },
+});
+
+const carryOverGoalTool = defineTool({
+  name: 'carry_over_goal',
+  title: 'Carry a goal over to next year',
+  description:
+    "Moves an unfinished goal whose target year is this year or already past to the year after, keeping the move and its reason in the goal's history. " +
+    "reason is required: why it was not reached, in the person's words. Refused when the goal is already achieved or its target year is still ahead. " +
+    'Example: {"id":"…","reason":"Đổi việc giữa năm nên chưa kịp thi"}.',
+  scope: 'read_write',
+  annotations: WRITES,
+  input: CarryOverInput.extend({ id: recordId.describe('The goal to carry over.') }),
+  async run({ career }, { id, ...input }) {
+    try {
+      const goal = await carryOverGoal(career, id, input);
+      if (!goal) throw goalNotFound();
+      return { goal };
+    } catch (error) {
+      if (error instanceof HttpError && error.code === 'goal-achieved') throw new ToolError('goal_achieved', 'This goal is already achieved: nothing to carry over.');
+      if (error instanceof HttpError && error.code === 'goal-not-due') throw new ToolError('goal_not_due', "This goal's target year is still ahead: it can be carried over only in its target year or later.");
+      throw error;
+    }
+  },
+});
+
+export const GOAL_TOOLS: readonly McpTool[] = [getPlanProgress, upsertGoal, upsertMilestone, setMilestoneStatusTool, carryOverGoalTool];

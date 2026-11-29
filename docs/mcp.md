@@ -62,6 +62,7 @@ Tối đa 30 lần tạo/thu hồi mỗi phút mỗi tài khoản (429 `too-many
 
 Tool chạy lỗi (tham số sai, không tìm thấy, vượt giới hạn) trả kết quả tool `isError: true` với
 `{error: {code, message}}`, `code` là `invalid_arguments`, `not_found`, `position_not_found`, `too_many_records`,
+`goal_achieved`, `goal_not_due`, `already_accepted`,
 `slug_taken`, `slug_reserved`, `invalid_input`, `hanhtrinh_account_required` hoặc `internal`, để model đọc và sửa.
 
 ## Access token của IdP (AI Agent của Tunelo)
@@ -92,7 +93,8 @@ auth-next có tài nguyên này phải `tunelo login` lại để token mang `ht
 ## Tool
 
 Mọi tool gọi đúng repository của API web (`apps/server/src/career/`, lọc theo tài khoản của token) với cùng schema zod
-(`career/schemas.ts`, `career/goals-schemas.ts`); tiến độ mục tiêu do server tính từ dữ liệu đã ghi: AI ghi được đúng thứ form web ghi được, không hơn; không tool nào xoá dữ liệu. Số tiền là số
+(`career/schemas.ts`, `career/goals-schemas.ts`); tiến độ mục tiêu do server tính từ dữ liệu đã ghi: AI ghi, sửa, xoá được đúng thứ web
+làm được (MCP là lối nhập chính, xem [Web và MCP](#web-và-mcp)). Số tiền là số
 nguyên VND ("600 triệu" = `600000000`); `estimated: true` đánh dấu số hoặc ngày chỉ nhớ đại khái; ngày dạng
 `YYYY-MM-DD`. Mô tả từng tool (đọc được qua `tools/list`) có ví dụ cho AI.
 
@@ -101,25 +103,61 @@ nguyên VND ("600 triệu" = `600000000`); `estimated: true` đánh dấu số h
 | `get_profile_summary` | `read` | không | `profile`, `positions[]` (kèm `achievements`, `id`), `incomeSeries[]` (thực tế + mục tiêu), `salarySteps[]`, `skills[]`, `counts` (công việc, kỹ năng, chứng chỉ, nhật ký) |
 | `compare_income_years` | `read` | `yearA`, `yearB` | `yearA`, `yearB` (hoặc `null`), `changes` (mỗi khoản cả hai năm có: `from`, `to`, `difference`, `percent`), `missingYears` |
 | `search_history` | `read` | `query` (1–200), `limit?` (1–50, mặc định 20) | `{query, total, results[]}`: công việc, dự án/thành tích, nhật ký chứa mọi từ của `query` (không phân biệt hoa thường, bỏ dấu), mới nhất trước |
+| `list_records` | `read` | `kind` (`certifications`/`journal`/`salary_changes`/`income_years`/`goals`), `limit?` (1–200, mặc định 50), `offset?` | `{kind, total, offset, items}`: bản ghi đầy đủ kèm `id` (mục tiêu mọi năm kèm tiến độ, mốc, lịch sử dời) |
 | `upsert_position` | `read_write` | `id?` + trường công việc | thêm (cần `company`, `title`, `startDate`) hoặc sửa theo `id`; `{position, action}` |
 | `add_achievement` | `read_write` | `positionId`, `kind` (`project`/`achievement`), `title`, `description?`, `achievedOn?` | `{achievement}` |
+| `update_achievement` | `read_write` | `id`, `positionId?` (chuyển sang công việc khác), `kind?`, `title?`, `description?`, `achievedOn?` | `{achievement}`; web chưa chuyển được, MCP chuyển được |
 | `set_income_year` | `read_write` | `year` + khoản `grossActual`, `grossTarget`, `netActual`, `netTarget`, `bonusActual`, `bonusTarget`, `sideActual`, `sideTarget`, `estimated` | `{incomeYear}`; khoản không gửi giữ nguyên, `null` xoá |
 | `add_salary_change` | `read_write` | `effectiveOn`, `monthlySalary`, `reason` (`joined`/`raise`/`promotion`/`other`), `note?`, `positionId?`, `estimated?` | `{salaryChange}` |
-| `upsert_skill` | `read_write` | `id?`, `name`, `level` (1–5), `startedYear?` | sửa theo `id`, không có `id` thì sửa kỹ năng cùng tên (không phân biệt hoa thường) hoặc thêm; `{skill, action}` |
+| `update_salary_change` | `read_write` | `id` + trường bất kỳ của mốc lương (`positionId: null` bỏ liên kết) | `{salaryChange}`; `positionId` không phải của mình → `position_not_found` |
+| `upsert_skill` | `read_write` | `id?`, `name`, `level` (1–5; bắt buộc khi thêm mới), `startedYear?` | sửa theo `id`, không có `id` thì sửa kỹ năng cùng tên (không phân biệt hoa thường) hoặc thêm; `{skill, action}` |
 | `add_certification` | `read_write` | `name`, `issuer?`, `issuedOn?` | `{certification}` |
+| `update_certification` | `read_write` | `id`, `name?`, `issuer?`, `issuedOn?` | `{certification}` |
 | `add_journal_entry` | `read_write` | `happenedOn`, `content`, `tags?` | `{journalEntry}` |
+| `update_journal_entry` | `read_write` | `id`, `happenedOn?`, `content?`, `tags?` (thay cả danh sách) | `{journalEntry}` |
 | `update_profile` | `read_write` | `displayName`, `headline`, `bio`, `slug`, `cvPublic`, `showBio`, `showPositions`, `showAchievements`, `showSkills`, `showCertifications`, `showArt`, `cvTheme` (`paper`/`ink`), `cvIndexable` (đều tuỳ chọn) | `{profile}` |
-| `get_plan_progress` | `read` | không | kế hoạch năm nay (giờ Việt Nam): `today`, `year`, `thisYear[]` (mục tiêu kèm `progress` 0–1, `achieved`, mốc), `upcoming[]` (mốc chưa xong đến hạn trong 30 ngày), `goalCount`, `achievedCount` |
+| `get_plan_progress` | `read` | không | kế hoạch (giờ Việt Nam, như `GET /api/plan`): `today`, `year`, `thisYear[]` (mục tiêu năm nay kèm `progress` 0–1, `achieved`, mốc), `nextYears[]` (mục tiêu các năm sau, năm gần trước, kèm tiến độ và mốc), `upcoming[]` (mốc chưa xong của mọi mục tiêu đến hạn trong 30 ngày), `goalCount`, `achievedCount` |
 | `upsert_goal` | `read_write` | `id?`, `horizon` (1/3/5), `targetYear`, `title`, `kind` + tiêu chí của loại (`income`: `incomeField` `net`/`gross`, `incomeThreshold`; `position`: `positionTitle`; `skill`: `skillName`, `skillLevel`; `other`: không), `description?`, `milestones?` (≤ 20, mỗi mốc `title`, `dueOn`) | thêm hoặc sửa theo `id`, rồi thêm các mốc; `{goal, action}` |
+| `upsert_milestone` | `read_write` | thêm: `goalId`, `title`, `dueOn`, `status?`, `note?`; sửa: `id` + trường bất kỳ (không `goalId`) | `{milestone, action}` |
 | `set_milestone_status` | `read_write` | `milestoneId`, `status` (`todo`/`done`/`dropped`) | `{milestone}` |
+| `carry_over_goal` | `read_write` | `id`, `reason` | `{goal}` dời sang năm sau, lý do vào lịch sử; lỗi `goal_achieved`, `goal_not_due` |
 | `request_artwork` | `read_write` | `kind` (`image`/`clip`) + `positionId` (ảnh của một công việc) hoặc `year` (ảnh hay clip recap của một năm) | `{job, note}`: job `pending`, vẽ sau trên PC ([`art-queue.md`](art-queue.md)). Lỗi `portrait_required`, `quota_exceeded` (20 ảnh mỗi tháng, 1 clip mỗi năm, kèm ngày có lượt mới), `already_queued`, `clip_needs_image`, `not_found` |
 | `get_assessment_context` | `read` | `include_income?` | ngữ cảnh cho bản đánh giá năng lực, không số tiền trừ khi `include_income: true` ([`assessments.md`](assessments.md)) |
 | `save_assessment` | `read_write` | `model`, `role`, `summary`, `domains`, `points`, `trends` (mỗi xu hướng ≥ 1 nguồn kèm ngày), `recommendations` | `{id, createdAt, recommendations, url}`; lỗi `unknown_evidence` khi dẫn id không phải của người đó |
 | `get_public_cv_link` | `read` | không | `enabled`, `url` (`/@slug`), `printUrl` (`/@slug?print=1`, mở rồi in ra PDF), `sections` (mục nào đang bật), `theme`, `indexable` |
 | `get_artwork_status` | `read` | không | `portrait` (`present`, `keep`), `hasReference`, `quota`, 20 job gần nhất (`status`: `pending`/`working`/`done`/`failed`) |
+| `set_portrait_keep` | `read_write` | `keep` | `{keep}`: giữ ảnh chân dung sau khi vẽ hay để server xoá |
+| `list_assessments` | `read` | không | `{items}`: các bản đánh giá, mới nhất trước (như `GET /api/assessments`) |
+| `get_assessment` | `read` | `id` | `{assessment}` đủ điểm, xu hướng, đề xuất |
+| `list_recommendations` | `read` | `status?` (`new`/`accepted`/`dismissed`/`done`) | `{items}` kèm `id` |
+| `accept_recommendation` | `read_write` | `id` | `{recommendation, goal}`: thành mục tiêu như nút trên web; lỗi `already_accepted` |
+| `dismiss_recommendation` | `read_write` | `id`, `reason` (bắt buộc, ≤ 500) | `{recommendation}` |
+| `set_recommendation_status` | `read_write` | `id`, `status` (`done`/`new`) | `{recommendation}`; `new` = mở lại, xoá lý do bỏ qua |
+| `get_reminders` | `read` | không | `{items}`: nhắc nhở đang hiện thành banner (`quarter-review`, `new-year`, `telegram-lost`) |
+| `dismiss_reminder` | `read_write` | `id` (vd `2026-Q4`) | `{dismissed}`: đóng banner như nút trên web |
+| `delete_position`, `delete_achievement`, `delete_salary_change`, `delete_skill`, `delete_certification`, `delete_journal_entry`, `delete_goal`, `delete_milestone` | `read_write` | `id` | `{deleted: id}`; xoá công việc thì dự án, thành tích của nó đi theo (mốc lương giữ, mất liên kết); xoá mục tiêu thì mốc và lịch sử dời đi theo |
+| `delete_income_year` | `read_write` | `year` | `{deleted: year}`: xoá mọi khoản của năm (xoá một khoản: `set_income_year` với `null`) |
+| `delete_portrait` | `read_write` | không | `{deleted: "portrait"}`: xoá ảnh chân dung và ảnh tham chiếu nhân vật; ảnh đã vẽ giữ |
 
-Annotation: tool đọc `readOnlyHint: true`; `set_income_year`, `upsert_skill`, `update_profile`, `set_milestone_status` `idempotentHint: true`;
-không tool nào `destructiveHint`.
+Annotation: tool đọc `readOnlyHint: true`; tool đặt giá trị (`set_*`, `update_*`, `upsert_skill`, `dismiss_*`) `idempotentHint: true`;
+chỉ các tool xoá (`delete_*`) có `destructiveHint: true` (kèm `idempotentHint`). Mô tả mỗi tool xoá nói rõ xoá vĩnh viễn, không
+hoàn tác, AI phải nêu thứ sẽ xoá và hỏi người dùng trước; `instructions` của server nhắc điều đó và hỏi trước khi ghi đè.
+
+### Web và MCP
+
+MCP làm được mọi việc web làm với dữ liệu sự nghiệp (thêm, sửa, xoá từng loại bản ghi, mục tiêu và mốc, đề xuất từ
+đánh giá, nhắc nhở, ảnh chân dung), và hơn ở vài chỗ (chuyển dự án sang công việc khác; `save_assessment` chỉ có qua
+MCP). Cố ý **không** có qua MCP:
+
+| Việc | Vì sao |
+|---|---|
+| Tạo, thu hồi token cá nhân (`/api/tokens`) | Một token không được tự sinh hay thu hồi token: lộ một token không được thành quyền lâu dài |
+| Xoá tài khoản | Do IdP (auth-next) quyết; Hành Trình chỉ nhận thông báo xoá |
+| Tải ảnh chân dung lên (`PUT /api/art/portrait`) | Ảnh tới 8 MB, quá trần body 64 KB của `/mcp`; client AI hiếm khi giữ ảnh của người dùng dưới dạng byte |
+| Liên kết, gỡ Telegram | Liên kết là một chạm trong Telegram bằng mã dùng một lần; mã không nên đi qua AI của bên thứ ba |
+
+Giới hạn: mỗi lần gọi tool tính vào trần 60 request một phút mỗi token (chặt hơn trần 120 lần ghi một phút mỗi tài
+khoản của web); trần số bản ghi (500 mỗi loại, nhật ký 5000) do cùng repository kiểm.
 
 Prompt: `danh-gia-nang-luc` (tiếng Việt) và `skill-review` (tiếng Anh), tham số `focus` tuỳ chọn: dẫn AI qua bản đánh giá năng lực ([`assessments.md`](assessments.md)).
 

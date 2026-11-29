@@ -8,6 +8,7 @@
  *   updateMilestone(ctx, goalId, id, patch)           null when no such milestone of that goal
  *   removeMilestone(ctx, goalId, id)
  *   setMilestoneStatus(ctx, id, status)               by the milestone's id alone (todo | done | dropped)
+ *   changeMilestone(ctx, id, patch), removeMilestoneById(ctx, id)   by the milestone's id alone
  */
 import { milestones } from '@hanhtrinh/db';
 import { and, asc, eq, getTableColumns } from 'drizzle-orm';
@@ -63,6 +64,18 @@ export async function updateMilestone(ctx: CareerContext, goalId: string, id: st
 
 export async function removeMilestone(ctx: CareerContext, goalId: string, id: string): Promise<boolean> {
   const gone = await ctx.db.delete(milestones).where(ownedMilestone(ctx, goalId, id)).returning({ id: milestones.id });
+  return gone.length > 0;
+}
+
+/** Changes a milestone found by its own id (the MCP tools address it without its goal); null when it is not the account's. */
+export async function changeMilestone(ctx: CareerContext, id: string, patch: MilestonePatch): Promise<Milestone | null> {
+  const [row] = await ctx.db.update(milestones).set({ ...patch, updatedAt: new Date() }).where(ownedRow(milestones, ctx.accountId, id)).returning(columns);
+  return row ? asMilestone(row) : null;
+}
+
+/** Deletes a milestone found by its own id; false when it is not the account's. */
+export async function removeMilestoneById(ctx: CareerContext, id: string): Promise<boolean> {
+  const gone = await ctx.db.delete(milestones).where(ownedRow(milestones, ctx.accountId, id)).returning({ id: milestones.id });
   return gone.length > 0;
 }
 
