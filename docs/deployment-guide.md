@@ -24,8 +24,8 @@ chạy với `NODE_OPTIONS=--dns-result-order=ipv4first --network-family-autosel
 
 ## Env (`/etc/hanhtrinh/production.env`)
 
-`loadConfig` của server dừng ngay khi thiếu `DATABASE_URL`, `AUTH_CLIENT_SECRET`, `PUBLIC_URL` hay `MONEY_KEYS` ở
-production, khi `PUBLIC_URL` không phải https, và khi `MONEY_KEYS` sai dạng (thông báo lỗi không in giá trị khoá).
+`loadConfig` của server dừng ngay khi thiếu `DATABASE_URL`, `AUTH_CLIENT_SECRET`, `PUBLIC_URL`, `MONEY_KEYS` hay `ART_DIR` ở
+production (`ART_DIR=/var/lib/hanhtrinh/art` đặt sẵn trong unit, không cần ghi vào env), khi `PUBLIC_URL` không phải https, và khi `MONEY_KEYS` sai dạng (thông báo lỗi không in giá trị khoá).
 Có `DATABASE_URL` (Postgres) mà thiếu `MONEY_KEYS` thì dừng ở mọi `NODE_ENV`: khoá ngẫu nhiên chỉ dùng với PGlite.
 
 ```
@@ -37,10 +37,13 @@ AUTH_CLIENT_ID=hanhtrinh-web
 AUTH_CLIENT_SECRET=<bằng HANHTRINH_WEB_CLIENT_SECRET của auth-next, ≥ 32 ký tự>
 DATABASE_URL=postgres://hanhtrinh:<mật khẩu>@127.0.0.1:5432/hanhtrinh
 MONEY_KEYS=<kid>:<base64 của 32 byte ngẫu nhiên>
+AGENT_TOKEN=<≥ 32 ký tự ngẫu nhiên, cùng giá trị với HANHTRINH_AGENT_TOKEN của agent PC>
 ```
 
 | Biến | Dạng | Ghi chú |
 |---|---|---|
+| `AGENT_TOKEN` | ≥ 32 ký tự, ví dụ `openssl rand -base64 36` | Token của agent PC vẽ ảnh ([`art-queue.md`](art-queue.md)). Bỏ trống thì `/api/agent/*` trả 503 và job ảnh nằm chờ. Bản gốc ở iCloud `ENV production/hanhtrinh-next/`, agent đọc cùng giá trị từ `C:\AI\hanhtrinh-agent.env` |
+| `ART_DIR` | đường dẫn | Ảnh chân dung, ảnh nhân vật và ảnh, clip đã vẽ, mỗi tài khoản một thư mục. Unit đặt `/var/lib/hanhtrinh/art` (`StateDirectory=hanhtrinh`, 0750), nằm ngoài thư mục app nên đổi bản phát hành không đụng tới. Không có trong backup DB |
 | `MONEY_KEYS` | `kid:base64(32 byte)[,kid:base64(32 byte)…]`, `kid` gồm `[A-Za-z0-9_-]`, tối đa 32 ký tự | Khoá mã hoá số tiền (thu nhập năm, lương tháng), AES-256-GCM. Mục **đầu tiên** mã hoá, mọi mục giải mã. Mỗi tài khoản dùng khoá con HKDF-SHA256(khoá chính, salt = id tài khoản). Tạo khoá: `openssl rand -base64 32`, ví dụ `MONEY_KEYS=m1:<kết quả>`. Bản gốc lưu cùng env ở iCloud `ENV production/hanhtrinh-next/`: **mất khoá là mất mọi số tiền đã lưu** (backup DB chỉ có ciphertext) |
 
 **Xoay khoá `MONEY_KEYS`.** Thêm khoá mới vào **đầu** danh sách, giữ nguyên các khoá cũ phía sau, ví dụ

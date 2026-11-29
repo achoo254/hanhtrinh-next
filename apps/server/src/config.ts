@@ -8,6 +8,8 @@ const emptyIsUnset = (value: unknown): unknown => (value === '' ? undefined : va
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 /** Dev database under the repo's gitignored .data/. */
 export const DEV_PGLITE_DIR = path.join(REPO_ROOT, '.data', 'pglite');
+/** Dev portraits and drawn pictures under the repo's gitignored .data/. */
+const DEV_ART_DIR = path.join(REPO_ROOT, '.data', 'art');
 const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost', '[::1]'];
 /** The Vite dev server (apps/web), allowed as an origin outside production. */
 const DEV_WEB_ORIGINS = ['http://localhost:5337', 'http://127.0.0.1:5337'];
@@ -29,6 +31,10 @@ const Env = z.object({
    * tests): a random key for this process only.
    */
   MONEY_KEYS: z.preprocess(emptyIsUnset, z.string().optional()),
+  /** Portraits and drawn pictures (private files, one folder per account). Required in production. */
+  ART_DIR: z.preprocess(emptyIsUnset, z.string().min(1).optional()),
+  /** Bearer token of the PC agent that draws the pictures (docs/art-queue.md). Unset: the agent API answers 503. */
+  AGENT_TOKEN: z.preprocess(emptyIsUnset, z.string().min(32).optional()),
 });
 
 export interface AuthConfig {
@@ -49,6 +55,10 @@ export interface ServerConfig {
   readonly databaseUrl: string | undefined;
   /** Keys of the money cipher (MONEY_KEYS). */
   readonly moneyKeys: Keyring;
+  /** Folder of portraits and drawn pictures (ART_DIR). */
+  readonly artDir: string;
+  /** The PC agent's bearer token; null when the agent API is off. */
+  readonly agentToken: string | null;
 }
 
 /** Validates env once at startup; throws with the offending keys so the process fails fast. */
@@ -64,6 +74,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       !e.AUTH_CLIENT_SECRET && 'AUTH_CLIENT_SECRET',
       !env.PUBLIC_URL && 'PUBLIC_URL',
       !e.MONEY_KEYS && 'MONEY_KEYS',
+      !e.ART_DIR && 'ART_DIR',
     ].filter(Boolean);
     if (missing.length > 0) throw new Error(`Invalid server env: ${missing.join(', ')} required in production`);
   }
@@ -92,5 +103,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       : null,
     databaseUrl: e.DATABASE_URL,
     moneyKeys,
+    artDir: path.resolve(e.ART_DIR ?? DEV_ART_DIR),
+    agentToken: e.AGENT_TOKEN ?? null,
   };
 }

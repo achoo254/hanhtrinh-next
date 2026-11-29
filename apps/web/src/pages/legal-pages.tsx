@@ -50,8 +50,9 @@ export function PrivacyPage(): ReactNode {
           </p>
           <h2>Ảnh chân dung</h2>
           <p>
-            Nếu bạn gửi ảnh chân dung để vẽ minh hoạ cho hành trình, ảnh gốc chỉ được giữ tới khi vẽ xong rồi bị xoá; chỉ ảnh đã vẽ được giữ
-            lại. Ảnh được vẽ bằng máy của chính {name}, không gửi cho dịch vụ AI bên ngoài.
+            Nếu bạn gửi ảnh chân dung để vẽ minh hoạ cho hành trình, ảnh gốc chỉ được giữ tới khi vẽ xong rồi bị xoá, trừ khi bạn chọn giữ
+            nó. Ảnh đã vẽ đầu tiên được giữ làm ảnh nhân vật để các ảnh sau cùng một gương mặt. Bạn xoá được ảnh chân dung và ảnh nhân vật bất
+            cứ lúc nào ở trang Hồ sơ. Ảnh được vẽ bằng máy của chính {name}, không gửi cho dịch vụ AI bên ngoài, và không ai khác xem được.
           </p>
           <h2>AI</h2>
           <p>
@@ -88,7 +89,7 @@ export function PrivacyPage(): ReactNode {
             AI，因此 {name} 的管理员在技术上仍然可以解密。我们不会这样做。
           </p>
           <h2>肖像照片</h2>
-          <p>如果你上传肖像照片来为你的历程绘制插图，原图只保留到绘制完成，随后即被删除；只保留绘制好的图片。图片由 {name} 自己的机器绘制，不会发送给外部 AI 服务。</p>
+          <p>如果你上传肖像照片来为你的历程绘制插图，原图只保留到绘制完成，随后即被删除，除非你选择保留。第一张绘制好的图片会作为人物参考图保存，让之后的插图保持同一张脸。你可以随时在个人资料页删除肖像照片和人物参考图。图片由 {name} 自己的机器绘制，不会发送给外部 AI 服务，其他人也看不到。</p>
           <h2>AI</h2>
           <p>{name} 本身不调用任何 AI 模型。建议来自你自己的 AI（例如 Claude Code），通过你创建、可随时撤销的个人令牌连接；只有在你允许时，数据才会发送到那个 AI。</p>
           <h2>删除账户</h2>
@@ -131,8 +132,10 @@ export function PrivacyPage(): ReactNode {
           </p>
           <h2>Portrait photos</h2>
           <p>
-            If you send a portrait to have your journey illustrated, the original is kept only until the drawing is done and then deleted; only the
-            drawing stays. Drawings are made on {name}&apos;s own machine, never sent to an outside AI service.
+            If you send a portrait to have your journey illustrated, the original is kept only until the drawing is done and then deleted, unless
+            you choose to keep it. The first drawing is kept as a character picture so later ones keep the same face. You can delete the portrait
+            and the character picture at any time on the Profile page. Drawings are made on {name}&apos;s own machine, never sent to an outside AI
+            service, and nobody else can see them.
           </p>
           <h2>AI</h2>
           <p>

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, date, foreignKey, index, integer, pgTable, primaryKey, smallint, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, date, foreignKey, index, integer, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 /** A hoandat.com account that signed in here, known only by the IdP's subject. */
 export const accounts = pgTable('accounts', {
@@ -350,5 +350,73 @@ export const personalTokens = pgTable(
   (t) => [
     index('personal_tokens_account_idx').on(t.accountId),
     check('personal_tokens_scope_allowed', sql`${t.scope} in (${sqlList(TOKEN_SCOPES)})`),
+  ],
+);
+
+// AI artwork -----------------------------------------------------------------------------------------------------------
+
+/** An artwork job draws a still picture (of a job or a year) or a short recap clip of a year. */
+export const ART_KINDS = ['image', 'clip'] as const;
+/**
+ * `pending` waits for the PC agent; `working` is claimed with a lease; `done` has its file; `failed` gave up after
+ * ART_MAX_ATTEMPTS tries (and does not count against the quota).
+ */
+export const ART_JOB_STATUSES = ['pending', 'working', 'done', 'failed'] as const;
+
+/**
+ * One per account that uploaded a portrait. The portrait and the character reference (the first picture drawn from
+ * it, so later pictures keep the same face) are files under the server's ART_DIR; this row says which exist.
+ */
+export const artProfiles = pgTable('art_profiles', {
+  accountId: uuid('account_id')
+    .primaryKey()
+    .references(() => accounts.id, { onDelete: 'cascade' }),
+  /** Media type of the portrait file; null once it was deleted (drawn and not kept, or removed by the person). */
+  portraitMime: text('portrait_mime'),
+  portraitUploadedAt: timestamp('portrait_uploaded_at', { withTimezone: true }),
+  /** Keep the portrait after the pictures are drawn (off: it is deleted once no job waits for it). */
+  keepPortrait: boolean('keep_portrait').notNull().default(false),
+  /** Media type of the character reference file; null until a first picture is drawn from the current portrait. */
+  referenceMime: text('reference_mime'),
+  updatedAt: updatedAt(),
+});
+
+export const artJobs = pgTable(
+  'art_jobs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    accountId: ownerAccountId(),
+    /** One of ART_KINDS. */
+    kind: text('kind').notNull(),
+    /** The job a picture is of; null for a picture or clip of a whole year. */
+    positionId: uuid('position_id'),
+    /** The year a picture or clip is of; null for a picture of a job. */
+    year: smallint('year'),
+    /** One of ART_JOB_STATUSES. */
+    status: text('status').notNull(),
+    /** Claims so far; the agent quotes it back, so a late answer from an expired claim is refused. */
+    attempts: smallint('attempts').notNull().default(0),
+    leaseUntil: timestamp('lease_until', { withTimezone: true }),
+    prompt: text('prompt').notNull(),
+    seed: integer('seed').notNull(),
+    /** Last failure reported by the agent (never user data). */
+    error: text('error'),
+    /** Media type of the result file, once done. */
+    resultMime: text('result_mime'),
+    createdAt: createdAt(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('art_jobs_account_idx').on(t.accountId, t.createdAt),
+    index('art_jobs_queue_idx').on(t.status, t.createdAt),
+    foreignKey({ name: 'art_jobs_position_fk', columns: [t.accountId, t.positionId], foreignColumns: [positions.accountId, positions.id] }).onDelete('cascade'),
+    check('art_jobs_kind_allowed', sql`${t.kind} in (${sqlList(ART_KINDS)})`),
+    check('art_jobs_status_allowed', sql`${t.status} in (${sqlList(ART_JOB_STATUSES)})`),
+    // A picture is of a job or of a year, never both; a clip is always of a year.
+    check('art_jobs_one_subject', sql`(${t.positionId} is null) <> (${t.year} is null) and (${t.kind} = 'image' or ${t.year} is not null)`),
+    // One waiting or running job per subject, so a double click cannot spend the quota twice.
+    uniqueIndex('art_jobs_one_active_per_subject')
+      .on(t.accountId, t.kind, sql`coalesce(${t.positionId}::text, ${t.year}::text)`)
+      .where(sql`${t.status} in ('pending', 'working')`),
   ],
 );

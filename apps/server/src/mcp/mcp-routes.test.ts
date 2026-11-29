@@ -130,10 +130,12 @@ describe('the protocol', () => {
         'get_plan_progress',
         'upsert_goal',
         'set_milestone_status',
+        'request_artwork',
+        'get_artwork_status',
       ]),
     );
     for (const tool of tools) expect(tool.inputSchema.type, tool.name).toBe('object');
-    const readTools = new Set(['get_profile_summary', 'compare_income_years', 'search_history', 'get_plan_progress']);
+    const readTools = new Set(['get_profile_summary', 'compare_income_years', 'search_history', 'get_plan_progress', 'get_artwork_status']);
     for (const tool of tools) expect(tool.annotations.readOnlyHint, tool.name).toBe(readTools.has(tool.name));
   });
 

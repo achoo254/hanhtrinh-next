@@ -6,6 +6,7 @@
  */
 import { z } from 'zod';
 import brandConfig from '../../../../brand.config.json';
+import type { ArtContext } from '../art/art-repository';
 import type { CareerContext } from '../career/career-context';
 import type { TokenScope } from './personal-tokens';
 
@@ -17,6 +18,8 @@ export const SERVER_NAME = brandConfig.hostTemplates.web.split('.')[0] ?? 'caree
 /** One call: the account's career context and what its token may do. */
 export interface ToolContext {
   readonly career: CareerContext;
+  /** The same account's artwork queue and files. */
+  readonly art: ArtContext;
   readonly scope: TokenScope;
 }
 

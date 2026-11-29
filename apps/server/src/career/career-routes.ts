@@ -75,7 +75,7 @@ export const CAREER_WRITES_PER_MINUTE = 120;
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 /** Counts writes per account (after the session check), so people behind one address do not share a budget. */
-function writeLimit(): RequestHandler {
+export function writeLimit(): RequestHandler {
   return rateLimit({
     windowMs: 60_000,
     limit: CAREER_WRITES_PER_MINUTE,

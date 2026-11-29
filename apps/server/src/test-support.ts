@@ -1,6 +1,9 @@
 // Helpers for the server's tests: an app on a fresh in-memory database, and signed-in sessions made directly in the
 // database (the IdP round trip has its own tests).
+import { mkdtemp, rm } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { openPglite, type DbHandle } from '@hanhtrinh/db';
 import request from 'supertest';
 import { createApp } from './app';
@@ -46,7 +49,9 @@ export function apiRequest(app: TestApp, cookie: string, method: ApiMethod, path
 }
 
 export async function startTestApp(overrides: Partial<ServerConfig> = {}): Promise<TestApp> {
-  const config: ServerConfig = { ...loadConfig({ NODE_ENV: 'test' }), ...overrides };
+  // Each test app keeps its portraits and pictures in a fresh temporary folder, removed on close.
+  const artDir = await mkdtemp(path.join(tmpdir(), 'hanhtrinh-art-'));
+  const config: ServerConfig = { ...loadConfig({ NODE_ENV: 'test' }), artDir, ...overrides };
   const handle = await openPglite();
   const server = createApp({ config, db: handle.db }).listen(0, '127.0.0.1');
   await new Promise<void>((resolve) => server.once('listening', resolve));
@@ -64,6 +69,7 @@ export async function startTestApp(overrides: Partial<ServerConfig> = {}): Promi
     async close() {
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await handle.close();
+      await rm(artDir, { recursive: true, force: true });
     },
   };
 }

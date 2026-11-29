@@ -10,6 +10,7 @@ const PRODUCTION = {
   AUTH_CLIENT_SECRET: 'x'.repeat(40),
   // A random key per run: no key material in the repository.
   MONEY_KEYS: `k1:${randomBytes(32).toString('base64')}`,
+  ART_DIR: '/var/lib/hanhtrinh/art',
 };
 
 describe('loadConfig', () => {
@@ -19,6 +20,14 @@ describe('loadConfig', () => {
     expect(config.databaseUrl).toBeUndefined();
     expect(config.auth).toBeNull();
     expect(config.allowedOrigins).toContain('http://localhost:5337');
+    expect(config.agentToken).toBeNull();
+  });
+
+  it('takes the art folder and the PC agent token, refusing a short token', () => {
+    const config = loadConfig({ ...PRODUCTION, AGENT_TOKEN: 'a'.repeat(40) });
+    expect(config.artDir).toBe('/var/lib/hanhtrinh/art');
+    expect(config.agentToken).toBe('a'.repeat(40));
+    expect(() => loadConfig({ ...PRODUCTION, AGENT_TOKEN: 'short' })).toThrow(/AGENT_TOKEN/);
   });
 
   it('takes a complete production env: sign-in on with the hanhtrinh-web client, only the public origin allowed', () => {
@@ -33,7 +42,7 @@ describe('loadConfig', () => {
     expect(config.allowedOrigins).toEqual(['https://hanhtrinh.hoandat.com']);
   });
 
-  it.each(['DATABASE_URL', 'AUTH_CLIENT_SECRET', 'PUBLIC_URL', 'MONEY_KEYS'] as const)('fails fast in production without %s', (key) => {
+  it.each(['DATABASE_URL', 'AUTH_CLIENT_SECRET', 'PUBLIC_URL', 'MONEY_KEYS', 'ART_DIR'] as const)('fails fast in production without %s', (key) => {
     const env: Record<string, string | undefined> = { ...PRODUCTION, [key]: undefined };
     expect(() => loadConfig(env)).toThrow(new RegExp(`${key}.*required in production`));
   });

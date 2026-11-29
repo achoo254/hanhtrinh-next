@@ -1,0 +1,67 @@
+/* AI pictures: the portrait panel of /profile and the picture slot of timeline cards. */
+
+.art-section {
+	margin-top: var(--space-6);
+}
+
+.art-panel {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-3);
+}
+
+.art-panel > p {
+	margin: 0;
+}
+
+/* The file input stays in the accessibility tree and keyboard order; its styled label is what people see. */
+.art-file-input {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.art-upload:has(+ .art-file-input:focus-visible) {
+	outline: 2px solid var(--c-primary);
+	outline-offset: 2px;
+}
+
+.art-upload[aria-disabled='true'] {
+	opacity: 0.6;
+	pointer-events: none;
+}
+
+.tl-media {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	min-width: 0;
+}
+
+.tl-art {
+	aspect-ratio: 16 / 10;
+	object-fit: cover;
+	background: color-mix(in srgb, var(--c-primary) 10%, var(--c-surface));
+}
+
+.tl-clip {
+	display: block;
+	width: 100%;
+	max-width: 28rem;
+	border-radius: var(--radius-md);
+}
+
+.art-action {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+
+.art-status {
+	margin: 0;
+	font-size: 0.875rem;
+}

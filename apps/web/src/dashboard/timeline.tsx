@@ -1,39 +1,30 @@
 /**
  * The journey under the dashboard: a vertical line of years, each job a card with its picture, role, company,
  * period and achievements, then the skills begun and a few journal lines of that year. Future years with an income
- * target come last, faded. Pictures are drawn placeholders until the AI-painted ones arrive.
+ * target come last, faded. A job or a past year shows its AI-painted picture once drawn (art/art-slot.tsx), the
+ * default landscape until then; a year's recap clip plays under its picture.
  */
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
+import { ArtAction, ArtClip, ArtPicture, subjectArt, type ArtState } from '../art/art-slot';
 import type { Position } from '../career/career-types';
 import { formatDate } from '../career/format-date';
 import { Money } from '../career/money-visibility';
 import { useI18n } from '../i18n';
 import { PositionPeriod } from '../pages/positions-page';
 import type { TimelineYear } from './timeline-model';
+import { TimelineVisual } from './timeline-visual';
 
-const VARIANTS = 3;
-
-/** A small landscape in the theme's colours: hills, a road and a sun, in one of three arrangements. */
-export function TimelineVisual({ seed }: { readonly seed: number }): ReactNode {
-  const variant = ((seed % VARIANTS) + VARIANTS) % VARIANTS;
-  return (
-    <svg className={`tl-visual tl-visual-${variant}`} viewBox="0 0 160 100" aria-hidden="true" focusable="false" data-id="timeline-visual">
-      <rect className="tl-sky" width="160" height="100" />
-      <circle className="tl-sun" cx={variant === 1 ? 40 : 122} cy={variant === 2 ? 22 : 30} r="13" />
-      <path className="tl-hill-far" d={variant === 0 ? 'M0,70 Q40,38 80,62 T160,52 V100 H0Z' : 'M0,62 Q50,30 100,58 T160,60 V100 H0Z'} />
-      <path className="tl-hill-near" d={variant === 2 ? 'M0,82 Q60,58 110,78 T160,74 V100 H0Z' : 'M0,78 Q70,64 120,84 T160,80 V100 H0Z'} />
-      <path className="tl-road" d={variant === 1 ? 'M70,100 C78,86 96,80 108,66' : 'M90,100 C84,88 66,82 58,70'} />
-    </svg>
-  );
-}
-
-function PositionCard({ position }: { readonly position: Position }): ReactNode {
+function PositionCard({ position, art }: { readonly position: Position; readonly art: ArtState | null }): ReactNode {
   const { t, locale } = useI18n();
   const seed = [...position.id].reduce((sum, ch) => sum + ch.charCodeAt(0), 0);
+  const entry = subjectArt(art, 'image', { positionId: position.id });
   return (
     <article className="shell-card tl-card" data-id="timeline-position">
-      <TimelineVisual seed={seed} />
+      <div className="tl-media">
+        <ArtPicture entry={entry} seed={seed} subject={position.title} />
+        {art ? <ArtAction art={art} request={{ kind: 'image', positionId: position.id }} label={t('art.draw')} entry={entry} /> : null}
+      </div>
       <div className="tl-card-body">
         <h4 className="record-title">
           {position.title} <span className="record-sub">· {position.company}</span>
@@ -58,7 +49,26 @@ function PositionCard({ position }: { readonly position: Position }): ReactNode 
   );
 }
 
-function YearBlock({ entry }: { readonly entry: TimelineYear }): ReactNode {
+/** The picture of a past year as a whole, and its recap clip once that picture is drawn. */
+function YearArt({ year, art }: { readonly year: number; readonly art: ArtState }): ReactNode {
+  const { t } = useI18n();
+  const picture = subjectArt(art, 'image', { year });
+  const clip = subjectArt(art, 'clip', { year });
+  return (
+    <div className="shell-card tl-card tl-year-art" data-id="timeline-year-art">
+      <div className="tl-media">
+        <ArtPicture entry={picture} seed={year} subject={String(year)} />
+        <ArtAction art={art} request={{ kind: 'image', year }} label={t('art.drawYear', { year })} entry={picture} />
+      </div>
+      <div className="tl-card-body">
+        <ArtClip entry={clip} year={year} />
+        {picture.done ? <ArtAction art={art} request={{ kind: 'clip', year }} label={t('art.makeClip', { year })} entry={clip} /> : null}
+      </div>
+    </div>
+  );
+}
+
+function YearBlock({ entry, art }: { readonly entry: TimelineYear; readonly art: ArtState | null }): ReactNode {
   const { t, locale } = useI18n();
   return (
     <li className={entry.future ? 'tl-year tl-future' : 'tl-year'} data-id={`timeline-year-${entry.year}`}>
@@ -68,8 +78,9 @@ function YearBlock({ entry }: { readonly entry: TimelineYear }): ReactNode {
       </h3>
       <div className="tl-year-body">
         {entry.positions.map((position) => (
-          <PositionCard key={position.id} position={position} />
+          <PositionCard key={position.id} position={position} art={entry.future ? null : art} />
         ))}
+        {art && !entry.future ? <YearArt year={entry.year} art={art} /> : null}
         {entry.skills.length > 0 ? (
           <p className="tl-line" data-id="timeline-skills">
             <span className="record-label">{t('timeline.newSkills')}:</span> {entry.skills.map((s) => s.name).join(', ')}
@@ -100,7 +111,8 @@ function YearBlock({ entry }: { readonly entry: TimelineYear }): ReactNode {
   );
 }
 
-export function Timeline({ years }: { readonly years: readonly TimelineYear[] }): ReactNode {
+/** `art` is null while the pictures could not be read: the timeline then shows the default pictures, without actions. */
+export function Timeline({ years, art = null }: { readonly years: readonly TimelineYear[]; readonly art?: ArtState | null }): ReactNode {
   const { t } = useI18n();
   return (
     <section className="timeline" data-id="timeline" aria-labelledby="timeline-title">
@@ -114,7 +126,7 @@ export function Timeline({ years }: { readonly years: readonly TimelineYear[] })
       ) : (
         <ol className="tl-years">
           {years.map((entry) => (
-            <YearBlock key={entry.year} entry={entry} />
+            <YearBlock key={entry.year} entry={entry} art={art} />
           ))}
         </ol>
       )}

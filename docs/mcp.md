@@ -83,6 +83,8 @@ nguyên VND ("600 triệu" = `600000000`); `estimated: true` đánh dấu số h
 | `get_plan_progress` | `read` | không | kế hoạch năm nay (giờ Việt Nam): `today`, `year`, `thisYear[]` (mục tiêu kèm `progress` 0–1, `achieved`, mốc), `upcoming[]` (mốc chưa xong đến hạn trong 30 ngày), `goalCount`, `achievedCount` |
 | `upsert_goal` | `read_write` | `id?`, `horizon` (1/3/5), `targetYear`, `title`, `kind` + tiêu chí của loại (`income`: `incomeField` `net`/`gross`, `incomeThreshold`; `position`: `positionTitle`; `skill`: `skillName`, `skillLevel`; `other`: không), `description?`, `milestones?` (≤ 20, mỗi mốc `title`, `dueOn`) | thêm hoặc sửa theo `id`, rồi thêm các mốc; `{goal, action}` |
 | `set_milestone_status` | `read_write` | `milestoneId`, `status` (`todo`/`done`/`dropped`) | `{milestone}` |
+| `request_artwork` | `read_write` | `kind` (`image`/`clip`) + `positionId` (ảnh của một công việc) hoặc `year` (ảnh hay clip recap của một năm) | `{job, note}`: job `pending`, vẽ sau trên PC ([`art-queue.md`](art-queue.md)). Lỗi `portrait_required`, `quota_exceeded` (20 ảnh mỗi tháng, 1 clip mỗi năm, kèm ngày có lượt mới), `already_queued`, `clip_needs_image`, `not_found` |
+| `get_artwork_status` | `read` | không | `portrait` (`present`, `keep`), `hasReference`, `quota`, 20 job gần nhất (`status`: `pending`/`working`/`done`/`failed`) |
 
 Annotation: tool đọc `readOnlyHint: true`; `set_income_year`, `upsert_skill`, `update_profile`, `set_milestone_status` `idempotentHint: true`;
 không tool nào `destructiveHint`.

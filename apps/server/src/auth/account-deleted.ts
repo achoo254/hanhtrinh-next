@@ -47,7 +47,12 @@ export function deletedSub(claims: Record<string, unknown>, expect: { issuer: st
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-export function accountDeletedRoute(config: ServerConfig, db: Db, now: () => number = Date.now): Router {
+/**
+ * `afterDelete` removes what lives outside the database (the account's portrait and drawn pictures). A failure there
+ * is logged, not answered as an error: the rows are gone, and the hourly file sweep removes the folder of an account
+ * that no longer exists.
+ */
+export function accountDeletedRoute(config: ServerConfig, db: Db, now: () => number = Date.now, afterDelete?: (accountId: string) => Promise<void>): Router {
   const router = express.Router();
   const auth = config.auth;
   const signature = auth ? idpSignature(auth.issuer, discoveryCache(auth.issuer), now) : null;
@@ -100,6 +105,13 @@ export function accountDeletedRoute(config: ServerConfig, db: Db, now: () => num
       return;
     }
     console.info('account deletion notice: account deleted', deleted.accountId);
+    if (afterDelete) {
+      try {
+        await afterDelete(deleted.accountId);
+      } catch (error) {
+        console.warn('account deletion notice: files not removed yet', deleted.accountId, errorText(error));
+      }
+    }
     res.status(202).end();
   });
 

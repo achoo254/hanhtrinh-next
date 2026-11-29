@@ -3,6 +3,9 @@ import type { Db } from '@hanhtrinh/db';
 import express, { type ErrorRequestHandler, type Express } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
+import { agentRoutes } from './art/agent-routes';
+import { ArtFiles } from './art/art-files';
+import { artRoutes } from './art/art-routes';
 import { accountDeletedRoute } from './auth/account-deleted';
 import { authRoutes } from './auth/auth-routes';
 import { requireAllowedOrigin } from './auth/origin-check';
@@ -16,9 +19,11 @@ import { tokenRoutes } from './mcp/token-routes';
 export interface AppDeps {
   readonly config: ServerConfig;
   readonly db: Db;
+  /** Portraits and drawn pictures; defaults to config.artDir. */
+  readonly artFiles?: ArtFiles;
 }
 
-export function createApp({ config, db }: AppDeps): Express {
+export function createApp({ config, db, artFiles = new ArtFiles(config.artDir) }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
   // nginx in front (one hop): req.ip is the visitor, for the rate limits.
@@ -33,14 +38,17 @@ export function createApp({ config, db }: AppDeps): Express {
   const signInLimit = rateLimit({ windowMs: 15 * 60_000, limit: 100, standardHeaders: 'draft-8', legacyHeaders: false });
   app.use(['/auth/login', '/auth/callback'], signInLimit);
   // The IdP's account-deletion notice comes server to server, without an Origin: ahead of the same-origin check.
-  app.use(accountDeletedRoute(config, db));
+  app.use(accountDeletedRoute(config, db, Date.now, (accountId) => artFiles.removeAccount(accountId)));
   const cipher = new MoneyCipher(config.moneyKeys);
   // MCP authenticates with a personal token in the Authorization header, never the session cookie: no Origin check.
-  app.use(mcpRoutes(db, cipher));
+  app.use(mcpRoutes(db, cipher, artFiles));
+  // The PC agent calls with its own bearer token (or a signed URL), from a script: no Origin check either.
+  app.use(agentRoutes(config, db, artFiles));
   app.use(requireAllowedOrigin(config.allowedOrigins));
   app.use(authRoutes(config, db));
   app.use(careerRoutes(config, db, cipher));
   app.use(tokenRoutes(config, db));
+  app.use(artRoutes(config, db, artFiles));
 
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'not-found')));
 

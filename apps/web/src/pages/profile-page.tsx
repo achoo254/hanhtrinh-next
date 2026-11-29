@@ -1,5 +1,6 @@
-/** /profile: display name, headline, bio and the link name (slug) of the later public CV page. */
+/** /profile: display name, headline, bio and the link name (slug) of the later public CV page; the portrait for the AI pictures below. */
 import { useState, type ReactNode } from 'react';
+import { PortraitPanel } from '../art/portrait-panel';
 import { getProfile, updateProfile, type ProfileInput } from '../career/career-api';
 import type { Profile } from '../career/career-types';
 import { useLoader } from '../career/use-loader';
@@ -75,6 +76,7 @@ export function ProfilePage(): ReactNode {
   return (
     <CareerPage id="profile" title={t('profile.title')} lede={t('profile.lede')}>
       {loaded.state === 'ready' ? <ProfileForm profile={loaded.data} saved={reload} /> : <LoadState loaded={loaded} onRetry={reload} />}
+      <PortraitPanel />
     </CareerPage>
   );
 }

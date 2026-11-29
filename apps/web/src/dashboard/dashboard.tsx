@@ -3,7 +3,9 @@
  * milestones due in the next 30 days, the journey timeline below. With no
  * data at all yet, the first-run choice instead: fill in the forms, or connect your own AI.
  */
-import type { ReactNode } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
+import { artBySubject, getArt, type ArtOverview } from '../art/art-api';
+import type { ArtState } from '../art/art-slot';
 import { Link } from 'react-router';
 import { useAccount } from '../account';
 import { getSummary, journalApi, positionsApi, skillsApi } from '../career/career-api';
@@ -23,11 +25,22 @@ interface DashboardData {
   readonly positions: Position[];
   readonly skills: Skill[];
   readonly journal: JournalEntry[];
+  /** Null when the pictures could not be read: the timeline still shows, with its default pictures. */
+  readonly art: ArtOverview | null;
 }
 
+/** How often the dashboard looks again while a picture is waiting to be drawn. */
+const ART_POLL_MS = 60_000;
+
 const loadDashboard = async (): Promise<DashboardData> => {
-  const [summary, positions, skills, journal] = await Promise.all([getSummary(), positionsApi.list(), skillsApi.list(), journalApi.list()]);
-  return { summary, positions, skills, journal };
+  const [summary, positions, skills, journal, art] = await Promise.all([
+    getSummary(),
+    positionsApi.list(),
+    skillsApi.list(),
+    journalApi.list(),
+    getArt().catch(() => null),
+  ]);
+  return { summary, positions, skills, journal, art };
 };
 
 /** Nothing recorded yet: no income, salary step, job, skill or journal line. */
@@ -77,6 +90,15 @@ export function Dashboard(): ReactNode {
   const year = new Date().getFullYear();
   const title = me?.name ? t('home.greeting', { name: me.name }) : t('home.greetingNoName');
   const firstRun = loaded.state === 'ready' && isFirstRun(loaded.data);
+  const overview = loaded.state === 'ready' ? loaded.data.art : null;
+  const art = useMemo<ArtState | null>(() => (overview ? { bySubject: artBySubject(overview.jobs), reload } : null), [overview, reload]);
+  // While a picture waits for the PC, look again every minute, so it appears without a reload once drawn.
+  const waiting = overview?.jobs.some((job) => job.status === 'pending' || job.status === 'working') === true;
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const timer = setInterval(reload, ART_POLL_MS);
+    return () => clearInterval(timer);
+  }, [waiting, reload]);
   return (
     <CareerPage id="dashboard" title={title} lede={t('home.signedInLede')} actions={loaded.state === 'ready' && !firstRun ? <MoneyToggle /> : null}>
       {loaded.state !== 'ready' ? (
@@ -90,7 +112,7 @@ export function Dashboard(): ReactNode {
             <ThisYearCard summary={loaded.data.summary} year={year} />
           </div>
           <PlanCards />
-          <Timeline years={buildTimeline(loaded.data, year)} />
+          <Timeline years={buildTimeline(loaded.data, year)} art={art} />
         </>
       )}
     </CareerPage>

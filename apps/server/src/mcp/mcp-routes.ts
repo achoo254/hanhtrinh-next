@@ -11,6 +11,7 @@
  */
 import type { MoneyCipher } from '@hanhtrinh/crypto';
 import type { Db } from '@hanhtrinh/db';
+import type { ArtFiles } from '../art/art-files';
 import express, { type NextFunction, type Request, type RequestHandler, type Response, type Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { answer, jsonRpcRequestOf, RPC, rpcError } from './mcp-server';
@@ -32,7 +33,7 @@ function unauthorized(res: Response, invalid: boolean): void {
     .json({ error: invalid ? 'invalid-token' : 'token-required', message: 'Send Authorization: Bearer <personal token>; make one on the web page Connect AI.' });
 }
 
-export function mcpRoutes(db: Db, cipher: MoneyCipher): Router {
+export function mcpRoutes(db: Db, cipher: MoneyCipher, artFiles: ArtFiles): Router {
   const router = express.Router();
   /** The token of each authenticated request, kept off `res.locals` so it stays typed. */
   const holders = new WeakMap<Response, TokenHolder>();
@@ -99,7 +100,7 @@ export function mcpRoutes(db: Db, cipher: MoneyCipher): Router {
       res.status(202).end();
       return;
     }
-    res.json(await answer({ ...request, id }, { career: { db, cipher, accountId: holder.accountId }, scope: holder.scope }));
+    res.json(await answer({ ...request, id }, { career: { db, cipher, accountId: holder.accountId }, art: { db, files: artFiles, accountId: holder.accountId }, scope: holder.scope }));
   });
 
   return router;

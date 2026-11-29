@@ -4,12 +4,14 @@
  * no-op.
  */
 import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
+import { access } from 'node:fs/promises';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { accounts, sessions } from '@hanhtrinh/db';
 import { eq } from 'drizzle-orm';
 import express from 'express';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ArtFiles } from '../art/art-files';
 import { loadConfig } from '../config';
 import { startTestApp, type TestApp } from '../test-support';
 import { ACCOUNT_DELETED_PATH } from './account-deleted';
@@ -143,6 +145,23 @@ describe('POST /api/idp/account-deleted: what goes', () => {
 
     expect(await db.select().from(sessions).where(eq(sessions.accountId, other.accountId))).toHaveLength(2);
     expect((await app.http().get('/api/me').set('Cookie', other.cookie)).body).toMatchObject({ signedIn: true });
+  });
+
+  it('deletes the portrait and the drawn pictures of the account with it', async () => {
+    const files = new ArtFiles(app.config.artDir);
+    const leaver = await accountWithData('painted');
+    const other = await accountWithData('painted-too');
+    const picture = files.resultPath(leaver.accountId, randomUUID());
+    await files.write(files.portraitPath(leaver.accountId), Buffer.from('portrait'));
+    await files.write(picture, Buffer.from('picture'));
+    await files.write(files.portraitPath(other.accountId), Buffer.from('portrait'));
+    const present = (file: string) => access(file).then(() => true, () => false);
+
+    expect((await notify(noticeFor('painted'))).status).toBe(202);
+
+    expect(await present(files.portraitPath(leaver.accountId))).toBe(false);
+    expect(await present(picture)).toBe(false);
+    expect(await present(files.portraitPath(other.accountId))).toBe(true);
   });
 
   it('takes the same notice again (the IdP retries) without changing anything', async () => {
