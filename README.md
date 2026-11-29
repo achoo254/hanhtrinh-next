@@ -7,7 +7,7 @@ Code qua MCP) ghi giúp và tư vấn. Đăng nhập bằng tài khoản hoandat
 
 Trạng thái: **ảnh AI qua agent PC** (phase 6). Đã đăng nhập thì trang chủ là bảng tổng quan (biểu đồ thu nhập net
 thực tế so với mục tiêu, bậc lương tháng, thẻ năm nay), kế hoạch năm nay và timeline hành trình theo năm; mỗi nhóm dữ
-liệu có trang thêm, sửa, xoá. AI của người dùng nối qua MCP bằng token cá nhân (trang "Nối AI"). Timeline có ảnh màu
+liệu có trang thêm, sửa, xoá. AI của người dùng nối qua MCP bằng token cá nhân (trang "Nối AI") hoặc, với AI Agent của Tunelo, bằng access token của IdP. Timeline có ảnh màu
 nước vẽ từ ảnh chân dung (tải ở trang Hồ sơ) trên GPU của PC chủ app; chưa có ảnh thì hiện ảnh mặc định. CV công khai `/@slug`
 (mặc định tắt) in ra PDF được. Nhắc nhở cuối quý và đầu năm qua bot Telegram (liên kết ở trang Hồ sơ) hoặc banner ở
 trang tổng quan, không bao giờ kèm số tiền ([docs/reminders.md](docs/reminders.md)); plan ở workspace `hoandat-app`,
@@ -22,7 +22,7 @@ trang tổng quan, không bao giờ kèm số tiền ([docs/reminders.md](docs/r
 | `apps/server/src/career` | API sự nghiệp (xem dưới): schema zod dùng chung (`schemas.ts`, cho cả MCP), repository lọc theo tài khoản (route không gọi drizzle), tổng hợp cho dashboard |
 | `apps/server/src/art` | Ảnh và clip AI ([`docs/art-queue.md`](docs/art-queue.md)): ảnh chân dung, hàng đợi job (`FOR UPDATE SKIP LOCKED`, hạn thuê 15 phút, thử tối đa 3 lần), hạn mức 20 ảnh mỗi tháng và 1 clip mỗi năm, API cho agent PC (`/api/agent/*`, token `AGENT_TOKEN`, URL ký sẵn cho ảnh đầu vào), file riêng tư dưới `ART_DIR`, dọn file mồ côi mỗi giờ |
 | `apps/server/src/public` | CV công khai ([`docs/public-cv.md`](docs/public-cv.md)): `GET /api/public/:slug` qua hàm danh sách trắng (chỉ hồ sơ, công việc, thành tích, kỹ năng, chứng chỉ, ảnh đã vẽ; không bao giờ thu nhập, lương, roadmap, nhật ký), ảnh công khai, và `/@slug` là `index.html` có chèn title, mô tả, ảnh xem trước, `robots` |
-| `apps/server/src/mcp` | Token cá nhân (`/api/tokens`) và MCP server `POST /mcp` cho AI của chính người dùng: xem [`docs/mcp.md`](docs/mcp.md) |
+| `apps/server/src/mcp` | Token cá nhân (`/api/tokens`) và MCP server `POST /mcp` cho AI của chính người dùng (token cá nhân `ht_…` hoặc access token của IdP cho AI Agent của Tunelo, metadata `/.well-known/oauth-protected-resource/mcp`): xem [`docs/mcp.md`](docs/mcp.md) |
 | `apps/pc-agent` (`@hanhtrinh/pc-agent`) | Agent trên PC có GPU: kéo job ảnh, clip AI từ `/api/agent`, vẽ bằng ComfyUI cục bộ, tải kết quả lên; `/health` ở `127.0.0.1:8190` cho tray; đóng gói thành một `.exe` (Node SEA). Xem [`apps/pc-agent/README.md`](apps/pc-agent/README.md) |
 | `packages/db` (`@hanhtrinh/db`) | Schema Drizzle (`accounts`, `sessions`, `profiles`, `positions`, `position_achievements`, `income_years`, `salary_changes`, `skills`, `certifications`, `journal_entries`, `personal_tokens`), migration, xoá dữ liệu theo tài khoản, dọn phiên hết hạn |
 | `packages/crypto` (`@hanhtrinh/crypto`) | Mã hoá số tiền: AES-256-GCM, keyring `MONEY_KEYS` (xoay được), khoá con HKDF theo tài khoản, associated data gắn tài khoản + bảng + cột + dòng |

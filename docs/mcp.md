@@ -1,7 +1,8 @@
 # MCP cho AI của chính người dùng
 
-Mỗi người nối Claude Code (hay client MCP khác) của họ vào kho sự nghiệp của mình bằng **token cá nhân**: AI đọc,
-ghi hộ thông tin công việc, thu nhập, kỹ năng, nhật ký, đúng với quyền người đó có trên web, không hơn.
+Mỗi người nối Claude Code (hay client MCP khác) của họ vào kho sự nghiệp của mình bằng **token cá nhân**, hoặc nối
+AI Agent của Tunelo bằng **access token của IdP** (auth-next, xem [dưới](#access-token-của-idp-ai-agent-của-tunelo)):
+AI đọc, ghi hộ thông tin công việc, thu nhập, kỹ năng, nhật ký, đúng với quyền người đó có trên web, không hơn.
 
 Mã nguồn: [`apps/server/src/mcp/`](../apps/server/src/mcp). Trang web: `/connect-ai` ("Nối AI").
 
@@ -42,23 +43,51 @@ Tối đa 30 lần tạo/thu hồi mỗi phút mỗi tài khoản (429 `too-many
 |---|---|
 | Giao thức | Streamable HTTP, **không trạng thái**: mỗi `POST /mcp` một thông điệp JSON-RPC 2.0, trả JSON; không SSE, không phiên (`GET`, `DELETE` → 405) |
 | Phương thức | `initialize`, `ping`, `tools/list`, `tools/call`, `prompts/list`, `prompts/get`; notification (không `id`) → 202 |
-| Xác thực | chỉ header `Authorization: Bearer ht_…`; cookie phiên và kiểm `Origin` của web không áp dụng |
-| Giới hạn | 60 request mỗi phút mỗi token; body tối đa 64 KB |
+| Xác thực | chỉ header `Authorization: Bearer …`: token cá nhân `ht_…`, hoặc access token của IdP khi đăng nhập đã bật; cookie phiên và kiểm `Origin` của web không áp dụng |
+| Giới hạn | 60 request mỗi phút mỗi token cá nhân hay mỗi tài khoản IdP; body tối đa 64 KB |
 
 | Trường hợp | Trả lời |
 |---|---|
-| Không có token | 401, `WWW-Authenticate: Bearer realm="hanhtrinh"` |
-| Token sai dạng, không có hay đã thu hồi | 401, `WWW-Authenticate: Bearer realm="hanhtrinh", error="invalid_token"` |
+| Không có token | 401, `WWW-Authenticate: Bearer realm="hanhtrinh"`; khi đăng nhập đã bật thêm `scope="ht:read ht:write", resource_metadata="…/.well-known/oauth-protected-resource/mcp"` |
+| Token sai dạng, không có, đã thu hồi; access token IdP sai (audience, issuer, loại, chữ ký, hết hạn, thiếu `sub`) | 401, challenge như trên kèm `error="invalid_token"` |
+| Access token IdP không có `ht:read` hay `ht:write` | 403, `error="insufficient_scope"` |
+| Không đọc được khoá của IdP | 503 `auth-unavailable`, `Retry-After: 5` |
 | Quá 60 request một phút | 429 `rate-limited`, `Retry-After: 60` |
 | Body không phải JSON | 400, JSON-RPC `-32700` (quá 64 KB: 413) |
 | Lô (mảng) hay không phải JSON-RPC 2.0 | 400, JSON-RPC `-32600` |
 | Phương thức không có | JSON-RPC `-32601` |
 | Tool / prompt không có, tham số prompt sai | JSON-RPC `-32602` |
-| Token `read` gọi tool ghi | JSON-RPC `-32001`, message bắt đầu `insufficient_scope:`; không ghi gì |
+| Token `read` (hay access token chỉ `ht:read`) gọi tool ghi | JSON-RPC `-32001`, message bắt đầu `insufficient_scope:`; không ghi gì |
+| Access token IdP của tài khoản chưa từng đăng nhập web gọi `prompts/get` | JSON-RPC `-32002`, message bắt đầu `hanhtrinh_account_required:` |
 
 Tool chạy lỗi (tham số sai, không tìm thấy, vượt giới hạn) trả kết quả tool `isError: true` với
 `{error: {code, message}}`, `code` là `invalid_arguments`, `not_found`, `position_not_found`, `too_many_records`,
-`slug_taken`, `slug_reserved`, `invalid_input` hoặc `internal`, để model đọc và sửa.
+`slug_taken`, `slug_reserved`, `invalid_input`, `hanhtrinh_account_required` hoặc `internal`, để model đọc và sửa.
+
+## Access token của IdP (AI Agent của Tunelo)
+
+AI Agent của Tunelo gọi `/mcp` bằng access token do auth-next cấp cho client `tunelo-agent` (cùng device login với
+tunnel, Chat MCP, Localman MCP, kb MCP); trong tunelo nhóm tool này tên `hanhtrinh`. Chỉ chạy khi đăng nhập đã bật
+(`AUTH_CLIENT_SECRET`); khi tắt, `/mcp` chỉ nhận token cá nhân như trước và không có metadata.
+
+| | |
+|---|---|
+| Tài nguyên (`aud` của token) | `${PUBLIC_URL}/mcp`, production `https://hanhtrinh.hoandat.com/mcp` |
+| Metadata (RFC 9728) | `GET /.well-known/oauth-protected-resource/mcp` (và `/.well-known/oauth-protected-resource`), công khai, CORS `*`: `resource`, `authorization_servers` (= `AUTH_ISSUER`), `scopes_supported`, `bearer_methods_supported: ["header"]` |
+| Máy chủ uỷ quyền | `AUTH_ISSUER` (auth-next) |
+| Scope | `ht:read` = quyền `read`; `ht:write` (có hay không kèm `ht:read`) = quyền `read_write` |
+
+Token phải là JWT ES256 `typ: at+jwt`, chữ ký khớp JWKS của IdP (lấy qua discovery, cùng bộ khoá với thông báo xoá
+tài khoản), `iss` = `AUTH_ISSUER`, `aud` chứa tài nguyên, chưa hết hạn, có `sub`. Bearer bắt đầu bằng `ht_` luôn đi
+đường token cá nhân; mọi bearer khác được thử như access token của IdP.
+
+`sub` của token là tài khoản Hành Trình mà phiên web của cùng tài khoản IdP dùng (bảng `accounts`, cột `sub`). Tài
+khoản IdP chưa từng đăng nhập web (hay đã xoá): `initialize`, `ping`, `tools/list`, `prompts/list` vẫn trả lời, còn
+`tools/call` trả kết quả tool lỗi `hanhtrinh_account_required` (đăng nhập web một lần rồi thử lại); MCP không bao giờ
+tự tạo tài khoản.
+
+Không cần biến env mới: tài nguyên suy từ `PUBLIC_URL`, issuer từ `AUTH_ISSUER`. Máy đã `tunelo login` trước khi
+auth-next có tài nguyên này phải `tunelo login` lại để token mang `ht:*`.
 
 ## Tool
 
@@ -107,5 +136,6 @@ curl -s https://hanhtrinh.hoandat.com/mcp -H "Authorization: Bearer $TOKEN" -H '
 
 ## Hạ tầng
 
-nginx chuyển `location = /mcp` vào server ([`infra/nginx/hanhtrinh.hoandat.com.conf`](../infra/nginx/hanhtrinh.hoandat.com.conf));
-ở máy dev Vite proxy `/mcp` như `/api`. Không cần biến env mới.
+nginx chuyển `/mcp` và hai đường metadata `/.well-known/oauth-protected-resource[/mcp]` vào server
+([`infra/nginx/hanhtrinh.hoandat.com.conf`](../infra/nginx/hanhtrinh.hoandat.com.conf)); ở máy dev Vite proxy chúng
+như `/api`. Không cần biến env mới.

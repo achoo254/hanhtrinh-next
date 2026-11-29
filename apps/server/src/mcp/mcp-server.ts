@@ -3,6 +3,7 @@
  * server stream, one JSON answer per POST): `initialize`, `ping`, `tools/list`, `tools/call`, `prompts/list`,
  * `prompts/get`; notifications are taken and not answered. A tool that fails answers a tool result marked `isError`
  * with `{error: {code, message}}`; a tool the token's scope does not allow is a JSON-RPC error (INSUFFICIENT_SCOPE).
+ * An IdP token whose account never signed in here has no tool context: its tool calls answer `{SERVER_NAME}_account_required`.
  */
 import { databaseErrorAsHttp } from '../database-errors';
 import { HttpError } from '../http-error';
@@ -11,6 +12,7 @@ import { ASSESSMENT_PROMPTS, ASSESSMENT_TOOLS } from './assessment-tools';
 import { GOAL_TOOLS } from './goal-tools';
 import { PUBLIC_TOOLS } from './public-tools';
 import { READ_TOOLS } from './read-tools';
+import type { TokenScope } from './personal-tokens';
 import { APP_NAME, SERVER_NAME, ToolError, type McpPrompt, type McpTool, type ToolContext } from './tool-kit';
 import { WRITE_TOOLS } from './write-tools';
 
@@ -28,6 +30,13 @@ export const RPC = {
   METHOD_NOT_FOUND: -32601,
   INVALID_PARAMS: -32602,
   INSUFFICIENT_SCOPE: -32001,
+  ACCOUNT_REQUIRED: -32002,
+} as const;
+
+/** What the model reads when the IdP account behind a token has no account here yet; never created over MCP. */
+export const ACCOUNT_REQUIRED = {
+  code: `${SERVER_NAME}_account_required`,
+  message: `Sign in to ${APP_NAME} once on the web to create your account, then retry.`,
 } as const;
 
 /** Protocol revisions this server speaks; a client asking for another gets the latest. */
@@ -91,7 +100,8 @@ function failure(tool: string, error: unknown): { code: string; message: string 
 
 const textContent = (value: unknown) => [{ type: 'text', text: JSON.stringify(value) }];
 
-async function callTool(tool: McpTool, ctx: ToolContext, args: unknown) {
+async function callTool(tool: McpTool, ctx: ToolContext | null, args: unknown) {
+  if (!ctx) return { content: textContent({ error: ACCOUNT_REQUIRED }), isError: true };
   try {
     const value = await tool.call(ctx, args);
     // Through JSON once, so dates are strings in both forms.
@@ -109,8 +119,11 @@ const stringArguments = (value: unknown): Record<string, string> | null => {
   return entries.every((entry): entry is [string, string] => typeof entry[1] === 'string') ? Object.fromEntries(entries) : null;
 };
 
-/** The answer to `request` for the caller of `ctx`. */
-export async function answer(request: JsonRpcRequest & { readonly id: JsonRpcId }, ctx: ToolContext): Promise<JsonRpcAnswer> {
+/**
+ * The answer to `request` for a caller with `scope`. `context` builds the caller's tool context, only for the methods
+ * that need it (`tools/call`, `prompts/get`); null when the IdP account has no account here.
+ */
+export async function answer(request: JsonRpcRequest & { readonly id: JsonRpcId }, scope: TokenScope, context: () => Promise<ToolContext | null>): Promise<JsonRpcAnswer> {
   const { id, method, params } = request;
   switch (method) {
     case 'initialize': {
@@ -132,10 +145,14 @@ export async function answer(request: JsonRpcRequest & { readonly id: JsonRpcId 
     case 'tools/call': {
       const tool = typeof params.name === 'string' ? TOOL_BY_NAME.get(params.name) : undefined;
       if (!tool) return rpcError(id, RPC.INVALID_PARAMS, `Unknown tool: ${String(params.name)}`);
-      if (tool.scope === 'read_write' && ctx.scope !== 'read_write') {
-        return rpcError(id, RPC.INSUFFICIENT_SCOPE, `insufficient_scope: ${tool.name} writes data and this token is read-only. Ask the person to make a read and write token on the web page Connect AI (/connect-ai).`);
+      if (tool.scope === 'read_write' && scope !== 'read_write') {
+        return rpcError(
+          id,
+          RPC.INSUFFICIENT_SCOPE,
+          `insufficient_scope: ${tool.name} writes data and this token is read-only. Ask the person for a token that may write: a read and write personal token on the web page Connect AI (/connect-ai), or sign in again through Tunelo granting ht:write.`,
+        );
       }
-      return rpcResult(id, await callTool(tool, ctx, params.arguments));
+      return rpcResult(id, await callTool(tool, await context(), params.arguments));
     }
     case 'prompts/list':
       return rpcResult(id, { prompts: PROMPTS.map(({ name, title, description, arguments: args }) => ({ name, title, description, arguments: args })) });
@@ -144,6 +161,8 @@ export async function answer(request: JsonRpcRequest & { readonly id: JsonRpcId 
       if (!prompt) return rpcError(id, RPC.INVALID_PARAMS, `Unknown prompt: ${String(params.name)}`);
       const args = stringArguments(params.arguments);
       if (!args) return rpcError(id, RPC.INVALID_PARAMS, 'Prompt arguments must be strings.');
+      const ctx = await context();
+      if (!ctx) return rpcError(id, RPC.ACCOUNT_REQUIRED, `${ACCOUNT_REQUIRED.code}: ${ACCOUNT_REQUIRED.message}`);
       try {
         return rpcResult(id, await prompt.get(ctx, args));
       } catch (error) {

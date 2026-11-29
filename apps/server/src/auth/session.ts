@@ -29,6 +29,12 @@ export async function accountForSub(db: Db, sub: string, now: Date, profile: Acc
   return row.id;
 }
 
+/** The account of an IdP subject that already signed in here; null otherwise (never created: only the web sign-in does). */
+export async function existingAccountForSub(db: Db, sub: string): Promise<string | null> {
+  const [row] = await db.select({ id: accounts.id }).from(accounts).where(eq(accounts.sub, sub));
+  return row?.id ?? null;
+}
+
 /** Name, picture and email stored for an account (all null for one that never sent them). */
 export async function accountProfile(db: Db, accountId: string): Promise<AccountProfile> {
   const [row] = await db

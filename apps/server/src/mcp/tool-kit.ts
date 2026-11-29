@@ -1,5 +1,5 @@
 /**
- * What the MCP tools and prompts share: who calls (one account, through one of its personal tokens), how a tool is
+ * What the MCP tools and prompts share: who calls (one account, through a personal token or an IdP access token), how a tool is
  * declared (its scope, a zod input checked at the boundary, the JSON Schema clients read) and how it fails
  * (`ToolError`, a code the model can act on). Tools only call the owner-scoped career repositories with the zod schemas
  * of career/schemas.ts: the same rules as the web, nothing of their own.

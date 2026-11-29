@@ -47,8 +47,9 @@ export function createApp({ config, db, artFiles = new ArtFiles(config.artDir), 
   // The IdP's account-deletion notice comes server to server, without an Origin: ahead of the same-origin check.
   app.use(accountDeletedRoute(config, db, Date.now, (accountId) => artFiles.removeAccount(accountId)));
   const cipher = new MoneyCipher(config.moneyKeys);
-  // MCP authenticates with a personal token in the Authorization header, never the session cookie: no Origin check.
-  app.use(mcpRoutes(db, cipher, artFiles, config.publicUrl));
+  // MCP authenticates with a personal token or an IdP access token in the Authorization header, never the session
+  // cookie: no Origin check. Its Protected Resource Metadata is public too.
+  app.use(mcpRoutes(config, db, cipher, artFiles));
   // The PC agent calls with its own bearer token (or a signed URL), from a script: no Origin check either.
   app.use(agentRoutes(config, db, artFiles));
   // Telegram posts its updates with a secret header, without an Origin.

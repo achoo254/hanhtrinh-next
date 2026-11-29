@@ -1,42 +1,76 @@
 /**
- * POST /mcp: the MCP endpoint a person's own AI (Claude Code) uses with one of their personal tokens (docs/mcp.md).
- * Only the `Authorization: Bearer ht_…` header authenticates: the session cookie and the same-origin check play no
- * part, so the router is mounted ahead of both. A browser cannot send that header cross-site without a CORS preflight,
- * which this server never grants.
+ * POST /mcp: the MCP endpoint a person's own AI uses (docs/mcp.md), with one of two bearer tokens:
  *
- * - 401 with `WWW-Authenticate: Bearer`: no token, or one that is malformed, unknown or revoked.
- * - 429 `rate-limited` (with `Retry-After`): more than MCP_CALLS_PER_MINUTE requests a minute with one token.
+ * - a personal token `ht_…` made on the web page Connect AI (Claude Code and other MCP clients);
+ * - while sign-in is configured, an access token of the IdP for the resource `{PUBLIC_URL}/mcp` (the Tunelo AI agent),
+ *   scopes `ht:read` (= `read`) and `ht:write` (= `read_write`). Its `sub` is the account the web session of the same
+ *   IdP account uses; an IdP account that never signed in here gets `{SERVER_NAME}_account_required`, never a new account.
+ *
+ * Only the `Authorization: Bearer` header authenticates: the session cookie and the same-origin check play no part, so
+ * the router is mounted ahead of both. A browser cannot send that header cross-site without a CORS preflight, which
+ * this server never grants for /mcp.
+ *
+ * - 401 with a Bearer challenge (naming the Protected Resource Metadata while sign-in is configured): no token, or one
+ *   that is malformed, unknown, revoked, expired or not for this resource.
+ * - 403 `insufficient_scope`: an IdP token with neither `ht:read` nor `ht:write`.
+ * - 503 `auth-unavailable` (with `Retry-After`): the IdP's keys cannot be read to check an IdP token.
+ * - 429 `rate-limited` (with `Retry-After`): more than MCP_CALLS_PER_MINUTE requests a minute with one personal token
+ *   or one IdP account.
  * - 405 for anything but POST (stateless: no server stream, no session to end).
  * - 400 with a JSON-RPC error for a body that is not JSON (-32700), a batch or not one JSON-RPC request (-32600).
  */
 import type { MoneyCipher } from '@hanhtrinh/crypto';
 import type { Db } from '@hanhtrinh/db';
-import type { ArtFiles } from '../art/art-files';
 import express, { type NextFunction, type Request, type RequestHandler, type Response, type Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
+import type { ArtFiles } from '../art/art-files';
+import { discoveryCache } from '../auth/auth-routes';
+import { idpSignature } from '../auth/idp-signature';
+import { existingAccountForSub } from '../auth/session';
+import type { ServerConfig } from '../config';
+import { tokenScopeOf, verifyIdpAccessToken } from './idp-access-token';
 import { answer, jsonRpcRequestOf, RPC, rpcError } from './mcp-server';
-import { resolveToken, type TokenHolder } from './personal-tokens';
-import { SERVER_NAME } from './tool-kit';
+import { resolveToken, TOKEN_PREFIX, type TokenScope } from './personal-tokens';
+import { MCP_PATH, mcpResourceOf, refuse, registerMetadataRoutes } from './resource-metadata';
+import type { ToolContext } from './tool-kit';
 
-export const MCP_PATH = '/mcp';
-/** Requests per minute per token: a conversation makes a few calls per message. */
+/** Requests per minute per personal token or IdP account: a conversation makes a few calls per message. */
 export const MCP_CALLS_PER_MINUTE = 60;
 /** Same as the web's forms: a long story is still far below. */
 const MCP_BODY_LIMIT = '64kb';
 const BEARER = /^Bearer +(\S+)$/i;
 
-function unauthorized(res: Response, invalid: boolean): void {
-  const challenge = invalid ? `Bearer realm="${SERVER_NAME}", error="invalid_token"` : `Bearer realm="${SERVER_NAME}"`;
-  res
-    .status(401)
-    .set('WWW-Authenticate', challenge)
-    .json({ error: invalid ? 'invalid-token' : 'token-required', message: 'Send Authorization: Bearer <personal token>; make one on the web page Connect AI.' });
+/** Who an authenticated request acts for, whichever token it came with. */
+interface Caller {
+  /** The rate limit's key: one personal token, or one IdP account. */
+  readonly rateKey: string;
+  readonly scope: TokenScope;
+  /** The account's id; null for an IdP account that never signed in here. Looked up only when a method needs it. */
+  readonly accountId: () => Promise<string | null>;
 }
 
-export function mcpRoutes(db: Db, cipher: MoneyCipher, artFiles: ArtFiles, publicUrl: string): Router {
+export function mcpRoutes(config: ServerConfig, db: Db, cipher: MoneyCipher, artFiles: ArtFiles, now: () => number = Date.now): Router {
   const router = express.Router();
-  /** The token of each authenticated request, kept off `res.locals` so it stays typed. */
-  const holders = new WeakMap<Response, TokenHolder>();
+  const auth = config.auth;
+  const signature = auth ? idpSignature(auth.issuer, discoveryCache(auth.issuer), now) : null;
+  const resource = mcpResourceOf(config);
+  /** The caller of each authenticated request, kept off `res.locals` so it stays typed. */
+  const callers = new WeakMap<Response, Caller>();
+  registerMetadataRoutes(router, config);
+
+  const tokenHint = auth
+    ? 'Send Authorization: Bearer <token>: a personal token made on the web page Connect AI, or an access token from the sign-in server.'
+    : 'Send Authorization: Bearer <personal token>; make one on the web page Connect AI.';
+  const unauthorized = (res: Response, invalid: boolean): void => {
+    refuse(res, config, invalid ? { status: 401, error: 'invalid_token', code: 'invalid-token', message: tokenHint } : { status: 401, code: 'token-required', message: tokenHint });
+  };
+
+  /** The caller of a personal token; null when it is malformed, unknown or revoked. */
+  async function personalCaller(presented: string): Promise<Caller | null> {
+    const holder = await resolveToken(db, presented, new Date(now()));
+    if (!holder) return null;
+    return { rateKey: `pt:${holder.tokenId}`, scope: holder.scope, accountId: () => Promise.resolve(holder.accountId) };
+  }
 
   const authenticate = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     res.set('Cache-Control', 'no-store');
@@ -46,21 +80,47 @@ export function mcpRoutes(db: Db, cipher: MoneyCipher, artFiles: ArtFiles, publi
       return;
     }
     const presented = BEARER.exec(header)?.[1];
-    const holder = presented ? await resolveToken(db, presented, new Date()) : null;
-    if (!holder) {
+    if (!presented) {
       unauthorized(res, true);
       return;
     }
-    holders.set(res, holder);
+    // A personal token keeps its own path; anything else can only be an IdP token, and only while sign-in is on.
+    if (presented.startsWith(TOKEN_PREFIX) || !auth || !signature) {
+      const caller = await personalCaller(presented);
+      if (!caller) {
+        unauthorized(res, true);
+        return;
+      }
+      callers.set(res, caller);
+      next();
+      return;
+    }
+    const check = await verifyIdpAccessToken(signature, presented, { issuer: auth.issuer, resource }, now());
+    if (check.kind === 'unavailable') {
+      res.set('Retry-After', '5').status(503).json({ error: 'auth-unavailable', message: 'Sign-in is not available yet; retry shortly.' });
+      return;
+    }
+    if (check.kind === 'invalid') {
+      unauthorized(res, true);
+      return;
+    }
+    const { subject, scopes } = check.token;
+    const scope = tokenScopeOf(scopes);
+    if (!scope) {
+      refuse(res, config, { status: 403, error: 'insufficient_scope', code: 'insufficient-scope', message: 'The access token carries neither ht:read nor ht:write.' });
+      return;
+    }
+    let accountId: Promise<string | null> | undefined;
+    callers.set(res, { rateKey: `idp:${subject}`, scope, accountId: () => (accountId ??= existingAccountForSub(db, subject)) });
     next();
   };
 
-  const perToken: RequestHandler = rateLimit({
+  const perCaller: RequestHandler = rateLimit({
     windowMs: 60_000,
     limit: MCP_CALLS_PER_MINUTE,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
-    keyGenerator: (_req, res) => holders.get(res)?.tokenId ?? 'unauthenticated',
+    keyGenerator: (_req, res) => callers.get(res)?.rateKey ?? 'unauthenticated',
     handler: (_req, res) => {
       res.set('Retry-After', '60').status(429).json({ error: 'rate-limited', message: `More than ${MCP_CALLS_PER_MINUTE} MCP requests a minute with this token; slow down.` });
     },
@@ -76,14 +136,14 @@ export function mcpRoutes(db: Db, cipher: MoneyCipher, artFiles: ArtFiles, publi
     });
   };
 
-  router.all(MCP_PATH, authenticate, perToken, (req, res, next) => {
+  router.all(MCP_PATH, authenticate, perCaller, (req, res, next) => {
     if (req.method === 'POST') return next();
     res.set('Allow', 'POST').status(405).json({ error: 'method-not-allowed', message: 'This MCP server is stateless: POST one JSON-RPC message per request.' });
   });
 
   router.post(MCP_PATH, jsonBody, async (req, res) => {
-    const holder = holders.get(res);
-    if (!holder) throw new Error('mcp: request reached the handler unauthenticated');
+    const caller = callers.get(res);
+    if (!caller) throw new Error('mcp: request reached the handler unauthenticated');
     const body: unknown = req.body;
     if (Array.isArray(body)) {
       res.status(400).json(rpcError(null, RPC.INVALID_REQUEST, 'Batches are not supported: send one JSON-RPC message per request.'));
@@ -100,7 +160,12 @@ export function mcpRoutes(db: Db, cipher: MoneyCipher, artFiles: ArtFiles, publi
       res.status(202).end();
       return;
     }
-    res.json(await answer({ ...request, id }, { career: { db, cipher, accountId: holder.accountId }, art: { db, files: artFiles, accountId: holder.accountId }, publicUrl, scope: holder.scope }));
+    const context = async (): Promise<ToolContext | null> => {
+      const accountId = await caller.accountId();
+      if (accountId === null) return null;
+      return { career: { db, cipher, accountId }, art: { db, files: artFiles, accountId }, publicUrl: config.publicUrl, scope: caller.scope };
+    };
+    res.json(await answer({ ...request, id }, caller.scope, context));
   });
 
   return router;
