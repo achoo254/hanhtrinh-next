@@ -311,7 +311,7 @@ describe('the PC agent', () => {
     expect((await apiRequest(app, alice.cookie, 'POST', '/api/art/jobs', { kind: 'clip', year: 2023 })).status).toBe(201);
     const clip = await claim();
     if (!clip) throw new Error('nothing claimed');
-    expect(clip).toMatchObject({ kind: 'clip', workflow: 'wan-i2v', width: 832, height: 480, frames: 81 });
+    expect(clip).toMatchObject({ kind: 'clip', workflow: 'wan-i2v', width: 1152, height: 720, frames: 81 });
     expect((await agent(`/api/agent/jobs/${clip.id}/result?attempt=${clip.attempt}`).set('Content-Type', 'video/mp4').send(MP4)).status).toBe(204);
     const file = await apiRequest(app, alice.cookie, 'GET', `/api/art/files/${clip.id}`);
     expect(file.headers['content-type']).toBe('video/mp4');

@@ -18,9 +18,13 @@ export const STYLE =
   'face in the picture: keep their face, hair, skin tone, gender and build exactly; anyone else is small, seen only from ' +
   'behind and out of focus. No text anywhere, no logos.';
 
-/** Picture size (16:10, a multiple of 16) and clip size and length (81 frames ≈ 5 s at 16 fps). */
+/**
+ * Picture size (16:10, a multiple of 16) and clip size (720p, 16:10). `frames` is one segment of the clip: the PC
+ * workflow draws two 81-frame segments, the second from the last frame of the first, and interpolates them to 32 fps,
+ * so a clip runs about 10 s.
+ */
 export const IMAGE_SIZE = { width: 1024, height: 640 } as const;
-export const CLIP_SIZE = { width: 832, height: 480, frames: 81 } as const;
+export const CLIP_SIZE = { width: 1152, height: 720, frames: 81 } as const;
 
 export interface ArtWorkflow {
   readonly workflow: 'klein-edit' | 'wan-i2v';

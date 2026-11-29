@@ -9,7 +9,8 @@ lên. Server không bao giờ gọi vào PC; PC tắt thì job nằm chờ. Hợ
   `GET /queue` phải trống. ComfyUI tắt, không có GPU hay đang bận việc khác thì không claim.
 - `POST /api/agent/claim`; `204` thì ngủ tới lượt sau. Có job thì tải ảnh đầu vào bằng URL ký sẵn (không gửi token,
   URL phải cùng origin với `HANHTRINH_URL`), đưa lên ComfyUI (`/upload/image`), điền workflow (`workflows/klein-edit`
-  cho ảnh, `workflows/wan-i2v` cho clip, chép từ `tools/artgen` của workspace và đóng gói vào bundle), chạy, đợi
+  cho ảnh, `workflows/wan-i2v` cho clip: hai đoạn 81 khung 720p, đoạn sau vẽ tiếp từ khung cuối đoạn trước, nội suy FILM
+  lên 32 fps, khoảng 10 giây; chép từ `tools/artgen` của workspace và đóng gói vào bundle), chạy, đợi
   `/history` (tối đa 10 phút với ảnh, 30 phút với clip), lấy kết quả qua `/view` rồi tải lên `/result`.
 - Tải kết quả lên server thành công thì xoá ngay file của chính job đó trên PC: các file `/history` của prompt liệt kê
   trong `output\artgen` (tên `klein-edit_NNNNN_.*` hay `wan_NNNNN_.*`, thư mục con đúng `artgen`) và ảnh chân dung

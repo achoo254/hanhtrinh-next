@@ -25,7 +25,7 @@ import { workflowOf } from './art-prompts';
 import { claimNextJob, completeJob, extendLease, failJob, heldJob, jobInput, type Drawer } from './art-job-claims';
 import type { ArtJobRow } from './art-store';
 
-/** Largest result accepted: a 5 s clip at 832×480 is a few MB. */
+/** Largest result accepted: a 10 s clip at 1152×720, 32 fps, is around 10 MB. */
 export const RESULT_MAX_BYTES = 25 * 1024 * 1024;
 /** How long the signed input URL of a claim works. */
 export const INPUT_URL_TTL_MS = 10 * 60_000;
