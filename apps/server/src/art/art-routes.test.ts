@@ -174,8 +174,9 @@ describe('the PC agent', () => {
     const job = await claim();
     if (!job) throw new Error('nothing claimed');
     expect(job).toMatchObject({ kind: 'image', workflow: 'klein-edit', width: 1024, height: 640, frames: null, attempt: 1 });
-    expect(job.prompt).toContain('Trưởng nhóm in Dược phẩm');
-    expect(job.prompt).toContain('Điều phối kho dược của, hotline.');
+    expect(job.prompt).toContain('a typical workplace of the Dược phẩm field');
+    expect(job.prompt).toContain('working as Trưởng nhóm');
+    expect(job.prompt).toContain('Điều phối kho dược của, hotline,');
     expect(job.prompt).not.toContain('Công ty A');
     expect(job.prompt).not.toMatch(/\d/);
     expect(await claim()).toBeNull();

@@ -7,9 +7,9 @@ describe('positionPrompt', () => {
   it('sets the scene from the industry and what the work was, in the same high-tech look', () => {
     const prompt = positionPrompt({ title: 'Quản lý kho', industry: 'Dược phẩm', description: 'Quản lý kho dược và lịch giao vắc xin cho trung tâm tiêm chủng.', company: 'Công ty A' });
     expect(prompt.startsWith(STYLE)).toBe(true);
-    expect(prompt).toContain('Quản lý kho in Dược phẩm');
-    expect(prompt).toContain('doing this work: Quản lý kho dược và lịch giao vắc xin cho trung tâm tiêm chủng');
-    expect(prompt).toContain('a typical workplace of the Dược phẩm industry');
+    expect(prompt).toContain('The person, working as Quản lý kho, is inside that workplace doing the work');
+    expect(prompt).toContain('where this work happens: Quản lý kho dược và lịch giao vắc xin cho trung tâm tiêm chủng');
+    expect(prompt).toContain('The workplace is the main subject and fills the frame: a typical workplace of the Dược phẩm field');
     expect(prompt).toContain('reimagined with the same high-tech look: holographic overlays, glowing data lines');
   });
 
@@ -22,9 +22,9 @@ describe('positionPrompt', () => {
   });
 
   it('works with only one of them', () => {
-    expect(positionPrompt({ title: 'Chuyên viên', industry: 'An ninh mạng' })).toContain('in An ninh mạng, absorbed in their craft. Setting: a typical workplace of the An ninh mạng industry');
+    expect(positionPrompt({ title: 'Chuyên viên', industry: 'An ninh mạng' })).toContain('fills the frame: a typical workplace of the An ninh mạng field, reimagined');
     expect(positionPrompt({ title: 'Chuyên viên', description: 'Đánh giá tuân thủ ISO' })).toContain(
-      'doing this work: Đánh giá tuân thủ ISO. Setting: the typical place where this work happens',
+      'fills the frame: the typical place of this work where this work happens: Đánh giá tuân thủ ISO, reimagined',
     );
   });
 
@@ -42,17 +42,17 @@ describe('positionPrompt', () => {
     expect(scene).not.toContain('foodco.vn');
     expect(scene.toLowerCase()).not.toContain('foodco');
     expect(scene).toContain('Điều phối kho thực phẩm');
-    expect(scene).toContain('Bán lẻ thực phẩm industry');
+    expect(scene).toContain('Bán lẻ thực phẩm field');
   });
 
   it('removes the company name only as a whole word', () => {
     const prompt = positionPrompt({ title: 'Kỹ sư', description: 'Anh dẫn đội bảo vệ mạng cho An', company: 'An' });
-    expect(sceneOf(prompt)).toContain('doing this work: Anh dẫn đội bảo vệ mạng cho.');
+    expect(sceneOf(prompt)).toContain('where this work happens: Anh dẫn đội bảo vệ mạng cho,');
   });
 
   it('cuts a long industry and description', () => {
     const prompt = positionPrompt({ title: 'Kỹ sư', industry: 'x'.repeat(120), description: 'y'.repeat(500) });
-    expect(prompt).toContain(`in ${'x'.repeat(60)},`);
+    expect(prompt).toContain(`of the ${'x'.repeat(60)} field`);
     expect(prompt).not.toContain('x'.repeat(61));
     expect(prompt).toContain('y'.repeat(DESCRIPTION_MAX));
     expect(prompt).not.toContain('y'.repeat(DESCRIPTION_MAX + 1));

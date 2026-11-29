@@ -13,8 +13,10 @@ import type { ArtKind } from './art-repository';
 
 export const STYLE =
   'Modern digital illustration with a high-tech aesthetic: clean semi-realistic rendering, cool deep blue and violet palette ' +
-  'with soft cyan and magenta neon accents, floating holographic interface panels and glowing data lines, cinematic light. ' +
-  'The same person as in the reference image: keep their face, hair, skin tone and build. No text, no letters, no logos.';
+  'with soft cyan and magenta neon accents, cinematic light. Holographic overlays and screens show only abstract icons, ' +
+  'simple charts and glowing lines, never any words, letters or numbers. The person from the reference image is the only ' +
+  'face in the picture: keep their face, hair, skin tone, gender and build exactly; anyone else is small, seen only from ' +
+  'behind and out of focus. No text anywhere, no logos.';
 
 /** Picture size (16:10, a multiple of 16) and clip size and length (81 frames ≈ 5 s at 16 fps). */
 export const IMAGE_SIZE = { width: 1024, height: 640 } as const;
@@ -76,6 +78,11 @@ export interface PositionArtInput {
   readonly company?: string | null;
 }
 
+/**
+ * With an industry or a description, the workplace leads the prompt and fills the frame, and the person is shown doing
+ * the work inside it (standing, walking, presenting) rather than at a desk, so each stage of a career gets its own scene;
+ * the model otherwise falls back to the same desk-and-screens picture for every job.
+ */
 export function positionPrompt({ title, industry, description, company }: PositionArtInput): string {
   const field = scrub(industry, INDUSTRY_MAX, company);
   const work = scrub(description, DESCRIPTION_MAX, company);
@@ -83,10 +90,13 @@ export function positionPrompt({ title, industry, description, company }: Positi
   if (field === '' && work === '') {
     return `${STYLE} Scene: the person at work as ${role}, absorbed in their craft, in a sleek modern tech workspace that fits the role.`;
   }
-  const doing = work === '' ? 'absorbed in their craft' : `doing this work: ${work}`;
-  const place = field === '' ? 'the typical place where this work happens' : `a typical workplace of the ${field} industry that fits this work`;
-  const inField = field === '' ? '' : ` in ${field}`;
-  return `${STYLE} Scene: the person at work as ${role}${inField}, ${doing}. Setting: ${place}, ${HIGH_TECH_SETTING}.`;
+  const place = field === '' ? 'the typical place of this work' : `a typical workplace of the ${field} field`;
+  const doing = work === '' ? '' : ` where this work happens: ${work}`;
+  return (
+    `${STYLE} The workplace is the main subject and fills the frame: ${place}${doing}, ${HIGH_TECH_SETTING}. ` +
+    `The person, working as ${role}, is inside that workplace doing the work: standing, walking, inspecting or presenting as ` +
+    'the work needs, sitting at a desk only when the work is desk work. Wide shot.'
+  );
 }
 
 export interface YearRole {
