@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { boolean, check, date, foreignKey, index, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
-import type { AchievementTranslations, CertificationTranslations, PositionTranslations, Translations } from './translations';
+import type { AchievementTranslations, CertificationTranslations, PositionTranslations, SkillTranslations, Translations } from './translations';
 
 /** A hoandat.com account that signed in here, known only by the IdP's subject. */
 export const accounts = pgTable('accounts', {
@@ -205,6 +205,8 @@ export const skills = pgTable(
     name: text('name').notNull(),
     startedYear: integer('started_year'),
     level: smallint('level').notNull(),
+    /** The name in English and Simplified Chinese, for the public CV; null when none. */
+    translations: jsonb('translations').$type<SkillTranslations>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

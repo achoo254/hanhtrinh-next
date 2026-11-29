@@ -10,10 +10,12 @@ import {
   CERTIFICATION_TRANSLATED_FIELDS,
   POSITION_TRANSLATED_FIELDS,
   readFieldTranslations,
+  SKILL_TRANSLATED_FIELDS,
   readTranslations,
   type AchievementTranslations,
   type CertificationTranslations,
   type PositionTranslations,
+  type SkillTranslations,
   type Translations,
 } from './translations';
 
@@ -44,6 +46,12 @@ export interface PublicCertification {
   readonly translations: CertificationTranslations | null;
 }
 
+export interface PublicSkill {
+  readonly name: string;
+  readonly level: number;
+  readonly translations: SkillTranslations | null;
+}
+
 export interface PublicCv {
   readonly slug: string;
   readonly displayName: string | null;
@@ -55,7 +63,7 @@ export interface PublicCv {
   readonly headlineTranslations?: Translations | null;
   readonly bioTranslations?: Translations | null;
   readonly positions?: readonly PublicPosition[];
-  readonly skills?: readonly { readonly name: string; readonly level: number }[];
+  readonly skills?: readonly PublicSkill[];
   readonly certifications?: readonly PublicCertification[];
   /** The newest drawn picture of the shown jobs (same-origin), for the page's hero. */
   readonly heroUrl?: string;
@@ -102,9 +110,9 @@ function readPublicCertification(item: unknown): PublicCertification {
 export function readPublicCv(value: unknown): PublicCv {
   const o = record(value, 'public cv');
   const positions = optionalList(o, 'positions', readPublicPosition);
-  const skills = optionalList(o, 'skills', (item) => {
+  const skills = optionalList(o, 'skills', (item): PublicSkill => {
     const s = record(item, 'public skill');
-    return { name: str(s, 'name'), level: int(s, 'level') };
+    return { name: str(s, 'name'), level: int(s, 'level'), translations: readFieldTranslations(s.translations, SKILL_TRANSLATED_FIELDS) };
   });
   const certifications = optionalList(o, 'certifications', readPublicCertification);
   return {

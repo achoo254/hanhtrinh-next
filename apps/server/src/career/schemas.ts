@@ -157,6 +157,7 @@ const skillFields = z.strictObject({
   name: requiredText(100),
   startedYear: careerYear.nullable(),
   level: z.number().int().min(SKILL_LEVEL_MIN).max(SKILL_LEVEL_MAX),
+  translations: fieldTranslationsPatch({ name: optionalText(100) }),
 });
 export const SkillCreate = skillFields.partial().required({ name: true, level: true });
 export const SkillPatch = skillFields.partial();

@@ -16,11 +16,13 @@ import {
   profiles,
   readFieldTranslations,
   readTranslations,
+  SKILL_TRANSLATED_FIELDS,
   skills,
   type AchievementTranslations,
   type CertificationTranslations,
   type Db,
   type PositionTranslations,
+  type SkillTranslations,
   type Translations,
 } from '@hanhtrinh/db';
 import { and, asc, desc, eq, isNotNull } from 'drizzle-orm';
@@ -56,6 +58,13 @@ export interface PublicCertification {
   readonly translations: CertificationTranslations | null;
 }
 
+export interface PublicSkill {
+  readonly name: string;
+  readonly level: number;
+  /** The name in English and Simplified Chinese (only those); null when none. */
+  readonly translations: SkillTranslations | null;
+}
+
 export interface PublicCv {
   readonly slug: string;
   readonly displayName: string | null;
@@ -67,7 +76,7 @@ export interface PublicCv {
   readonly headlineTranslations?: Translations | null;
   readonly bioTranslations?: Translations | null;
   readonly positions?: readonly PublicPosition[];
-  readonly skills?: readonly { readonly name: string; readonly level: number }[];
+  readonly skills?: readonly PublicSkill[];
   readonly certifications?: readonly PublicCertification[];
   /** The newest drawn picture of a job shown, for the page's preview image; only with the pictures section on. */
   readonly heroUrl?: string;
@@ -195,8 +204,12 @@ export async function publicCv(db: Db, slug: string): Promise<PublicCv | null> {
   }
 
   if (profile.showSkills) {
-    const rows = await db.select({ name: skills.name, level: skills.level }).from(skills).where(eq(skills.accountId, accountId)).orderBy(desc(skills.level), asc(skills.name));
-    cv = { ...cv, skills: rows };
+    const rows = await db
+      .select({ name: skills.name, level: skills.level, translations: skills.translations })
+      .from(skills)
+      .where(eq(skills.accountId, accountId))
+      .orderBy(desc(skills.level), asc(skills.name));
+    cv = { ...cv, skills: rows.map((s) => ({ ...s, translations: readFieldTranslations(s.translations, SKILL_TRANSLATED_FIELDS) })) };
   }
   if (profile.showCertifications) {
     const rows = await db

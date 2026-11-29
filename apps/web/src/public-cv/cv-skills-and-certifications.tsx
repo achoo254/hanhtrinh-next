@@ -37,9 +37,10 @@ function SkillChip({ skill }: { readonly skill: Skill }): ReactNode {
   );
 }
 
+/** `skills` already in the viewer's language (localize-cv.ts): within a band they sort by the name shown. */
 export function CvSkills({ skills }: { readonly skills: readonly Skill[] }): ReactNode {
-  const { t } = useI18n();
-  const sorted = [...skills].sort((a, b) => b.level - a.level || a.name.localeCompare(b.name));
+  const { t, locale } = useI18n();
+  const sorted = [...skills].sort((a, b) => b.level - a.level || a.name.localeCompare(b.name, locale));
   return (
     <div className="cv-bands">
       {BANDS.map((band) => {
@@ -49,8 +50,8 @@ export function CvSkills({ skills }: { readonly skills: readonly Skill[] }): Rea
           <div key={band.key} className="cv-band" data-id={`public-cv-band-${band.key}`}>
             <h3 className="cv-band-title">{t(bandKey(band.key))}</h3>
             <ul className="cv-chips">
-              {inBand.map((skill) => (
-                <SkillChip key={skill.name} skill={skill} />
+              {inBand.map((skill, index) => (
+                <SkillChip key={`${skill.name}-${index}`} skill={skill} />
               ))}
             </ul>
           </div>

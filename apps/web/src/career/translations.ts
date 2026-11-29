@@ -17,9 +17,11 @@ export type FieldTranslations<F extends string> = { readonly [L in TranslationLo
 export const POSITION_TRANSLATED_FIELDS = ['title', 'description'] as const;
 export const ACHIEVEMENT_TRANSLATED_FIELDS = ['title', 'description'] as const;
 export const CERTIFICATION_TRANSLATED_FIELDS = ['name', 'issuer'] as const;
+export const SKILL_TRANSLATED_FIELDS = ['name'] as const;
 export type PositionTranslations = FieldTranslations<(typeof POSITION_TRANSLATED_FIELDS)[number]>;
 export type AchievementTranslations = FieldTranslations<(typeof ACHIEVEMENT_TRANSLATED_FIELDS)[number]>;
 export type CertificationTranslations = FieldTranslations<(typeof CERTIFICATION_TRANSLATED_FIELDS)[number]>;
+export type SkillTranslations = FieldTranslations<(typeof SKILL_TRANSLATED_FIELDS)[number]>;
 
 /** The non-blank strings of `value` under `keys`; null when there is none (or `value` is not an object). */
 function readKnownTexts<K extends string>(value: unknown, keys: readonly K[]): { readonly [k in K]?: string } | null {

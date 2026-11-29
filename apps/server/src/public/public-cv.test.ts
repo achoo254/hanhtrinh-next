@@ -7,7 +7,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { artJobs, certifications, positions, profiles, type PositionTranslations, type Translations } from '@hanhtrinh/db';
+import { artJobs, certifications, positions, profiles, skills, type PositionTranslations, type SkillTranslations, type Translations } from '@hanhtrinh/db';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ArtFiles } from '../art/art-files';
@@ -104,6 +104,8 @@ describe('the whitelist at the source', () => {
       'Db',
       'POSITION_TRANSLATED_FIELDS',
       'PositionTranslations',
+      'SKILL_TRANSLATED_FIELDS',
+      'SkillTranslations',
       'Translations',
       'artJobs',
       'certifications',
@@ -163,7 +165,7 @@ describe('GET /api/public/:slug and /@:slug', () => {
           pictureUrl: `/api/public/${slug}/art/${pictureId}`,
         },
       ],
-      skills: [{ name: 'TypeScript', level: 4 }],
+      skills: [{ name: 'TypeScript', level: 4, translations: null }],
       certifications: [{ name: 'AWS SAA', issuer: 'AWS', issuedOn: '2023-01-01', translations: null }],
       heroUrl: `/api/public/${slug}/art/${pictureId}`,
     });
@@ -239,6 +241,24 @@ describe('GET /api/public/:slug and /@:slug', () => {
     await app.handle.db.update(certifications).set({ translations: null }).where(eq(certifications.accountId, owner.accountId));
     const added = achievement.body as { id: string };
     expect((await apiRequest(app, owner.cookie, 'DELETE', `/api/positions/${positionId}/achievements/${added.id}`)).status).toBe(204);
+  });
+
+  it('send each shown skill with the translations of its name, only the known languages', async () => {
+    await setProfile({ cvPublic: true, ...switches(false), showSkills: true });
+    // Written past the API: a foreign language, a field skills do not have and a blank text never leave the database;
+    // the cast is that bad value, which the column's type rightly refuses.
+    await app.handle.db
+      .update(skills)
+      .set({ translations: { en: { name: 'TypeScript (EN)', level: 'expert' }, 'zh-CN': { name: '  ' }, fr: { name: 'TypeScript FR' } } as SkillTranslations })
+      .where(eq(skills.accountId, owner.accountId));
+    const res = await app.http().get(`/api/public/${slug}`);
+    expect((res.body as { skills: unknown[] }).skills).toEqual([{ name: 'TypeScript', level: 4, translations: { en: { name: 'TypeScript (EN)' } } }]);
+    for (const text of ['TypeScript FR', 'expert']) expect(res.text).not.toContain(text);
+
+    // The skills section switched off takes the translations with it.
+    await setProfile({ showSkills: false });
+    expect((await app.http().get(`/api/public/${slug}`)).text).not.toContain('TypeScript (EN)');
+    await app.handle.db.update(skills).set({ translations: null }).where(eq(skills.accountId, owner.accountId));
   });
 
   it('leave out achievements and pictures when only jobs are on, and let search engines in on request', async () => {

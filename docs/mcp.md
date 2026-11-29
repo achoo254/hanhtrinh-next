@@ -100,7 +100,7 @@ nguyên VND ("600 triệu" = `600000000`); `estimated: true` đánh dấu số h
 
 | Tool | Quyền | Đầu vào | Trả về |
 |---|---|---|---|
-| `get_profile_summary` | `read` | không | `profile` (kèm `headlineTranslations`, `bioTranslations`: `{en?, zh-CN?}` hoặc `null`), `positions[]` (kèm `industry`, `achievements`, `id`, `translations`; mỗi dự án/thành tích cũng kèm `translations`), `incomeSeries[]` (thực tế + mục tiêu), `salarySteps[]`, `skills[]`, `counts` (công việc, kỹ năng, chứng chỉ, nhật ký) |
+| `get_profile_summary` | `read` | không | `profile` (kèm `headlineTranslations`, `bioTranslations`: `{en?, zh-CN?}` hoặc `null`), `positions[]` (kèm `industry`, `achievements`, `id`, `translations`; mỗi dự án/thành tích cũng kèm `translations`), `incomeSeries[]` (thực tế + mục tiêu), `salarySteps[]`, `skills[]` (kèm `translations`), `counts` (công việc, kỹ năng, chứng chỉ, nhật ký) |
 | `compare_income_years` | `read` | `yearA`, `yearB` | `yearA`, `yearB` (hoặc `null`), `changes` (mỗi khoản cả hai năm có: `from`, `to`, `difference`, `percent`), `missingYears` |
 | `search_history` | `read` | `query` (1–200), `limit?` (1–50, mặc định 20) | `{query, total, results[]}`: công việc, dự án/thành tích, nhật ký chứa mọi từ của `query` (không phân biệt hoa thường, bỏ dấu), mới nhất trước |
 | `list_records` | `read` | `kind` (`certifications`/`journal`/`salary_changes`/`income_years`/`goals`), `limit?` (1–200, mặc định 50), `offset?` | `{kind, total, offset, items}`: bản ghi đầy đủ kèm `id` (chứng chỉ kèm `translations`; mục tiêu mọi năm kèm tiến độ, mốc, lịch sử dời) |
@@ -110,7 +110,7 @@ nguyên VND ("600 triệu" = `600000000`); `estimated: true` đánh dấu số h
 | `set_income_year` | `read_write` | `year` + khoản `grossActual`, `grossTarget`, `netActual`, `netTarget`, `bonusActual`, `bonusTarget`, `sideActual`, `sideTarget`, `estimated` | `{incomeYear}`; khoản không gửi giữ nguyên, `null` xoá |
 | `add_salary_change` | `read_write` | `effectiveOn`, `monthlySalary`, `reason` (`joined`/`raise`/`promotion`/`other`), `note?`, `positionId?`, `estimated?` | `{salaryChange}` |
 | `update_salary_change` | `read_write` | `id` + trường bất kỳ của mốc lương (`positionId: null` bỏ liên kết) | `{salaryChange}`; `positionId` không phải của mình → `position_not_found` |
-| `upsert_skill` | `read_write` | `id?`, `name`, `level` (1–5; bắt buộc khi thêm mới), `startedYear?` | sửa theo `id`, không có `id` thì sửa kỹ năng cùng tên (không phân biệt hoa thường) hoặc thêm; `{skill, action}` |
+| `upsert_skill` | `read_write` | `id?`, `name`, `level` (1–5; bắt buộc khi thêm mới), `startedYear?`, `translations?` (`name`) | sửa theo `id`, không có `id` thì sửa kỹ năng cùng tên gốc (không phân biệt hoa thường; bản dịch không tham gia việc khớp tên) hoặc thêm; `{skill, action}` |
 | `add_certification` | `read_write` | `name`, `issuer?`, `issuedOn?`, `translations?` (`name`/`issuer`) | `{certification}` |
 | `update_certification` | `read_write` | `id`, `name?`, `issuer?`, `issuedOn?`, `translations?` | `{certification}` |
 | `add_journal_entry` | `read_write` | `happenedOn`, `content`, `tags?` | `{journalEntry}` |
@@ -122,7 +122,7 @@ nguyên VND ("600 triệu" = `600000000`); `estimated: true` đánh dấu số h
 | `set_milestone_status` | `read_write` | `milestoneId`, `status` (`todo`/`done`/`dropped`) | `{milestone}` |
 | `carry_over_goal` | `read_write` | `id`, `reason` | `{goal}` dời sang năm sau, lý do vào lịch sử; lỗi `goal_achieved`, `goal_not_due` |
 | `request_artwork` | `read_write` | `kind` (`image`/`clip`) + `positionId` (ảnh của một công việc) hoặc `year` (ảnh hay clip recap của một năm); tuỳ chọn `scene` (chỉ ảnh, nên có): câu tả bối cảnh và hành động bằng tiếng Anh cụ thể, 10–400 ký tự, AI viết từ ngành và mô tả công việc; server bỏ số, URL, email, tên công ty như với mô tả. Không có thì cảnh lấy từ ngành và mô tả, thường mờ nhạt hơn | `{job, note}`: job `pending` (kèm `engine`), server tự chọn engine theo tài khoản: `pc` (vẽ sau trên PC) cho tài khoản trong `ART_PC_ACCOUNT_IDS`, `openai`/`gemini` (worker của server vẽ bằng khoá của người dùng) cho tài khoản khác ([`art-queue.md`](art-queue.md)). Lỗi `portrait_required`, `ai_key_required` (chưa có khoá: thêm ở trang Hồ sơ hoặc tự tải ảnh lên), `clip_pc_only`, `quota_exceeded` (chỉ PC: 20 ảnh mỗi tháng, 1 clip mỗi năm, kèm ngày có lượt mới), `rate_limited` (khoá riêng: 30 ảnh mỗi giờ), `already_queued`, `clip_needs_image`, `not_found`; `scene` kèm clip bị từ chối |
-| `get_assessment_context` | `read` | `include_income?` | ngữ cảnh cho bản đánh giá năng lực, không số tiền trừ khi `include_income: true` ([`assessments.md`](assessments.md)) |
+| `get_assessment_context` | `read` | `include_income?` | ngữ cảnh cho bản đánh giá năng lực (kỹ năng kèm `translations`), không số tiền trừ khi `include_income: true` ([`assessments.md`](assessments.md)) |
 | `save_assessment` | `read_write` | `model`, `role`, `summary`, `domains`, `points`, `trends` (mỗi xu hướng ≥ 1 nguồn kèm ngày), `recommendations` | `{id, createdAt, recommendations, url}`; lỗi `unknown_evidence` khi dẫn id không phải của người đó |
 | `get_public_cv_link` | `read` | không | `enabled`, `url` (`/@slug`), `printUrl` (`/@slug?print=1`, mở rồi in ra PDF), `sections` (mục nào đang bật), `theme`, `indexable` |
 | `get_artwork_status` | `read` | không | `engine` (`pc`/`openai`/`gemini`/`none`), `hasKey`, `provider`, `last4` (không bao giờ có khoá), `portrait` (`present`, `keep`), `hasReference`, `quota` (PC), 20 job gần nhất (`engine`, `status`: `pending`/`working`/`done`/`failed`, `error` khi `failed`: `ai-key-rejected`, `ai-quota`, `ai-refused`, …) |
@@ -140,9 +140,9 @@ nguyên VND ("600 triệu" = `600000000`); `estimated: true` đánh dấu số h
 | `delete_portrait` | `read_write` | không | `{deleted: "portrait"}`: xoá ảnh chân dung và ảnh tham chiếu nhân vật; ảnh đã vẽ giữ |
 | `delete_ai_key` | `read_write` | không | `{deleted: "ai_key"\|"nothing"}`: xoá khoá OpenAI/Gemini của người dùng; ảnh đã vẽ giữ, ảnh đang chờ hỏng (`ai-key-missing`) |
 
-`translations` của công việc, dự án/thành tích và chứng chỉ (bản dịch cho CV công khai, [`public-cv.md`](public-cv.md)):
+`translations` của công việc, dự án/thành tích, chứng chỉ và kỹ năng (bản dịch cho CV công khai, [`public-cv.md`](public-cv.md)):
 `{"en"?: {field?}, "zh-CN"?: {field?}}`, field là `title`/`description` (công việc, dự án/thành tích) hoặc
-`name`/`issuer` (chứng chỉ). Chuỗi thì đặt, `null` hay `""` xoá field đó, field hay ngôn ngữ không nêu thì giữ; `null`
+`name`/`issuer` (chứng chỉ) hoặc `name` (kỹ năng). Chuỗi thì đặt, `null` hay `""` xoá field đó, field hay ngôn ngữ không nêu thì giữ; `null`
 cho một ngôn ngữ xoá ngôn ngữ đó, `null` cho cả object xoá hết. Khoá hay field khác bị từ chối (`invalid_arguments`).
 Ví dụ: `update_certification` `{"id":"…","translations":{"en":{"name":"JLPT N2"},"zh-CN":{"name":"日语能力考试 N2"}}}`.
 

@@ -1,12 +1,17 @@
-/** /skills and /journal: plain records, no money in them (/certifications is certifications-page.tsx). */
+/**
+ * /skills and /journal: plain records, no money in them (/certifications is certifications-page.tsx). A skill carries
+ * its English and Chinese name for the public CV.
+ */
 import type { ReactNode } from 'react';
 import { journalApi, skillsApi } from '../career/career-api';
 import { SKILL_LEVELS, YEAR_MAX, YEAR_MIN, type JournalEntry, type Skill } from '../career/career-types';
 import { formatDate, isIsoDate, todayIso } from '../career/format-date';
+import { SKILL_TRANSLATED_FIELDS } from '../career/translations';
 import { useLoader } from '../career/use-loader';
 import { CareerPage, LoadState } from '../components/career-page';
 import { EditableList } from '../components/editable-list';
 import { FormActions, SelectField, TextAreaField, TextField } from '../components/form-fields';
+import { TranslationFields, translationFieldNames, useTranslationDraft } from '../components/translation-fields';
 import { useFormSubmit, useFormValues } from '../components/use-form-submit';
 import { useI18n, type MessageKey } from '../i18n';
 
@@ -35,13 +40,14 @@ function SkillForm({ item, done, saved }: { readonly item: Skill | null; readonl
   const { t } = useI18n();
   const form = 'skill-form';
   const [v, set] = useFormValues(() => ({ name: item?.name ?? '', startedYear: item?.startedYear == null ? '' : String(item.startedYear), level: String(item?.level ?? 3) }));
-  const { busy, formError, fieldErrors, submit } = useFormSubmit(['name', 'startedYear', 'level']);
+  const translations = useTranslationDraft(SKILL_TRANSLATED_FIELDS, item?.translations ?? null);
+  const { busy, formError, fieldErrors, submit } = useFormSubmit(['name', 'startedYear', 'level', ...translationFieldNames(SKILL_TRANSLATED_FIELDS)]);
   const onSubmit = async (): Promise<void> => {
     const errors: Record<string, string> = {};
     if (v.name.trim() === '') errors.name = t('common.required');
     const year = v.startedYear.trim() === '' ? null : Number(v.startedYear);
     if (year !== null && (!Number.isInteger(year) || year < YEAR_MIN || year > YEAR_MAX)) errors.startedYear = t('income.yearInvalid');
-    const body = { name: v.name.trim(), startedYear: year, level: Number(v.level) };
+    const body = { name: v.name.trim(), startedYear: year, level: Number(v.level), translations: translations.input() };
     const ok = await submit(errors, async () => {
       if (item) await skillsApi.update(item.id, body);
       else await skillsApi.create(body);
@@ -67,6 +73,7 @@ function SkillForm({ item, done, saved }: { readonly item: Skill | null; readonl
           options={SKILL_LEVELS.map((level) => ({ value: String(level), label: t('skills.levelValue', { level, name: t(levelName(level)) }) }))}
         />
       </div>
+      <TranslationFields form={form} state={translations} errors={fieldErrors} fields={[{ field: 'name', label: t('skills.name'), maxLength: 100 }]} />
       <FormActions form={form} busy={busy} error={formError} onCancel={done} />
     </FormShell>
   );

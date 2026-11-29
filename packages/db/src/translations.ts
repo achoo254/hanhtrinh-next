@@ -1,8 +1,8 @@
 /**
  * Translations for the public CV of a profile text (headline, bio) and of a record's shown texts (jobs, projects and
- * achievements, certifications): the original stays in its own column (taken as Vietnamese); a jsonb column holds the
- * other languages of the shell, each optional. Shared by the owner-scoped repositories and the public CV, which may
- * import only this package.
+ * achievements, certifications, skills): the original stays in its own column (taken as Vietnamese); a jsonb column
+ * holds the other languages of the shell, each optional. Shared by the owner-scoped repositories and the public CV,
+ * which may import only this package.
  */
 
 /** The languages a profile text can be translated into, besides the original (vi). */
@@ -28,9 +28,11 @@ export type FieldTranslations<F extends string> = { readonly [L in TranslationLo
 export const POSITION_TRANSLATED_FIELDS = ['title', 'description'] as const;
 export const ACHIEVEMENT_TRANSLATED_FIELDS = ['title', 'description'] as const;
 export const CERTIFICATION_TRANSLATED_FIELDS = ['name', 'issuer'] as const;
+export const SKILL_TRANSLATED_FIELDS = ['name'] as const;
 export type PositionTranslations = FieldTranslations<(typeof POSITION_TRANSLATED_FIELDS)[number]>;
 export type AchievementTranslations = FieldTranslations<(typeof ACHIEVEMENT_TRANSLATED_FIELDS)[number]>;
 export type CertificationTranslations = FieldTranslations<(typeof CERTIFICATION_TRANSLATED_FIELDS)[number]>;
+export type SkillTranslations = FieldTranslations<(typeof SKILL_TRANSLATED_FIELDS)[number]>;
 
 /**
  * A stored record translations value read defensively: only the known languages, and in each only `fields` with a

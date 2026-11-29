@@ -30,7 +30,7 @@ const getAssessmentContext = defineTool({
   name: 'get_assessment_context',
   title: 'Context for a skill assessment',
   description:
-    'Everything a skill assessment needs, in one call: profile, jobs (with industry and description) and their projects and achievements, skills (level 1–5), certifications, roadmap goals with progress, ' +
+    'Everything a skill assessment needs, in one call: profile, jobs (with industry and description) and their projects and achievements, skills (level 1–5; translations holds the English and Chinese versions of a name, null when none), certifications, roadmap goals with progress, ' +
     'the latest assessment in full, and past recommendations with what became of them (done, or dismissed with the person\'s reason: respect it). Ids here are the evidence ids save_assessment takes. ' +
     'No amounts by default; include_income: true adds income per year, only when the person asked to compare pay with the market.',
   scope: 'read',

@@ -90,6 +90,7 @@ export interface SkillInput {
   readonly name?: string;
   readonly startedYear?: number | null;
   readonly level?: number;
+  readonly translations?: FieldTranslationsInput<'name'> | null;
 }
 
 export interface CertificationInput {

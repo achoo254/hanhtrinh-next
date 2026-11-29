@@ -108,8 +108,10 @@ const upsertSkill = defineTool({
   title: 'Add or change a skill',
   description:
     'Adds a skill or changes one: by `id` when given, otherwise the skill with the same name (case-insensitive) is changed, so calling it again does not make a duplicate. ' +
+    'Only the original name is matched; translations never are, and a name in English or Chinese is not looked up among them. ' +
     'level is 1–5 (1 beginner, 3 works alone, 5 expert) and is required when the skill is new (no id, no skill of that name yet); startedYear is the year they started learning it. ' +
-    'Example: {"name":"TypeScript","level":4,"startedYear":2018}.',
+    `${translationRules('name')} ` +
+    'Example: {"name":"TypeScript","level":4,"startedYear":2018}; naming a skill in English and Chinese: {"name":"Quản lý dự án","translations":{"en":{"name":"Project management"},"zh-CN":{"name":"项目管理"}}}.',
   scope: 'read_write',
   annotations: SETS,
   input: SkillPatch.extend({

@@ -82,7 +82,7 @@ describe('timeline years', () => {
           { id: 'p1', company: 'A', title: 'Dev', startDate: '2019-03-01', endDate: '2022-01-31', description: null, industry: null, leaveReason: null, estimated: false, translations: null, achievements: [] },
           { id: 'p2', company: 'B', title: 'Lead', startDate: '2022-02-01', endDate: null, description: null, industry: null, leaveReason: null, estimated: false, translations: null, achievements: [] },
         ],
-        skills: [{ id: 's1', name: 'Go', startedYear: 2020, level: 3 }],
+        skills: [{ id: 's1', name: 'Go', startedYear: 2020, level: 3, translations: null }],
         journal: ['2022-01-01', '2022-05-01', '2022-03-01', '2022-09-01'].map((d, i) => ({ id: `j${i}`, happenedOn: d, content: d, tags: [] })),
         summary: { ...summary, incomeSeries: [...summary.incomeSeries, { year: 2027, estimated: false, unreadable: false, actual: amounts(null), target: amounts(900_000_000) }] },
       },

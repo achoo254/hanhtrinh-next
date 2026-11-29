@@ -10,10 +10,12 @@ import {
   CERTIFICATION_TRANSLATED_FIELDS,
   POSITION_TRANSLATED_FIELDS,
   readFieldTranslations,
+  SKILL_TRANSLATED_FIELDS,
   readTranslations,
   type AchievementTranslations,
   type CertificationTranslations,
   type PositionTranslations,
+  type SkillTranslations,
   type Translations,
 } from './translations';
 
@@ -102,6 +104,8 @@ export interface Skill {
   readonly name: string;
   readonly startedYear: number | null;
   readonly level: number;
+  /** English and Simplified Chinese name for the public CV; null when none. */
+  readonly translations: SkillTranslations | null;
 }
 
 export interface Certification {
@@ -256,7 +260,13 @@ export function readSalaryChange(value: unknown): SalaryChange {
 
 export function readSkill(value: unknown): Skill {
   const o = record(value, 'skill');
-  return { id: str(o, 'id'), name: str(o, 'name'), startedYear: intOrNull(o, 'startedYear'), level: int(o, 'level') };
+  return {
+    id: str(o, 'id'),
+    name: str(o, 'name'),
+    startedYear: intOrNull(o, 'startedYear'),
+    level: int(o, 'level'),
+    translations: readFieldTranslations(o.translations, SKILL_TRANSLATED_FIELDS),
+  };
 }
 
 export function readCertification(value: unknown): Certification {

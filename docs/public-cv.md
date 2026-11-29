@@ -12,7 +12,7 @@ không lộ gì.
 | `showBio` | Dòng giới thiệu (`headline`) và đoạn giới thiệu (`bio`), kèm bản dịch của chúng |
 | `showPositions` | Các công việc: chức danh, công ty, thời gian, mô tả, kèm bản dịch |
 | `showAchievements` | Dự án, thành tích của các công việc đang hiện, kèm bản dịch |
-| `showSkills`, `showCertifications` | Kỹ năng (kèm mức 1–5), chứng chỉ (kèm bản dịch) |
+| `showSkills`, `showCertifications` | Kỹ năng (kèm mức 1–5), chứng chỉ, cả hai kèm bản dịch |
 | `showArt` | Ảnh AI đã vẽ của các công việc đang hiện; ảnh mới nhất làm ảnh xem trước khi chia sẻ link |
 | `cvTheme` | `paper` (giấy sáng) hoặc `ink` (mực tối) |
 | `cvIndexable` | Tắt thì trang và API gửi `noindex, nofollow` |
@@ -32,18 +32,21 @@ nhận hai khoá đó, cùng giới hạn độ dài với bản gốc (200 và 
 
 ## Bản dịch từng mục
 
-Công việc (`title`, `description`), dự án/thành tích (`title`, `description`) và chứng chỉ (`name`, `issuer`) có cột
-jsonb `translations` (migration `0012_record-translations`): `{"en"?: {field?: string}, "zh-CN"?: {field?: string}}`,
-`null` khi chưa có. Zod chỉ nhận hai khoá ngôn ngữ, trong mỗi ngôn ngữ chỉ đúng field của loại đó, cùng giới hạn độ dài
-với bản gốc (công việc 200/5000, dự án 300/5000, chứng chỉ 200/200 ký tự).
+Công việc (`title`, `description`), dự án/thành tích (`title`, `description`), chứng chỉ (`name`, `issuer`) và kỹ năng
+(`name`) có cột jsonb `translations` (migration `0012_record-translations`, kỹ năng `0013_skill-translations`):
+`{"en"?: {field?: string}, "zh-CN"?: {field?: string}}`, `null` khi chưa có. Zod chỉ nhận hai khoá ngôn ngữ, trong mỗi
+ngôn ngữ chỉ đúng field của loại đó, cùng giới hạn độ dài với bản gốc (công việc 200/5000, dự án 300/5000, chứng chỉ
+200/200, kỹ năng 100 ký tự).
 
-- **Ghi:** nhóm gập "Bản dịch (English, 中文)" trong form sửa công việc, dự án, chứng chỉ (mở sẵn khi mục đã có bản
-  dịch), hoặc `upsert_position`, `add_achievement`/`update_achievement`, `add_certification`/`update_certification`. Bản
+- **Ghi:** nhóm gập "Bản dịch (English, 中文)" trong form sửa công việc, dự án, chứng chỉ, kỹ năng (mở sẵn khi mục đã
+  có bản dịch), hoặc `upsert_position`, `add_achievement`/`update_achievement`, `add_certification`/`update_certification`,
+  `upsert_skill` (khớp kỹ năng theo tên gốc, không theo bản dịch). Bản
   vá gộp theo từng ngôn ngữ, từng field: chuỗi thì đặt, `null` (hay chuỗi trống) xoá field đó, không nêu thì giữ;
   `null` cho một ngôn ngữ xoá ngôn ngữ đó, `translations: null` xoá hết (`apps/server/src/career/translations-merge.ts`).
 - **Đọc:** `GET /api/public/:slug` gửi `translations` cùng từng mục đang hiện, đã lọc chỉ còn khoá và field hợp lệ
   (`readFieldTranslations` của `@hanhtrinh/db`). Trang thay từng field theo ngôn ngữ người xem, thiếu thì hiện bản gốc,
-  không bao giờ để trống (`apps/web/src/public-cv/localize-cv.ts`); bản in dùng cùng nội dung.
+  không bao giờ để trống (`apps/web/src/public-cv/localize-cv.ts`); bản in dùng cùng nội dung. Kỹ năng trong mỗi nhóm
+  mức xếp theo tên đang hiển thị, theo quy tắc so sánh của ngôn ngữ người xem.
 
 Thu nhập, mốc lương, roadmap, nhật ký, lý do nghỉ việc và cờ ước lượng **không bao giờ** công khai, dù bật mục nào.
 

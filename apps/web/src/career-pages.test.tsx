@@ -109,7 +109,12 @@ describe('forms', () => {
 
     await waitFor(() => expect(document.querySelectorAll('[data-id=skill-item]')).toHaveLength(1));
     const post = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === 'POST');
-    expect(JSON.parse(String((post?.[1] as RequestInit).body))).toEqual({ name: 'TypeScript', startedYear: 2019, level: 4 });
+    expect(JSON.parse(String((post?.[1] as RequestInit).body))).toEqual({
+      name: 'TypeScript',
+      startedYear: 2019,
+      level: 4,
+      translations: { en: { name: null }, 'zh-CN': { name: null } },
+    });
     expect(byDataId('skill-item').textContent).toContain('TypeScript');
     expect(byDataId('skill-item').textContent).toContain('Mức 4/5: Giỏi');
     expect(document.querySelector('[data-id=skill-form]')).toBeNull();

@@ -1,5 +1,5 @@
 /** Skills, certifications and journal entries: plain records of one account, no money in them. */
-import { CERTIFICATION_TRANSLATED_FIELDS, certifications, journalEntries, skills } from '@hanhtrinh/db';
+import { CERTIFICATION_TRANSLATED_FIELDS, certifications, journalEntries, SKILL_TRANSLATED_FIELDS, skills } from '@hanhtrinh/db';
 import { asc, desc, eq, getTableColumns, sql } from 'drizzle-orm';
 import { ensureRoomFor, JOURNAL_RECORD_CAP, ownedRow, RECORD_CAP, type CareerCollection } from './career-context';
 import type { CertificationCreate, CertificationPatch, JournalCreate, JournalPatch, SkillCreate, SkillPatch } from './schemas';
@@ -27,13 +27,30 @@ export const skillsRepository: CareerCollection<SkillCreate, SkillPatch, Skill> 
     const now = new Date();
     const [row] = await ctx.db
       .insert(skills)
-      .values({ accountId: ctx.accountId, name: input.name, startedYear: input.startedYear ?? null, level: input.level, createdAt: now, updatedAt: now })
+      .values({
+        accountId: ctx.accountId,
+        name: input.name,
+        startedYear: input.startedYear ?? null,
+        level: input.level,
+        translations: mergeFieldTranslations(SKILL_TRANSLATED_FIELDS, null, input.translations ?? null),
+        createdAt: now,
+        updatedAt: now,
+      })
       .returning(skillColumns);
     if (!row) throw new Error('skill insert returned no row');
     return row;
   },
   async update(ctx, id, patch) {
-    const [row] = await ctx.db.update(skills).set({ ...patch, updatedAt: new Date() }).where(ownedRow(skills, ctx.accountId, id)).returning(skillColumns);
+    const { translations: translationsPatch, ...fields } = patch;
+    const translations = await translationsChange(SKILL_TRANSLATED_FIELDS, translationsPatch, async () => {
+      const [row] = await ctx.db.select({ translations: skills.translations }).from(skills).where(ownedRow(skills, ctx.accountId, id));
+      return row?.translations;
+    });
+    const [row] = await ctx.db
+      .update(skills)
+      .set({ ...fields, ...translations, updatedAt: new Date() })
+      .where(ownedRow(skills, ctx.accountId, id))
+      .returning(skillColumns);
     return row ?? null;
   },
   async remove(ctx, id) {
