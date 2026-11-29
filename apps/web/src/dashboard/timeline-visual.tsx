@@ -1,5 +1,5 @@
 /**
- * The default picture of a timeline card until an AI-painted one arrives: one of twelve watercolour work scenes
+ * The default picture of a timeline card until an AI-painted one arrives: one of twelve high-tech work scenes
  * (painted once with the PC's ComfyUI, no people's faces, no text), picked by `seed` so a card keeps its scene.
  */
 import type { ReactNode } from 'react';

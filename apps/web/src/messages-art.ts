@@ -3,7 +3,7 @@
 export const artVi = {
   'art.title': 'Ảnh AI cho hành trình',
   'art.lede':
-    'Tải lên một ảnh chân dung, rồi bấm "Vẽ ảnh" ở từng công việc hay từng năm trên timeline. Ảnh được vẽ lại theo phong cách màu nước sách tranh trên máy riêng của chủ app, không qua dịch vụ ngoài.',
+    'Tải lên một ảnh chân dung, rồi bấm "Vẽ ảnh" ở từng công việc hay từng năm trên timeline. Ảnh được vẽ lại theo phong cách minh hoạ công nghệ (tông xanh tím, màn hình hologram) trên máy riêng của chủ app, không qua dịch vụ ngoài.',
   'art.portrait': 'Ảnh chân dung',
   'art.portrait.present': 'Đã có ảnh chân dung (tải lên {date}).',
   'art.portrait.missing': 'Chưa có ảnh chân dung.',
@@ -32,7 +32,7 @@ export const artVi = {
   'art.quotaFull': 'Đã hết lượt vẽ, lượt mới có từ {date}.',
   'art.alreadyQueued': 'Ảnh này đang chờ vẽ rồi.',
   'art.clipNeedsImage': 'Cần có một ảnh đã vẽ của năm này trước khi làm clip.',
-  'art.pictureAlt': 'Tranh màu nước: {subject}',
+  'art.pictureAlt': 'Ảnh minh hoạ AI: {subject}',
   'art.clipLabel': 'Clip recap năm {year}',
 } as const;
 
@@ -41,7 +41,7 @@ export type ArtKey = keyof typeof artVi;
 export const artEn: Readonly<Record<ArtKey, string>> = {
   'art.title': 'AI pictures for your journey',
   'art.lede':
-    'Upload a portrait, then press "Draw picture" on a job or a year of the timeline. It is redrawn as a watercolour storybook picture on the app owner\'s own machine, never through an outside service.',
+    'Upload a portrait, then press "Draw picture" on a job or a year of the timeline. It is redrawn as a high-tech digital illustration (blue and violet, holographic screens) on the app owner\'s own machine, never through an outside service.',
   'art.portrait': 'Portrait',
   'art.portrait.present': 'Portrait uploaded ({date}).',
   'art.portrait.missing': 'No portrait yet.',
@@ -70,13 +70,13 @@ export const artEn: Readonly<Record<ArtKey, string>> = {
   'art.quotaFull': 'No drawings left; more from {date}.',
   'art.alreadyQueued': 'This picture is already waiting to be drawn.',
   'art.clipNeedsImage': 'A clip needs a drawn picture of that year first.',
-  'art.pictureAlt': 'Watercolour picture: {subject}',
+  'art.pictureAlt': 'AI tech illustration: {subject}',
   'art.clipLabel': '{year} recap clip',
 };
 
 export const artZhCN: Readonly<Record<ArtKey, string>> = {
   'art.title': '旅程的 AI 插画',
-  'art.lede': '上传一张肖像照，然后在时间线上的某份工作或某一年点“绘制插画”。插画在应用作者自己的机器上以水彩绘本风格重绘，不经过外部服务。',
+  'art.lede': '上传一张肖像照，然后在时间线上的某份工作或某一年点“绘制插画”。插画在应用作者自己的机器上以科技风数字插画（蓝紫色调、全息屏幕）重绘，不经过外部服务。',
   'art.portrait': '肖像照',
   'art.portrait.present': '已上传肖像照（{date}）。',
   'art.portrait.missing': '还没有肖像照。',
@@ -105,6 +105,6 @@ export const artZhCN: Readonly<Record<ArtKey, string>> = {
   'art.quotaFull': '绘制次数已用完，{date} 起恢复。',
   'art.alreadyQueued': '这张插画已经在等待绘制。',
   'art.clipNeedsImage': '制作短片前，这一年需要先有一张已绘制的插画。',
-  'art.pictureAlt': '水彩插画：{subject}',
+  'art.pictureAlt': 'AI 科技插画：{subject}',
   'art.clipLabel': '{year} 年回顾短片',
 };

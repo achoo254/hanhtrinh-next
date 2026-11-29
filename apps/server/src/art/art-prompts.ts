@@ -1,13 +1,14 @@
 /**
  * What the PC agent is asked to draw. Pictures are redrawn from the person's portrait (or their character reference)
- * with FLUX.2 klein (`klein-edit`): a watercolour storybook scene of them at that point of their career. A recap clip
+ * with FLUX.2 klein (`klein-edit`): a modern high-tech illustration of them at that point of their career. A recap clip
  * animates the year's picture with Wan 2.2 image-to-video (`wan-i2v`). The text stays generic: the role and the year,
  * never income, company names or anything private, and no letters in the picture (the model misspells them).
  */
 import type { ArtKind } from './art-repository';
 
 export const STYLE =
-  'Watercolor storybook illustration on textured paper, soft washes, warm muted palette, gentle light, hand-painted look. ' +
+  'Modern digital illustration with a high-tech aesthetic: clean semi-realistic rendering, cool deep blue and violet palette ' +
+  'with soft cyan and magenta neon accents, floating holographic interface panels and glowing data lines, cinematic light. ' +
   'The same person as in the reference image: keep their face, hair, skin tone and build. No text, no letters, no logos.';
 
 /** Picture size (16:10, a multiple of 16) and clip size and length (81 frames ≈ 5 s at 16 fps). */
@@ -33,7 +34,7 @@ function clean(text: string, max = 80): string {
 }
 
 export function positionPrompt(title: string): string {
-  return `${STYLE} Scene: the person at work as ${clean(title)}, absorbed in their craft, in a fitting workplace.`;
+  return `${STYLE} Scene: the person at work as ${clean(title)}, absorbed in their craft, in a sleek modern tech workspace that fits the role.`;
 }
 
 export function yearPrompt(year: number, titles: readonly string[]): string {
@@ -42,5 +43,5 @@ export function yearPrompt(year: number, titles: readonly string[]): string {
 }
 
 export function clipPrompt(): string {
-  return 'The watercolor painting slowly comes alive: gentle camera push-in, the person breathes, smiles softly and looks ahead, paper texture and soft washes stay, calm and warm.';
+  return 'The illustration slowly comes alive: gentle camera push-in, holographic panels drift and glow, data lines flow, the person breathes, smiles softly and looks ahead, calm and confident.';
 }

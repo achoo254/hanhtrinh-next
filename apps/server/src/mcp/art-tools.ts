@@ -1,5 +1,5 @@
 /**
- * The artwork tools: ask for a watercolour picture of a job or a year (or a recap clip of a year), read where the
+ * The artwork tools: ask for a high-tech illustration of a job or a year (or a recap clip of a year), read where the
  * queue stands, keep or delete the portrait. Same repository and checks as the web's /api/art routes; the picture is
  * drawn later on the owner's PC, so the tool only queues it.
  *
@@ -49,7 +49,7 @@ const requestArtwork = defineTool({
   name: 'request_artwork',
   title: 'Ask for an AI picture',
   description:
-    'Queues a watercolour storybook picture of the person for the timeline: of one job ({"kind":"image","positionId":"…"}) or of a whole year ({"kind":"image","year":2024}), ' +
+    'Queues a high-tech digital illustration of the person for the timeline: of one job ({"kind":"image","positionId":"…"}) or of a whole year ({"kind":"image","year":2024}), ' +
     'or a short recap clip of a year ({"kind":"clip","year":2024}, which animates a picture of that year already drawn). ' +
     `It is drawn from their portrait on the owner's PC and arrives later (minutes when the PC is on, otherwise when it is turned on). Quota: ${MONTHLY_IMAGE_LIMIT} pictures a month and ${YEARLY_CLIP_LIMIT} clip a year. ` +
     'Asking again for the same subject replaces the old picture once the new one is drawn.',
