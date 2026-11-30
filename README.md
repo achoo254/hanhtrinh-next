@@ -77,7 +77,8 @@ pnpm install
 pnpm dev          # server 127.0.0.1:5336 + web http://localhost:5337 (Vite proxy /api, /auth)
 ```
 
-Không có `DATABASE_URL` thì server dùng PGlite ở `.data/pglite`. Đăng nhập cần `AUTH_CLIENT_SECRET` của client
+Không có `DATABASE_URL` thì server dùng PGlite ở `.data/pglite`. Không đặt `MONEY_KEYS` thì khoá chỉ sống tới khi
+server tắt: số tiền, nhật ký và ghi chú lương ghi lúc đó không đọc lại được sau khi khởi động lại. Đăng nhập cần `AUTH_CLIENT_SECRET` của client
 `hanhtrinh-web` (xem `.env.example`); không có thì app chạy ở chế độ chưa đăng nhập được.
 
 ## Cổng kiểm

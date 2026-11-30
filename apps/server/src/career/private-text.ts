@@ -1,7 +1,7 @@
 /**
- * The private text of career records: what a journal entry says and the note of a salary change. Either may be stored
- * sealed (@hanhtrinh/crypto's TextCipher, bound to its table, column and row) or as plain text from before
- * encryption; both are read.
+ * The private text of career records: what a journal entry says and the note of a salary change. It is stored sealed
+ * (@hanhtrinh/crypto's TextCipher, bound to its table, column and row). Plain text from before encryption is still
+ * read: the start of the server seals it (seal-stored-texts.ts), and the dev database may keep some.
  *
  * Text that cannot be opened does not fail the request: it comes back null and its item says so. The failure is
  * logged with table, column, row and key id, never the value.
@@ -14,6 +14,10 @@ export const salaryNoteField = (id: string): TextField => ({ table: 'salary_chan
 
 /** The text of a stored value, or `unreadable` when it is sealed and does not open. */
 export type OpenedText = { readonly text: string } | 'unreadable';
+
+export function sealText({ texts, accountId }: Pick<CareerContext, 'texts' | 'accountId'>, field: TextField, text: string): string {
+  return texts.encrypt(accountId, field, text);
+}
 
 export function openText({ texts, accountId }: Pick<CareerContext, 'texts' | 'accountId'>, field: TextField, stored: string): OpenedText {
   if (!isSealedText(stored)) return { text: stored };

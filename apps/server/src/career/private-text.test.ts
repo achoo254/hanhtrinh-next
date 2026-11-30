@@ -36,9 +36,36 @@ const storedContent = async (id: string) => (await app.handle.db.select().from(j
 const storedNote = async (id: string) => (await app.handle.db.select().from(salaryChanges).where(eq(salaryChanges.id, id)))[0]?.note;
 
 describe('private text', () => {
+  it('stores only ciphertext, made and changed through the web or MCP', async () => {
+    const mcp = mcpTestClient(app);
+    const token = await mcp.token(accountId, 'read_write');
+    const entry = await newEntry();
+    const change = await newChange();
+    const viaMcp = String(((await mcp.ok(token, 'add_journal_entry', { happenedOn: '2025-02-02', content: TEXT })).journalEntry as { id: string }).id);
+    const checkStored = async (): Promise<void> => {
+      for (const [stored, field] of [
+        [await storedContent(entry), journalContentField(entry)],
+        [await storedContent(viaMcp), journalContentField(viaMcp)],
+        [await storedNote(change), salaryNoteField(change)],
+      ] as const) {
+        expect(isSealedText(stored ?? ''), field.table).toBe(true);
+        expect(texts.decrypt(accountId, field, stored ?? '')).not.toBe('');
+      }
+    };
+    await checkStored();
+    expect(await api('PATCH', `/api/journal/${entry}`, { content: 'Changed' })).toMatchObject({ content: 'Changed' });
+    expect(await api('PATCH', `/api/salary-changes/${change}`, { note: 'Changed' })).toMatchObject({ note: 'Changed' });
+    expect((await mcp.ok(token, 'update_journal_entry', { id: viaMcp, content: 'Changed' })).journalEntry).toMatchObject({ content: 'Changed' });
+    await checkStored();
+    for (const id of [entry, viaMcp]) await api('DELETE', `/api/journal/${id}`);
+    await api('DELETE', `/api/salary-changes/${change}`);
+  });
+
   it('reads sealed and plain values alike, and a change to another field keeps the stored text', async () => {
     const entry = await newEntry();
     const change = await newChange();
+    await storeContent(entry, TEXT);
+    await storeNote(change, NOTE);
     expect(await api('GET', `/api/journal/${entry}`)).toMatchObject({ content: TEXT });
     expect(await api('GET', `/api/salary-changes/${change}`)).toMatchObject({ note: NOTE });
 

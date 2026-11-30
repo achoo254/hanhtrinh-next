@@ -1,9 +1,10 @@
 /** Skills, certifications and journal entries of one account. What an entry says is private text (private-text.ts). */
+import { randomUUID } from 'node:crypto';
 import { CERTIFICATION_TRANSLATED_FIELDS, certifications, journalEntries, SKILL_TRANSLATED_FIELDS, skills } from '@hanhtrinh/db';
 import { asc, desc, eq, getTableColumns, sql } from 'drizzle-orm';
 import { changeCv } from '../public/cv-review';
 import { ensureRoomFor, JOURNAL_RECORD_CAP, ownedRow, RECORD_CAP, type CareerCollection, type CareerContext } from './career-context';
-import { journalContentField, openText } from './private-text';
+import { journalContentField, openText, sealText } from './private-text';
 import type { CertificationCreate, CertificationPatch, JournalCreate, JournalPatch, SkillCreate, SkillPatch } from './schemas';
 import { mergeFieldTranslations, translationsChange } from './translations-merge';
 
@@ -146,13 +147,16 @@ export const journalRepository: CareerCollection<JournalCreate, JournalPatch, Jo
   },
   async create(ctx, input) {
     await ensureRoomFor(ctx, journalEntries, JOURNAL_RECORD_CAP);
+    // The id is made here: the ciphertext is bound to it.
+    const id = randomUUID();
     const now = new Date();
     const [row] = await ctx.db
       .insert(journalEntries)
       .values({
+        id,
         accountId: ctx.accountId,
         happenedOn: input.happenedOn,
-        content: input.content,
+        content: sealText(ctx, journalContentField(id), input.content),
         tags: input.tags ?? [],
         showOnTimeline: input.showOnTimeline ?? true,
         createdAt: now,
@@ -163,9 +167,10 @@ export const journalRepository: CareerCollection<JournalCreate, JournalPatch, Jo
     return openJournal(ctx, row);
   },
   async update(ctx, id, patch) {
+    const { content, ...rest } = patch;
     const [row] = await ctx.db
       .update(journalEntries)
-      .set({ ...patch, updatedAt: new Date() })
+      .set({ ...rest, ...(content === undefined ? {} : { content: sealText(ctx, journalContentField(id), content) }), updatedAt: new Date() })
       .where(ownedRow(journalEntries, ctx.accountId, id))
       .returning(journalColumns);
     return row ? openJournal(ctx, row) : null;

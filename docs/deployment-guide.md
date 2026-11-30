@@ -47,11 +47,11 @@ ART_PC_ACCOUNT_IDS=<id tài khoản của chủ sở hữu (bảng accounts), nh
 | `ART_PC_ACCOUNT_IDS` | uuid tài khoản (`accounts.id`) cách nhau dấu phẩy, không bí mật | Tài khoản được vẽ trên PC của chủ sở hữu ([`art-queue.md`](art-queue.md)). Thiếu hoặc rỗng thì **không ai** dùng PC: mọi người vẽ bằng khoá OpenAI/Gemini của mình hoặc tự tải ảnh, và job `pc` còn chờ của tài khoản ngoài danh sách bị bỏ (`pc-not-allowed`) ở lần agent claim kế tiếp. Có mục không phải uuid thì server dừng. Khoá AI của người dùng mã hoá bằng `MONEY_KEYS`: mất `MONEY_KEYS` thì người dùng phải nhập lại khoá |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET` | token BotFather; tên bot không `@`; 32–256 ký tự `[A-Za-z0-9_-]` | Bot nhắc nhở ([`reminders.md`](reminders.md)). Ba biến đi cùng nhau, thiếu một thì server dừng; không đặt thì chỉ có banner. Đổi token thì đặt lại webhook |
 | `ART_DIR` | đường dẫn | Ảnh chân dung, ảnh nhân vật và ảnh, clip đã vẽ, mỗi tài khoản một thư mục. Unit đặt `/var/lib/hanhtrinh/art` (`StateDirectory=hanhtrinh`, 0750), nằm ngoài thư mục app nên đổi bản phát hành không đụng tới. Không có trong backup DB |
-| `MONEY_KEYS` | `kid:base64(32 byte)[,kid:base64(32 byte)…]`, `kid` gồm `[A-Za-z0-9_-]`, tối đa 32 ký tự | Khoá mã hoá số tiền (thu nhập năm, lương tháng), AES-256-GCM. Mục **đầu tiên** mã hoá, mọi mục giải mã. Mỗi tài khoản dùng khoá con HKDF-SHA256(khoá chính, salt = id tài khoản). Tạo khoá: `openssl rand -base64 32`, ví dụ `MONEY_KEYS=m1:<kết quả>`. Bản gốc lưu cùng env ở iCloud `ENV production/hanhtrinh-next/`: **mất khoá là mất mọi số tiền đã lưu** (backup DB chỉ có ciphertext) |
+| `MONEY_KEYS` | `kid:base64(32 byte)[,kid:base64(32 byte)…]`, `kid` gồm `[A-Za-z0-9_-]`, tối đa 32 ký tự | Khoá mã hoá số tiền (thu nhập năm, lương tháng), nội dung nhật ký, ghi chú mốc lương và khoá AI của người dùng, AES-256-GCM. Mục **đầu tiên** mã hoá, mọi mục giải mã. Mỗi tài khoản dùng khoá con HKDF-SHA256(khoá chính, salt = id tài khoản). Tạo khoá: `openssl rand -base64 32`, ví dụ `MONEY_KEYS=m1:<kết quả>`. Bản gốc lưu cùng env ở iCloud `ENV production/hanhtrinh-next/`: **mất khoá là mất mọi số tiền, nhật ký và ghi chú lương đã lưu** (backup DB chỉ có ciphertext) |
 
 **Xoay khoá `MONEY_KEYS`.** Thêm khoá mới vào **đầu** danh sách, giữ nguyên các khoá cũ phía sau, ví dụ
 `MONEY_KEYS=m2:<khoá mới>,m1:<khoá cũ>`, rồi restart `hanhtrinh-server`. Số tiền ghi sau đó dùng `m2`; số cũ vẫn
-đọc bằng `m1` (mỗi bản mã mang `kid` của nó: `v2.kid.iv.tag.ciphertext`). Không bỏ khoá cũ chừng nào DB hay backup còn
+đọc bằng `m1` (mỗi bản mã mang `kid` của nó: `v2.kid.iv.tag.ciphertext`; nhật ký và ghi chú lương là `t1.…`, đọc hỏng thì ra `null`). Không bỏ khoá cũ chừng nào DB hay backup còn
 bản mã dùng nó (hiện chưa có công cụ mã hoá lại, nên coi như giữ mãi): những số đó sẽ đọc ra `null` kèm `unreadable: true` (log ghi `kid`). Đổi
 `kid` của một khoá đang dùng cũng làm hỏng y như vậy.
 
@@ -119,7 +119,9 @@ rồi chạy lệnh activate **đã cài**. Lệnh dự phòng không cài activ
 chạy `deploy.sh setup` trước. `setup` giải nén `infra/` vào thư mục `mktemp -d` riêng, không dùng đường `/tmp` cố định.
 
 **Quay lại bản trước bằng tay:** `cd /var/www/hanhtrinh && rm -rf app && mv app.prev app && systemctl restart hanhtrinh-server`.
-Database chỉ nhận migration giữ được bản trước chạy tiếp.
+Database chỉ nhận migration giữ được bản trước chạy tiếp. **Không quay về bản cũ hơn `160ff4f`**: các bản
+trước `85c5a32` không đọc được nhật ký và ghi chú lương đã mã hoá, sẽ hiện chuỗi `t1.…` như nội dung thường; còn
+`85c5a32` có thể ghi nội dung người dùng vào log khi lệnh ghi database lỗi.
 
 **CSP.** Trang có đúng một script inline: script theme dùng chung của `@achoo254/app-shell` trong `<head>` (đặt
 `data-theme` trước lần vẽ đầu để trang tối không loé sáng). `script-src` của `$hanhtrinh_csp` cho phép đúng script đó
@@ -140,3 +142,9 @@ tài khoản. Sau release, mở `https://hanhtrinh.hoandat.com/`: console không
 Ghi dữ liệu lên prod phải hỏi chủ sở hữu trước. Khi đã được duyệt: dừng `hanhtrinh-server`, rồi
 `pg_restore --clean --if-exists --no-owner -d hanhtrinh <tệp .dump>` bằng role `hanhtrinh` (biến `PG*` lấy qua
 `. /var/www/hanhtrinh/app/infra/pg-env.sh`), khởi động lại server.
+
+**Chữ riêng tư (`journal_entries.content`, `salary_changes.note`).** Mỗi lần khởi động trên Postgres, trước khi nhận
+request, server mã hoá mọi giá trị còn là chữ thường (`apps/server/src/career/seal-stored-texts.ts`), nên khôi phục
+backup cũ xong là dữ liệu tự được mã hoá lại. Lỗi một dòng thì không dòng nào đổi và server không khởi động. Không sửa hai
+cột này bằng SQL (bản mã gắn với tài khoản và id của dòng): sửa trên web hoặc qua MCP. Backup chỉ dùng được khi có đúng
+`MONEY_KEYS` đã mã hoá nó.

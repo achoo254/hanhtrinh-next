@@ -1,9 +1,10 @@
-import { SecretCipher } from '@hanhtrinh/crypto';
+import { SecretCipher, TextCipher } from '@hanhtrinh/crypto';
 import { openPglite, openPostgres, purgeExpiredSessions } from '@hanhtrinh/db';
 import { createApp } from './app';
 import { runAiArtWorker } from './art/ai-art-worker';
 import { ArtFiles } from './art/art-files';
 import { sweepArtFiles } from './art/art-sweep';
+import { sealStoredTexts } from './career/seal-stored-texts';
 import { APP_NAME } from './mcp/tool-kit';
 import { runReminders } from './reminders/reminder-job';
 import { purgeExpiredLinkCodes } from './reminders/reminder-store';
@@ -17,6 +18,12 @@ const config = loadConfig();
 // Migrations run on open, so the schema always matches the code that starts.
 const database = config.databaseUrl ? await openPostgres(config.databaseUrl, { migrate: true }) : await openPglite(DEV_PGLITE_DIR);
 console.log(config.databaseUrl ? 'database: Postgres (DATABASE_URL)' : `database: PGlite at ${DEV_PGLITE_DIR}`);
+
+// Postgres only, where MONEY_KEYS is required: sealing a dev database with a random keyring would lose its text.
+if (config.databaseUrl) {
+  const sealed = await sealStoredTexts(database.db, new TextCipher(config.moneyKeys));
+  if (sealed.journalEntries + sealed.salaryNotes > 0) console.info(`private texts sealed: ${sealed.journalEntries} journal entries, ${sealed.salaryNotes} salary notes`);
+}
 
 async function purgeSessions(): Promise<void> {
   try {

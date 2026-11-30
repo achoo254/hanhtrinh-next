@@ -1,6 +1,7 @@
 /**
  * Income years and salary changes: every amount is encrypted with the account's money subkey before it reaches the
  * database and decrypted after it leaves, bound to its table, column and row (the year, or the salary change's id).
+ * The note of a salary change is private text (private-text.ts).
  *
  * An amount that cannot be decrypted (a corrupt value, a key dropped from MONEY_KEYS) does not fail the request: the
  * field comes back null and its item carries `unreadable: true`, so the rest of a list still shows. The failure is
@@ -13,7 +14,7 @@ import { and, asc, eq } from 'drizzle-orm';
 import { HttpError } from '../http-error';
 import { ensureRoomFor, ownedRow, RECORD_CAP, sealedRowId, type CareerCollection, type CareerContext } from './career-context';
 import { ownsPosition } from './positions-repository';
-import { openText, salaryNoteField } from './private-text';
+import { openText, salaryNoteField, sealText } from './private-text';
 import type { IncomeYearUpsert, SalaryChangeCreate, SalaryChangePatch } from './schemas';
 
 /** The amounts of an income year, with the column each is stored in (part of the ciphertext's associated data). */
@@ -86,6 +87,11 @@ function openIncome(ctx: CareerContext, row: IncomeRow): IncomeYear {
     }),
   ) as Record<IncomeAmountKey, number | null>;
   return { year: row.year, ...amounts, estimated: row.estimated, updatedAt: row.updatedAt, ...(unreadable ? { unreadable: true } : {}) };
+}
+
+/** A note as stored: sealed, null for none. */
+function sealNote(ctx: CareerContext, id: string, note: string | null): string | null {
+  return note === null ? null : sealText(ctx, salaryNoteField(id), note);
 }
 
 function openSalary(ctx: CareerContext, row: SalaryRow): SalaryChange {
@@ -200,7 +206,7 @@ export const salaryChangesRepository: CareerCollection<SalaryChangeCreate, Salar
         effectiveOn: input.effectiveOn,
         monthlySalary: ctx.cipher.encrypt(ctx.accountId, salaryField(id), input.monthlySalary),
         reason: input.reason,
-        note: input.note ?? null,
+        note: sealNote(ctx, id, input.note ?? null),
         positionId: input.positionId ?? null,
         estimated: input.estimated ?? false,
         createdAt: now,
@@ -214,12 +220,13 @@ export const salaryChangesRepository: CareerCollection<SalaryChangeCreate, Salar
   async update(ctx, id, patch) {
     if (!(await salaryChangesRepository.get(ctx, id))) return null;
     await checkPosition(ctx, patch.positionId);
-    const { monthlySalary, ...rest } = patch;
+    const { monthlySalary, note, ...rest } = patch;
     const [row] = await ctx.db
       .update(salaryChanges)
       .set({
         ...rest,
         ...(monthlySalary === undefined ? {} : { monthlySalary: ctx.cipher.encrypt(ctx.accountId, salaryField(id), monthlySalary) }),
+        ...(note === undefined ? {} : { note: sealNote(ctx, id, note) }),
         updatedAt: new Date(),
       })
       .where(ownedRow(salaryChanges, ctx.accountId, id))

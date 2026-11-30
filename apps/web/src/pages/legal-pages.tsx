@@ -41,12 +41,13 @@ export function PrivacyPage(): ReactNode {
             Thu nhập, mục tiêu, nhật ký và các bản đánh giá năng lực không bao giờ hiện công khai. Trang CV công khai, nếu bạn tự bật, chỉ hiện
             đúng những mục bạn chọn.
           </p>
-          <h2>Thu nhập được mã hoá</h2>
+          <h2>Thu nhập, nhật ký và ghi chú lương được mã hoá</h2>
           <p>
-            Các số tiền được mã hoá trên máy chủ trước khi lưu, mỗi tài khoản một khoá riêng. Ai lấy được bản sao cơ sở dữ liệu hay tệp sao lưu
-            cũng chỉ thấy chuỗi mã hoá, không đọc được số tiền. Nói thẳng: đây là mã hoá phía máy chủ, không phải mã hoá đầu cuối. Máy chủ giữ
-            khoá để hiện số tiền cho bạn và cho AI của bạn, nên người quản trị {name} về mặt kỹ thuật vẫn giải mã được. Chúng tôi không làm việc
-            đó.
+            Các số tiền, nội dung nhật ký và ghi chú mốc lương được mã hoá trên máy chủ trước khi lưu, mỗi tài khoản một khoá riêng. Ai lấy được
+            bản sao cơ sở dữ liệu hay tệp sao lưu chỉ thấy chuỗi mã hoá; ngày, thẻ và độ dài gần đúng của nội dung thì không được giấu. Nhật ký
+            và ghi chú được mã hoá từ 30/11/2026; tệp sao lưu tạo trước đó vẫn đọc được chúng và bị xoá sau tối đa 14 ngày. Nói thẳng: đây là mã
+            hoá phía máy chủ, không phải mã hoá đầu cuối. Máy chủ giữ khoá để hiện chúng cho bạn và cho AI của bạn, nên người quản trị {name} về
+            mặt kỹ thuật vẫn giải mã được. Chúng tôi không làm việc đó.
           </p>
           <h2>Ảnh chân dung</h2>
           <p>
@@ -143,11 +144,13 @@ export function PrivacyPage(): ReactNode {
             Income, goals, journal entries and skill assessments are never public. The public CV page, if you turn it on, shows only the parts you
             pick.
           </p>
-          <h2>Income is encrypted</h2>
+          <h2>Income, journal text and salary notes are encrypted</h2>
           <p>
-            Amounts are encrypted on the server before they are stored, with a key of their own for each account. Anyone holding a copy of the
-            database or a backup file sees only ciphertext, not the amounts. To be plain: this is server-side encryption, not end-to-end. The
-            server holds the keys to show the amounts to you and your AI, so the administrator of {name} can technically decrypt them. We do not.
+            Amounts, the text of journal entries and the notes of salary changes are encrypted on the server before they are stored, with a key of
+            their own for each account. Anyone holding a copy of the database or a backup file sees only ciphertext; dates, tags and the
+            approximate length of a text are not hidden. Journal text and notes are encrypted since 30 November 2026; backup files made before
+            that can still be read and are deleted within 14 days. To be plain: this is server-side encryption, not end-to-end. The server holds
+            the keys to show them to you and your AI, so the administrator of {name} can technically decrypt them. We do not.
           </p>
           <h2>Portrait photos</h2>
           <p>

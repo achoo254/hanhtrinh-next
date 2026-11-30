@@ -2,8 +2,8 @@
 # Dumps the hanhtrinh database to /var/www/hanhtrinh/backups/hanhtrinh-<UTC time>.dump (custom format, restorable with
 # pg_restore). Keeps at most the newest 14 and never one older than 14 days (the privacy page promises it), and the
 # age cleanup runs even when pg_dump fails. Runs as `hanhtrinh` from hanhtrinh-db-backup.timer at 02:55 Vietnam time.
-# The connection comes from /etc/hanhtrinh/production.env through PG* variables, never argv. Once income is stored,
-# its fields are ciphertext in the dump because the server encrypts them before storing.
+# The connection comes from /etc/hanhtrinh/production.env through PG* variables, never argv. Amounts,
+# journal text and salary notes are ciphertext in the dump because the server encrypts them before storing.
 set -euo pipefail
 DIR=/var/www/hanhtrinh/backups
 KEEP=14
