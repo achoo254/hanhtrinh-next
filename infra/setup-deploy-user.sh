@@ -27,7 +27,8 @@ elif [ ! -s "$home/.ssh/authorized_keys" ]; then
 	exit 2
 fi
 
-# The deploy user passes through the app root (751: no listing) to its one writable directory.
+# The deploy user passes through the app root (root's own, 751: no listing) to its one writable directory.
+chown root:root "$ROOT"
 chmod 751 "$ROOT"
 install -d -m 750 -o "$USER_NAME" -g "$USER_NAME" "$ROOT/ci-incoming"
 install -m 755 -o root -g root "$(dirname "$0")/activate-incoming.sh" /usr/local/sbin/hanhtrinh-activate-incoming

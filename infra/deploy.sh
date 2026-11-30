@@ -13,8 +13,8 @@
 # release  break-glass only: deploys go through .github/workflows/deploy.yml. Refuses a dirty tree or a commit not on
 #          origin/main, runs the gates and the build here, packs (infra/pack-release.sh), uploads to ci-incoming/<id>
 #          as `hanhtrinh-deploy` (as CI does) and runs the activation command `setup` installed (infra/activate-incoming.sh:
-#          copy into a root-only directory, pnpm install --prod as the app user, switch app/, keep app.prev, /healthz,
-#          rollback). A changed activate-incoming.sh needs `setup` first.
+#          copy into a root-only directory, pnpm install --prod as the app user and take back only its node_modules,
+#          switch app/, keep app.prev, /healthz, rollback). A changed activate-incoming.sh needs `setup` first.
 # Units, the nginx site and the activation command reach the host only through `setup` (an admin login): a release
 # uploaded by CI cannot change them.
 #
@@ -41,7 +41,7 @@ setup() {
 		id hanhtrinh >/dev/null 2>&1 || useradd --system --home-dir $REMOTE --shell /sbin/nologin hanhtrinh
 		usermod -aG hanhtrinh nginx
 		mkdir -p $REMOTE /etc/hanhtrinh
-		chmod 751 $REMOTE
+		chown root:root $REMOTE && chmod 751 $REMOTE
 		install -d -m 700 -o hanhtrinh -g hanhtrinh $REMOTE/backups
 		chmod 750 /etc/hanhtrinh && chown root:hanhtrinh /etc/hanhtrinh
 		install -m 644 \$d/infra/systemd/* /etc/systemd/system/
