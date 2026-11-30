@@ -1,8 +1,9 @@
-/** Skills, certifications and journal entries: plain records of one account, no money in them. */
+/** Skills, certifications and journal entries of one account. What an entry says is private text (private-text.ts). */
 import { CERTIFICATION_TRANSLATED_FIELDS, certifications, journalEntries, SKILL_TRANSLATED_FIELDS, skills } from '@hanhtrinh/db';
 import { asc, desc, eq, getTableColumns, sql } from 'drizzle-orm';
 import { changeCv } from '../public/cv-review';
-import { ensureRoomFor, JOURNAL_RECORD_CAP, ownedRow, RECORD_CAP, type CareerCollection } from './career-context';
+import { ensureRoomFor, JOURNAL_RECORD_CAP, ownedRow, RECORD_CAP, type CareerCollection, type CareerContext } from './career-context';
+import { journalContentField, openText } from './private-text';
 import type { CertificationCreate, CertificationPatch, JournalCreate, JournalPatch, SkillCreate, SkillPatch } from './schemas';
 import { mergeFieldTranslations, translationsChange } from './translations-merge';
 
@@ -12,7 +13,13 @@ const { accountId: _journalOwner, ...journalColumns } = getTableColumns(journalE
 
 export type Skill = Omit<typeof skills.$inferSelect, 'accountId'>;
 export type Certification = Omit<typeof certifications.$inferSelect, 'accountId'>;
-export type JournalEntry = Omit<typeof journalEntries.$inferSelect, 'accountId'>;
+type JournalRow = Omit<typeof journalEntries.$inferSelect, 'accountId'>;
+export type JournalEntry = Omit<JournalRow, 'content'> & {
+  /** Null only when unreadable. */
+  readonly content: string | null;
+  /** Present, and true, only when the content could not be decrypted. */
+  readonly unreadable?: true;
+};
 
 /** Skills by name. */
 export const skillsRepository: CareerCollection<SkillCreate, SkillPatch, Skill> = {
@@ -118,18 +125,24 @@ export const certificationsRepository: CareerCollection<CertificationCreate, Cer
   },
 };
 
+function openJournal(ctx: CareerContext, row: JournalRow): JournalEntry {
+  const opened = openText(ctx, journalContentField(row.id), row.content);
+  return opened === 'unreadable' ? { ...row, content: null, unreadable: true } : { ...row, content: opened.text };
+}
+
 /** Journal entries, latest first. */
 export const journalRepository: CareerCollection<JournalCreate, JournalPatch, JournalEntry> = {
   async list(ctx) {
-    return ctx.db
+    const rows = await ctx.db
       .select(journalColumns)
       .from(journalEntries)
       .where(eq(journalEntries.accountId, ctx.accountId))
       .orderBy(desc(journalEntries.happenedOn), desc(journalEntries.createdAt));
+    return rows.map((row) => openJournal(ctx, row));
   },
   async get(ctx, id) {
     const [row] = await ctx.db.select(journalColumns).from(journalEntries).where(ownedRow(journalEntries, ctx.accountId, id));
-    return row ?? null;
+    return row ? openJournal(ctx, row) : null;
   },
   async create(ctx, input) {
     await ensureRoomFor(ctx, journalEntries, JOURNAL_RECORD_CAP);
@@ -147,7 +160,7 @@ export const journalRepository: CareerCollection<JournalCreate, JournalPatch, Jo
       })
       .returning(journalColumns);
     if (!row) throw new Error('journal insert returned no row');
-    return row;
+    return openJournal(ctx, row);
   },
   async update(ctx, id, patch) {
     const [row] = await ctx.db
@@ -155,7 +168,7 @@ export const journalRepository: CareerCollection<JournalCreate, JournalPatch, Jo
       .set({ ...patch, updatedAt: new Date() })
       .where(ownedRow(journalEntries, ctx.accountId, id))
       .returning(journalColumns);
-    return row ?? null;
+    return row ? openJournal(ctx, row) : null;
   },
   async remove(ctx, id) {
     const gone = await ctx.db.delete(journalEntries).where(ownedRow(journalEntries, ctx.accountId, id)).returning({ id: journalEntries.id });

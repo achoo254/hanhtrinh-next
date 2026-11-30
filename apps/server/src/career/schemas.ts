@@ -4,6 +4,7 @@
  * field and an omitted field stays as it is. No schema has defaults: the repositories fill them on create, so a patch
  * never resets a field it did not name. Unknown keys are refused, so a typo is an error rather than a silent no-op.
  */
+import { isSealedText } from '@hanhtrinh/crypto';
 import { ACHIEVEMENT_KINDS, CV_THEMES, SALARY_CHANGE_REASONS, SKILL_LEVEL_MAX, SKILL_LEVEL_MIN } from '@hanhtrinh/db';
 import { z } from 'zod';
 
@@ -27,6 +28,10 @@ const optionalText = (max: number) =>
     .max(max)
     .nullable()
     .transform((value) => (value === '' ? null : value));
+
+/** Private text shaped like a stored ciphertext is refused: it would be taken for one when read back. */
+const notSealed = (value: string): boolean => !isSealedText(value);
+const SEALED_REFUSED = { message: 'looks-sealed' };
 
 /** A job's end (null while current) must not come before its start. Dates are YYYY-MM-DD, so strings compare. */
 export function datesInOrder(start: string, end: string | null): boolean {
@@ -160,7 +165,7 @@ const salaryChangeFields = z.strictObject({
   effectiveOn: isoDate,
   monthlySalary: moneyAmount,
   reason: z.enum(SALARY_CHANGE_REASONS),
-  note: optionalText(1000),
+  note: optionalText(1000).refine((value) => value === null || notSealed(value), SEALED_REFUSED),
   /** The job it happened in; must be one of the account's own positions. */
   positionId: z.uuid().nullable(),
   estimated: z.boolean(),
@@ -203,7 +208,7 @@ const journalTags = z
   .transform((tags) => [...new Set(tags)]);
 const journalFields = z.strictObject({
   happenedOn: isoDate,
-  content: requiredText(5000),
+  content: requiredText(5000).refine(notSealed, SEALED_REFUSED),
   tags: journalTags,
   showOnTimeline: z.boolean(),
 });

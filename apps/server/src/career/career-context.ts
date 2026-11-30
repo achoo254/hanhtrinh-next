@@ -1,17 +1,23 @@
 /**
- * What every career repository function works in: the database, the money cipher and the one account it acts for.
+ * What every career repository function works in: the database, the ciphers and the one account it acts for.
  * Every query of a repository is filtered by `accountId`, so a caller (a route, later an MCP tool) can only ever reach
  * the data of the account it was built for. Routes never use drizzle directly.
  */
-import type { MoneyCipher } from '@hanhtrinh/crypto';
+import type { MoneyCipher, TextCipher } from '@hanhtrinh/crypto';
 import type { Db } from '@hanhtrinh/db';
 import { and, count, eq, sql, type SQL } from 'drizzle-orm';
 import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { HttpError } from '../http-error';
 
-export interface CareerContext {
-  readonly db: Db;
+export interface CareerCiphers {
+  /** Amounts. */
   readonly cipher: MoneyCipher;
+  /** Private text (private-text.ts). */
+  readonly texts: TextCipher;
+}
+
+export interface CareerContext extends CareerCiphers {
+  readonly db: Db;
   readonly accountId: string;
 }
 

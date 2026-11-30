@@ -120,3 +120,54 @@ it('/salary hides the amounts of a note', async () => {
   fireEvent.click(byDataId('money-toggle'));
   expect(spoken(note)).toBe(change.note);
 });
+
+it('an unreadable entry says so, stays off the timeline, and is not overwritten by a save that leaves it blank', async () => {
+  const broken = { id: 'broken', happenedOn: '2024-07-01', content: null, unreadable: true, tags: ['team'], showOnTimeline: true };
+  const saved = vi.fn();
+  mockApi({
+    'GET /api/journal': () => ({ body: { items: [broken] } }),
+    'PATCH /api/journal/broken': (body) => {
+      saved(body);
+      return { body: broken };
+    },
+  });
+  show('/journal', <JournalPage />);
+  await findDataId('journal-unreadable');
+  fireEvent.click(byDataId('journal-edit'));
+  await findDataId('journal-form-unreadable');
+  fireEvent.click(byDataId('journal-form-save'));
+  await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
+  expect(saved.mock.calls[0]?.[0]).not.toHaveProperty('content');
+  cleanup();
+
+  mockApi({ ...dashboardRoutes(EMPTY_SUMMARY), 'GET /api/journal': () => ({ body: { items: [broken, LONG] } }) });
+  show('/', <HomePage />);
+  await findDataId('timeline-moment');
+  expect(document.querySelectorAll('[data-id="timeline-moment"]')).toHaveLength(1);
+});
+
+it('an unreadable salary note says so and is sent only when typed again', async () => {
+  const change = { id: 's1', effectiveOn: '2026-10-01', monthlySalary: 1000, reason: 'raise', note: null, noteUnreadable: true, positionId: null, estimated: false };
+  const saved = vi.fn();
+  mockApi({
+    'GET /api/salary-changes': () => ({ body: { items: [change] } }),
+    'GET /api/positions': () => ({ body: { items: [] } }),
+    'PATCH /api/salary-changes/s1': (body) => {
+      saved(body);
+      return { body: change };
+    },
+  });
+  show('/salary', <SalaryPage />);
+  await findDataId('salary-note-unreadable');
+  fireEvent.click(byDataId('salary-edit'));
+  await findDataId('salary-form-note-unreadable');
+  fireEvent.click(byDataId('salary-form-save'));
+  await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
+  expect(saved.mock.calls[0]?.[0]).not.toHaveProperty('note');
+
+  fireEvent.click(await findDataId('salary-edit'));
+  fireEvent.change(await findDataId('salary-form-note'), { target: { value: 'Typed again' } });
+  fireEvent.click(byDataId('salary-form-save'));
+  await waitFor(() => expect(saved).toHaveBeenCalledTimes(2));
+  expect(saved.mock.calls[1]?.[0]).toMatchObject({ note: 'Typed again' });
+});

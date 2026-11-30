@@ -25,7 +25,7 @@ trang tổng quan, không bao giờ kèm số tiền ([docs/reminders.md](docs/r
 | `apps/server/src/mcp` | Token cá nhân (`/api/tokens`) và MCP server `POST /mcp` cho AI của chính người dùng (token cá nhân `ht_…` hoặc access token của IdP cho AI Agent của Tunelo, metadata `/.well-known/oauth-protected-resource/mcp`): xem [`docs/mcp.md`](docs/mcp.md) |
 | `apps/pc-agent` (`@hanhtrinh/pc-agent`) | Agent trên PC có GPU: kéo job ảnh, clip AI từ `/api/agent`, vẽ bằng ComfyUI cục bộ, tải kết quả lên; `/health` ở `127.0.0.1:8190` cho tray; đóng gói thành một `.exe` (Node SEA). Xem [`apps/pc-agent/README.md`](apps/pc-agent/README.md) |
 | `packages/db` (`@hanhtrinh/db`) | Schema Drizzle (`accounts`, `sessions`, `profiles`, `positions`, `position_achievements`, `income_years`, `salary_changes`, `skills`, `certifications`, `journal_entries`, `personal_tokens`), migration, xoá dữ liệu theo tài khoản, dọn phiên hết hạn |
-| `packages/crypto` (`@hanhtrinh/crypto`) | Mã hoá số tiền: AES-256-GCM, keyring `MONEY_KEYS` (xoay được), khoá con HKDF theo tài khoản, associated data gắn tài khoản + bảng + cột + dòng |
+| `packages/crypto` (`@hanhtrinh/crypto`) | Mã hoá số tiền, khoá AI và chữ riêng tư (`MoneyCipher`, `SecretCipher`, `TextCipher`, lõi chung `sealed-box.ts`): AES-256-GCM, keyring `MONEY_KEYS` (xoay được), khoá con HKDF theo tài khoản, associated data gắn tài khoản + bảng + cột (+ dòng, trừ khoá AI) |
 | `infra/` | nginx, systemd (server, timer backup DB), `activate-incoming.sh`, `setup-deploy-user.sh`, `deploy.sh`, `pack-release.sh`, `backup-hanhtrinh-db.sh` |
 
 Mọi bảng tham chiếu `accounts` với `ON DELETE CASCADE` (`schema-cascade.test.ts` bắt bảng nào thiếu): khi IdP báo xoá tài khoản

@@ -8,13 +8,13 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ArtAction, ArtClip, ArtPicture, subjectArt, type ArtState } from '../art/art-slot';
-import type { JournalEntry, Position } from '../career/career-types';
+import type { Position } from '../career/career-types';
 import { formatDate } from '../career/format-date';
 import { journalAnchor, journalPreview } from '../career/journal-text';
 import { Money, TextWithAmounts } from '../career/money-visibility';
 import { useI18n } from '../i18n';
 import { PositionPeriod } from '../pages/positions-page';
-import type { TimelineYear } from './timeline-model';
+import type { JournalMoment as Moment, TimelineYear } from './timeline-model';
 import { TimelineVisual } from './timeline-visual';
 
 function PositionCard({ position, art }: { readonly position: Position; readonly art: ArtState | null }): ReactNode {
@@ -107,7 +107,7 @@ function YearRecap({ entry, art }: { readonly entry: TimelineYear; readonly art:
   );
 }
 
-function JournalMoment({ entry }: { readonly entry: JournalEntry }): ReactNode {
+function JournalMoment({ entry }: { readonly entry: Moment }): ReactNode {
   const { locale } = useI18n();
   const { title, excerpt } = journalPreview(entry.content);
   return (

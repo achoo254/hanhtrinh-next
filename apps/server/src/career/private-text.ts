@@ -1,0 +1,27 @@
+/**
+ * The private text of career records: what a journal entry says and the note of a salary change. Either may be stored
+ * sealed (@hanhtrinh/crypto's TextCipher, bound to its table, column and row) or as plain text from before
+ * encryption; both are read.
+ *
+ * Text that cannot be opened does not fail the request: it comes back null and its item says so. The failure is
+ * logged with table, column, row and key id, never the value.
+ */
+import { isSealedText, sealedTextKeyId, TextCipherError, type TextField } from '@hanhtrinh/crypto';
+import type { CareerContext } from './career-context';
+
+export const journalContentField = (id: string): TextField => ({ table: 'journal_entries', column: 'content', row: id });
+export const salaryNoteField = (id: string): TextField => ({ table: 'salary_changes', column: 'note', row: id });
+
+/** The text of a stored value, or `unreadable` when it is sealed and does not open. */
+export type OpenedText = { readonly text: string } | 'unreadable';
+
+export function openText({ texts, accountId }: Pick<CareerContext, 'texts' | 'accountId'>, field: TextField, stored: string): OpenedText {
+  if (!isSealedText(stored)) return { text: stored };
+  try {
+    return { text: texts.decrypt(accountId, field, stored) };
+  } catch (error) {
+    if (!(error instanceof TextCipherError)) throw error;
+    console.warn('private text unreadable', { table: field.table, column: field.column, row: field.row, kid: sealedTextKeyId(stored), reason: error.message });
+    return 'unreadable';
+  }
+}

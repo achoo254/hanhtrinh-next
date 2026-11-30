@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { ciphertextKeyId, ephemeralKeyring, MoneyCipher, MoneyCipherError, parseKeyring, type Keyring, type MoneyField } from './money-cipher';
+import { ephemeralKeyring, parseKeyring, type Keyring } from './keyring';
+import { ciphertextKeyId, MoneyCipher, MoneyCipherError, type MoneyField } from './money-cipher';
 
 /** Keys are generated per run: no key material is ever written into the repository. */
 const key = (): string => randomBytes(32).toString('base64');

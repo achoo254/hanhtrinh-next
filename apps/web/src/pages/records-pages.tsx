@@ -159,10 +159,13 @@ function JournalForm({ item, done, saved }: { readonly item: JournalEntry | null
     const errors: Record<string, string> = {};
     if (v.happenedOn === '') errors.happenedOn = t('common.required');
     else if (!isIsoDate(v.happenedOn)) errors.happenedOn = t('error.dateInvalid');
-    if (v.content.trim() === '') errors.content = t('common.required');
+    const content = v.content.trim();
+    // Unreadable text shows blank: leaving it blank on edit keeps what is stored.
+    const keepUnreadable = item?.content === null && content === '';
+    if (content === '' && !keepUnreadable) errors.content = t('common.required');
     const tags = parseTags(v.tags);
     if (tags.length > 20 || tags.some((tag) => tag.length > 40)) errors.tags = t('error.fieldInvalid');
-    const body = { happenedOn: v.happenedOn, content: v.content.trim(), tags, showOnTimeline: v.showOnTimeline };
+    const body = { happenedOn: v.happenedOn, ...(keepUnreadable ? {} : { content }), tags, showOnTimeline: v.showOnTimeline };
     const ok = await submit(errors, async () => {
       if (item) await journalApi.update(item.id, body);
       else await journalApi.create(body);
@@ -174,11 +177,16 @@ function JournalForm({ item, done, saved }: { readonly item: JournalEntry | null
   };
   return (
     <FormShell form={form} onSubmit={onSubmit}>
+      {item?.content === null ? (
+        <p className="notice notice-warning" role="status" data-id="journal-form-unreadable">
+          {t('text.unreadableItem')}
+        </p>
+      ) : null}
       <div className="form-grid">
         <TextField form={form} name="happenedOn" type="date" label={t('journal.date')} value={v.happenedOn} onChange={set('happenedOn')} required error={fieldErrors.happenedOn} />
         <TextField form={form} name="tags" label={t('journal.tags')} hint={t('journal.tagsHint')} value={v.tags} onChange={set('tags')} error={fieldErrors.tags} />
       </div>
-      <TextAreaField form={form} name="content" label={t('journal.content')} value={v.content} onChange={set('content')} required maxLength={5000} rows={4} hideAmounts error={fieldErrors.content} />
+      <TextAreaField form={form} name="content" label={t('journal.content')} value={v.content} onChange={set('content')} required={item?.content !== null} maxLength={5000} rows={4} hideAmounts error={fieldErrors.content} />
       <CheckboxField
         form={form}
         name="showOnTimeline"

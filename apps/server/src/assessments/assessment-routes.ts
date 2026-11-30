@@ -10,11 +10,10 @@
  *   POST /api/recommendations/:id/done          the recommendation
  *   POST /api/recommendations/:id/reopen        back to new
  */
-import type { MoneyCipher } from '@hanhtrinh/crypto';
 import type { Db } from '@hanhtrinh/db';
 import express, { type RequestHandler, type Response, type Router } from 'express';
 import { accountOf, requireAccount } from '../auth/auth-routes';
-import type { CareerContext } from '../career/career-context';
+import type { CareerCiphers, CareerContext } from '../career/career-context';
 import { found, idParam, parseBody, writeLimit } from '../career/career-routes';
 import type { ServerConfig } from '../config';
 import { HttpError } from '../http-error';
@@ -39,10 +38,10 @@ const jsonBody: RequestHandler = (req, res, next) => {
   parseJson(req, res, (error?: unknown) => (error ? next(new HttpError(400, 'invalid-json')) : next()));
 };
 
-export function assessmentRoutes(config: ServerConfig, db: Db, cipher: MoneyCipher): Router {
+export function assessmentRoutes(config: ServerConfig, db: Db, ciphers: CareerCiphers): Router {
   const router = express.Router();
   router.use(['/api/assessments', '/api/recommendations'], noStore, requireAccount(config, db), writeLimit(), jsonBody);
-  const contextOf = (res: Response): CareerContext => ({ db, cipher, accountId: accountOf(res.locals) });
+  const contextOf = (res: Response): CareerContext => ({ db, ...ciphers, accountId: accountOf(res.locals) });
 
   router.get('/api/assessments', async (_req, res) => {
     res.json({ items: await listAssessments(contextOf(res)) });

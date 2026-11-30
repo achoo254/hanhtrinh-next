@@ -51,7 +51,8 @@ function SalaryForm({
       effectiveOn: v.effectiveOn,
       ...(parsed.ok && parsed.value !== null ? { monthlySalary: parsed.value } : {}),
       reason,
-      note: textOrNull(v.note),
+      // An unreadable note shows blank too: left blank, it is not sent, so what is stored stays.
+      ...(item?.noteUnreadable === true && textOrNull(v.note) === null ? {} : { note: textOrNull(v.note) }),
       positionId: textOrNull(v.positionId),
       estimated: v.estimated,
     };
@@ -102,6 +103,11 @@ function SalaryForm({
           options={[{ value: '', label: t('salary.noPosition') }, ...positions.map((p) => ({ value: p.id, label: `${p.title}, ${p.company}` }))]}
         />
       </div>
+      {item?.noteUnreadable ? (
+        <p className="notice notice-warning" role="status" data-id="salary-form-note-unreadable">
+          {t('text.unreadableItem')}
+        </p>
+      ) : null}
       <TextField form={form} name="note" label={t('salary.note')} value={v.note} onChange={set('note')} maxLength={1000} hideAmounts error={fieldErrors.note} />
       <CheckboxField form={form} name="estimated" label={t('common.estimated')} hint={t('common.estimatedHint')} checked={v.estimated} onChange={set('estimated')} />
       <FormActions form={form} busy={busy} error={formError} onCancel={done} />
@@ -145,6 +151,11 @@ export function SalaryPage(): ReactNode {
                 {formatDate(c.effectiveOn, locale)} · {t(`salary.reason.${c.reason}`)}
                 {positionName(c.positionId) ? ` · ${positionName(c.positionId) ?? ''}` : null}
               </p>
+              {c.noteUnreadable ? (
+                <p className="notice notice-warning" data-id="salary-note-unreadable">
+                  {t('salary.noteUnreadable')}
+                </p>
+              ) : null}
               {c.note ? (
                 <p className="record-desc">
                   <TextWithAmounts text={c.note} />

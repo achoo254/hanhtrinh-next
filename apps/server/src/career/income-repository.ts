@@ -13,6 +13,7 @@ import { and, asc, eq } from 'drizzle-orm';
 import { HttpError } from '../http-error';
 import { ensureRoomFor, ownedRow, RECORD_CAP, type CareerCollection, type CareerContext } from './career-context';
 import { ownsPosition } from './positions-repository';
+import { openText, salaryNoteField } from './private-text';
 import type { IncomeYearUpsert, SalaryChangeCreate, SalaryChangePatch } from './schemas';
 
 /** The amounts of an income year, with the column each is stored in (part of the ciphertext's associated data). */
@@ -44,7 +45,10 @@ export interface SalaryChange extends MaybeUnreadable {
   /** Null only when unreadable. */
   readonly monthlySalary: number | null;
   readonly reason: string;
+  /** Null when there is none, or when unreadable (`noteUnreadable`). */
   readonly note: string | null;
+  /** Present, and true, only when the note could not be decrypted; apart from `unreadable`, which is the amount's. */
+  readonly noteUnreadable?: true;
   readonly positionId: string | null;
   readonly estimated: boolean;
   readonly createdAt: Date;
@@ -86,12 +90,14 @@ function openIncome(ctx: CareerContext, row: IncomeRow): IncomeYear {
 
 function openSalary(ctx: CareerContext, row: SalaryRow): SalaryChange {
   const opened = openAmount(ctx, salaryField(row.id), row.monthlySalary);
+  const note = row.note === null ? null : openText(ctx, salaryNoteField(row.id), row.note);
   return {
     id: row.id,
     effectiveOn: row.effectiveOn,
     monthlySalary: opened === 'unreadable' ? null : opened.amount,
     reason: row.reason,
-    note: row.note,
+    note: note === null || note === 'unreadable' ? null : note.text,
+    ...(note === 'unreadable' ? { noteUnreadable: true } : {}),
     positionId: row.positionId,
     estimated: row.estimated,
     createdAt: row.createdAt,

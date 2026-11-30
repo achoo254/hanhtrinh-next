@@ -1,7 +1,7 @@
 /**
  * The career data as the API sends it (apps/server/src/career), read defensively: a body that does not have the
  * expected shape is an ApiError `malformed` rather than a crash deep inside a component. Money amounts are whole VND;
- * an amount the server could not decrypt comes back null with `unreadable: true` on its item. The public CV is read by
+ * an amount or a private text the server could not decrypt comes back null, marked on its item. The public CV is read by
  * public-cv-types.ts.
  */
 import { bool, int, intOrNull, malformed, oneOf, record, str, strOrNull } from './read-json';
@@ -109,6 +109,8 @@ export interface SalaryChange {
   readonly monthlySalary: number | null;
   readonly reason: SalaryChangeReason;
   readonly note: string | null;
+  /** The note could not be decrypted; `unreadable` is about the amount. */
+  readonly noteUnreadable: boolean;
   readonly positionId: string | null;
   readonly estimated: boolean;
   readonly unreadable: boolean;
@@ -135,7 +137,8 @@ export interface Certification {
 export interface JournalEntry {
   readonly id: string;
   readonly happenedOn: string;
-  readonly content: string;
+  /** Null when the server could not decrypt it. */
+  readonly content: string | null;
   readonly tags: readonly string[];
   /** False for a reference note: in the journal only, not on the timeline. */
   readonly showOnTimeline: boolean;
@@ -279,6 +282,7 @@ export function readSalaryChange(value: unknown): SalaryChange {
     monthlySalary: intOrNull(o, 'monthlySalary'),
     reason: oneOf(o, 'reason', SALARY_CHANGE_REASONS),
     note: strOrNull(o, 'note'),
+    noteUnreadable: bool(o, 'noteUnreadable'),
     positionId: strOrNull(o, 'positionId'),
     estimated: bool(o, 'estimated'),
     unreadable: bool(o, 'unreadable'),
@@ -313,7 +317,7 @@ export function readJournalEntry(value: unknown): JournalEntry {
   return {
     id: str(o, 'id'),
     happenedOn: str(o, 'happenedOn'),
-    content: str(o, 'content'),
+    content: strOrNull(o, 'content'),
     tags: Array.isArray(tags) ? tags.filter((tag): tag is string => typeof tag === 'string') : [],
     showOnTimeline: bool(o, 'showOnTimeline'),
   };

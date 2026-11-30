@@ -34,7 +34,8 @@ export function JournalEntryView({ entry }: { readonly entry: JournalEntry }): R
   const { hash } = useLocation();
   const anchor = journalAnchor(entry.id);
   const target = hash === `#${anchor}`;
-  const long = isLongJournalText(entry.content);
+  const { content } = entry;
+  const long = content !== null && isLongJournalText(content);
   const [open, setOpen] = useState(target);
   const textId = useId();
   const element = useRef<HTMLDivElement>(null);
@@ -56,9 +57,13 @@ export function JournalEntryView({ entry }: { readonly entry: JournalEntry }): R
         )}
       </p>
       <div className={long && !open ? 'journal-text journal-text-folded' : 'journal-text'} id={textId} data-id="journal-text">
-        {parseJournalText(entry.content).map((block, i) => (
-          <Block key={i} block={block} content={entry.content} />
-        ))}
+        {content === null ? (
+          <p className="notice notice-warning" data-id="journal-unreadable">
+            {t('journal.unreadable')}
+          </p>
+        ) : (
+          parseJournalText(content).map((block, i) => <Block key={i} block={block} content={content} />)
+        )}
       </div>
       {long ? (
         <button

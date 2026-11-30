@@ -17,7 +17,6 @@
  *   GET              /api/summary
  * The roadmap (/api/goals, /api/plan) is in goals-routes.ts, mounted on the same router.
  */
-import type { MoneyCipher } from '@hanhtrinh/crypto';
 import type { Db } from '@hanhtrinh/db';
 import express, { type RequestHandler, type Response, type Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
@@ -25,7 +24,7 @@ import { z } from 'zod';
 import { accountOf, requireAccount } from '../auth/auth-routes';
 import type { ServerConfig } from '../config';
 import { HttpError } from '../http-error';
-import type { CareerCollection, CareerContext } from './career-context';
+import type { CareerCiphers, CareerCollection, CareerContext } from './career-context';
 import { careerSummary } from './career-summary';
 import { goalsRoutes } from './goals-routes';
 import { createIncomeYear, getIncomeYear, listIncomeYears, removeIncomeYear, salaryChangesRepository, upsertIncomeYear } from './income-repository';
@@ -154,10 +153,10 @@ function collectionRoutes<C, P, T>(
   });
 }
 
-export function careerRoutes(config: ServerConfig, db: Db, cipher: MoneyCipher): Router {
+export function careerRoutes(config: ServerConfig, db: Db, ciphers: CareerCiphers): Router {
   const router = express.Router();
   router.use([...CAREER_PATHS], noStore, requireAccount(config, db), writeLimit(), jsonBody);
-  const contextOf: ContextOf = (res) => ({ db, cipher, accountId: accountOf(res.locals) });
+  const contextOf: ContextOf = (res) => ({ db, ...ciphers, accountId: accountOf(res.locals) });
 
   router.get('/api/profile', async (_req, res) => {
     res.json(await getOrCreateProfile(contextOf(res)));

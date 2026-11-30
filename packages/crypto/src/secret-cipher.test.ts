@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { ephemeralKeyring, MoneyCipher } from './money-cipher';
+import { ephemeralKeyring } from './keyring';
+import { MoneyCipher } from './money-cipher';
 import { SecretCipher, SecretCipherError, type SecretField } from './secret-cipher';
 
 const ALICE = randomUUID();

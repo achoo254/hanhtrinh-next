@@ -6,12 +6,12 @@
  *   PUT  /api/cv-review/banned-terms   {bannedTerms}
  *   POST /api/cv-review/approve        {version, confirmed}: 409 `cv-changed`, `cv-blocked` or `cv-unconfirmed`
  */
-import type { MoneyCipher } from '@hanhtrinh/crypto';
 import type { Db } from '@hanhtrinh/db';
 import express, { type Response, type Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { accountOf, requireAccount } from '../auth/auth-routes';
+import type { CareerCiphers } from '../career/career-context';
 import { jsonBody, noStore, parseBody, writeLimit } from '../career/career-routes';
 import { getOrCreateProfile } from '../career/profile-repository';
 import type { ServerConfig } from '../config';
@@ -29,7 +29,7 @@ const Approval = z.strictObject({ version: z.string().max(64), confirmed: z.arra
 /** Reviews one account may ask for per minute, reads included: each one checks the whole CV. */
 export const CV_REVIEWS_PER_MINUTE = 30;
 
-export function cvReviewRoutes(config: ServerConfig, db: Db, cipher: MoneyCipher): Router {
+export function cvReviewRoutes(config: ServerConfig, db: Db, ciphers: CareerCiphers): Router {
   const router = express.Router();
   const reviewLimit = rateLimit({
     windowMs: 60_000,
@@ -43,7 +43,7 @@ export function cvReviewRoutes(config: ServerConfig, db: Db, cipher: MoneyCipher
 
   const sendReview = async (res: Response): Promise<void> => {
     const accountId = accountOf(res.locals);
-    await getOrCreateProfile({ db, cipher, accountId });
+    await getOrCreateProfile({ db, ...ciphers, accountId });
     res.json(await getReview(db, accountId));
   };
 
