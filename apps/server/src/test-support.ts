@@ -9,6 +9,7 @@ import request from 'supertest';
 import { createApp } from './app';
 import { accountForSub, createSession, sessionCookieName } from './auth/session';
 import { loadConfig, type ServerConfig } from './config';
+import { approveCv, getReview } from './public/cv-review';
 
 export const ORIGIN = 'http://localhost:5337';
 
@@ -46,6 +47,15 @@ export function apiRequest(app: TestApp, cookie: string, method: ApiMethod, path
   };
   const req = start().set('Cookie', cookie).set('Origin', ORIGIN);
   return body === undefined ? req : req.send(body);
+}
+
+/**
+ * Approves the account's CV as it is now, confirming every finding that can be confirmed. Straight through the review
+ * rather than its route, whose limit per minute a test file would reach (the route has its own tests).
+ */
+export async function approveCvOf(app: TestApp, accountId: string): Promise<void> {
+  const { version, findings } = await getReview(app.handle.db, accountId);
+  await approveCv(app.handle.db, accountId, { version, confirmed: findings.map((f) => f.id) }, new Date());
 }
 
 export async function startTestApp(overrides: Partial<ServerConfig> = {}): Promise<TestApp> {

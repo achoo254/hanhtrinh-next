@@ -4,6 +4,38 @@ Mỗi tài khoản có một trang CV ở `https://hanhtrinh.hoandat.com/@<slug>
 mục ở trang Hồ sơ (hoặc nhờ AI qua `update_profile`). Trang tắt hay slug không có thì trả 404 như nhau, nên địa chỉ
 không lộ gì.
 
+## Duyệt trước khi công khai
+
+Trang chỉ hiện **bản chủ CV đã duyệt** ở `/cv-review`, kể cả bản in PDF và thẻ xem trước link. Bảng `cv_reviews` giữ
+bản đó (`approved`, có id nội bộ, không gửi ra ngoài) cùng danh sách từ cấm riêng của chủ CV.
+
+- **Chọn từng mục:** công việc và dự án có cờ `cvShown`, mặc định ẩn; dự án chỉ hiện khi công việc của nó cũng hiện.
+  `cvText` (`{title, description, translations}`) thay **toàn bộ** tên, mô tả và bản dịch của mục trên CV, nên không
+  trộn với nội dung riêng ở ngôn ngữ nào. Mỗi lần ghi `cvText` là thay cả object; `null` là bỏ.
+- **Kiểm tra** (`cv-check.ts`, chạy trên server, không gửi nội dung đi đâu), mọi nội dung chữ và mọi ngôn ngữ:
+  - Chặn: IP, tên miền nội bộ, khoá/token/mật khẩu, từ cấm (không phân biệt hoa thường, dấu, ký tự ẩn).
+  - Phải sửa hoặc xác nhận từng mục, chỉ với giới thiệu, công việc và dự án: công nghệ, kiến trúc, số liệu, công cụ
+    nội bộ. Kỹ năng và chứng chỉ không gắn với công ty nên chỉ qua phần chặn.
+  - Bộ kiểm tra dò theo mẫu nên **có thể bỏ sót**; bước chủ CV tự đọc và duyệt là bắt buộc.
+- **Duyệt đúng bản đã xem:** `POST /api/cv-review/approve` nhận `version` (hash của bản nháp) và `confirmed` (id cảnh
+  báo, gắn với đúng đoạn chữ). Bản nháp đã đổi → 409 `cv-changed`; còn mục chặn → `cv-blocked`; còn mục chưa xác nhận →
+  `cv-unconfirmed`. Server tự kiểm tra lại, không tin kết quả của web.
+- **Sửa, thêm:** chờ duyệt lại. **Gỡ** (tắt mục, bỏ chọn, xoá, chuyển dự án sang công việc khác, xoá trống một đoạn
+  chữ hoặc bản dịch, vẽ lại ảnh): ẩn ngay với mọi lượt đọc mới. Bỏ `cvText` của một mục đã
+  duyệt thì cả mục bị gỡ. `withoutRemoved` chỉ bớt, không thêm; `changeCv` khoá bản duyệt, ghi thay đổi rồi xoá phần
+  đã gỡ khỏi bản duyệt, tất cả trong một transaction, nên đưa lại cũng phải duyệt lại. Riêng ảnh vẽ lại
+  chỉ bị ẩn khi đọc.
+- **Đổi slug:** huỷ duyệt, kể cả khi đổi về địa chỉ cũ; chưa duyệt lại thì trang trả 404. **Thêm từ cấm** có trong bản đã duyệt: huỷ duyệt.
+- **Giới hạn:** tối đa 100.000 ký tự cho cả ba ngôn ngữ (dài hơn thì chặn cả CV, không kiểm tra một phần) và 30 lượt gọi
+  `/api/cv-review` mỗi phút mỗi tài khoản.
+- **Quay về bản cũ:** công tắc là cột `cv_published`. Cột `cv_public` mà bản phát hành trước bước duyệt đọc luôn tắt và
+  không bao giờ được ghi, nên quay về bản đó thì không CV nào hiện.
+- **Form web** chỉ gửi những gì vừa sửa ở form đó, nên tab mở lâu không bật lại trang hay trả lại thứ đã gỡ.
+- **MCP:** AI chỉ soạn nháp (`cvShown`, `cvText`, các cờ mục) và tắt trang. `update_profile` chỉ nhận
+  `cvPublic: false`; không có tool nào để duyệt, và `/api/cv-review` chỉ nhận phiên web.
+- Bật trang khi chưa duyệt cho slug hiện tại → 409 `cv-not-approved`. Nếu công tắc trang đang bật thì duyệt xong là
+  hiện ngay. Bản duyệt không đọc được (cấu trúc lạ) coi như chưa duyệt.
+
 ## Mục bật được
 
 | Cờ | Mục |
@@ -52,15 +84,15 @@ Thu nhập, mốc lương, roadmap, nhật ký, lý do nghỉ việc và cờ ư
 
 ## Cách làm
 
-- **Danh sách trắng ở tầng dữ liệu:** `apps/server/src/public/public-cv.ts` là chỗ duy nhất đọc dữ liệu của một tài
-  khoản cho người khác xem. Nó chỉ import các bảng `profiles`, `positions`, `position_achievements`, `skills`,
+- **Danh sách trắng ở tầng dữ liệu:** `apps/server/src/public/public-cv.ts` là chỗ duy nhất cho người khác xem dữ
+  liệu của một tài khoản; phần dựng nội dung nằm ở `cv-content.ts`. File đó chỉ import các bảng `profiles`, `positions`, `position_achievements`, `skills`,
   `certifications`, `art_jobs` và chọn từng cột; không import repository nào của phần sự nghiệp. `public-cv.test.ts`
   kiểm điều đó ở mã nguồn, và kiểm bật mọi mục mà JSON lẫn HTML vẫn không có số tiền, mục tiêu, nhật ký.
 - **Không SSR:** nginx chuyển `/@…` cho server; server gửi `index.html` của bản build với `<title>`, mô tả, `og:*`,
   `og:image`, `canonical` và `robots` của CV đó (giá trị đều được escape, script theme giữ nguyên để khớp hash CSP).
   SPA rồi đọc `GET /api/public/:slug`.
-- **Ảnh:** `GET /api/public/:slug/art/:jobId` chỉ trả ảnh đã vẽ của một công việc thuộc tài khoản đó, khi trang bật cả
-  `showPositions` lẫn `showArt`.
+- **Ảnh:** `GET /api/public/:slug/art/:jobId` chỉ trả ảnh đã vẽ của một công việc thuộc tài khoản đó, khi ảnh
+  nằm trong bản đã duyệt và vẫn là ảnh hiện tại của công việc đang hiện.
 - **PDF:** stylesheet in của trang dựng bản trơn một cột cho ATS (chữ thật, không ảnh) kèm mã QR về trang. Nút "Tải PDF"
   gọi `window.print()`; `/@slug?print=1` tự mở hộp thoại in. Tool MCP `get_public_cv_link` trả cả hai link.
 

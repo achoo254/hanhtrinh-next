@@ -1,6 +1,7 @@
 import { ACHIEVEMENT_TRANSLATED_FIELDS, positionAchievements, POSITION_TRANSLATED_FIELDS, positions } from '@hanhtrinh/db';
 import { and, asc, desc, eq, getTableColumns, sql } from 'drizzle-orm';
 import { HttpError } from '../http-error';
+import { changeCv } from '../public/cv-review';
 import { ensureRoomFor, ownedRow, RECORD_CAP, type CareerCollection, type CareerContext } from './career-context';
 import { datesInOrder, type AchievementCreate, type AchievementPatch, type PositionCreate, type PositionPatch } from './schemas';
 import { mergeFieldTranslations, translationsChange } from './translations-merge';
@@ -62,6 +63,8 @@ export const positionsRepository: CareerCollection<PositionCreate, PositionPatch
         leaveReason: input.leaveReason ?? null,
         estimated: input.estimated ?? false,
         translations: mergeFieldTranslations(POSITION_TRANSLATED_FIELDS, null, input.translations ?? null),
+        cvShown: input.cvShown ?? false,
+        cvText: input.cvText ?? null,
         createdAt: now,
         updatedAt: now,
       })
@@ -70,28 +73,33 @@ export const positionsRepository: CareerCollection<PositionCreate, PositionPatch
     return { ...row, achievements: [] };
   },
 
-  async update(ctx, id, patch) {
-    const [current] = await ctx.db
-      .select({ startDate: positions.startDate, endDate: positions.endDate, translations: positions.translations })
-      .from(positions)
-      .where(ownedRow(positions, ctx.accountId, id));
-    if (!current) return null;
-    const endDate = patch.endDate === undefined ? current.endDate : patch.endDate;
-    if (!datesInOrder(patch.startDate ?? current.startDate, endDate)) throw new HttpError(400, 'invalid-input', { field: 'endDate' });
-    const { translations: translationsPatch, ...fields } = patch;
-    const translations = await translationsChange(POSITION_TRANSLATED_FIELDS, translationsPatch, async () => current.translations);
-    const [row] = await ctx.db
-      .update(positions)
-      .set({ ...fields, ...translations, updatedAt: new Date() })
-      .where(ownedRow(positions, ctx.accountId, id))
-      .returning(positionColumns);
-    return row ? withAchievements(ctx, row) : null;
+  async update(outer, id, patch) {
+    return changeCv(outer, async (ctx) => {
+      const [current] = await ctx.db
+        .select({ startDate: positions.startDate, endDate: positions.endDate, translations: positions.translations })
+        .from(positions)
+        .where(ownedRow(positions, ctx.accountId, id));
+      if (!current) return null;
+      const endDate = patch.endDate === undefined ? current.endDate : patch.endDate;
+      if (!datesInOrder(patch.startDate ?? current.startDate, endDate)) throw new HttpError(400, 'invalid-input', { field: 'endDate' });
+      const { translations: translationsPatch, ...fields } = patch;
+      const translations = await translationsChange(POSITION_TRANSLATED_FIELDS, translationsPatch, async () => current.translations);
+      const [row] = await ctx.db
+        .update(positions)
+        .set({ ...fields, ...translations, updatedAt: new Date() })
+        .where(ownedRow(positions, ctx.accountId, id))
+        .returning(positionColumns);
+      if (!row) return null;
+      return withAchievements(ctx, row);
+    });
   },
 
-  async remove(ctx, id) {
-    // Its achievements go by cascade; salary changes that named it keep their amount and lose the link.
-    const gone = await ctx.db.delete(positions).where(ownedRow(positions, ctx.accountId, id)).returning({ id: positions.id });
-    return gone.length > 0;
+  async remove(outer, id) {
+    return changeCv(outer, async (ctx) => {
+      // Its achievements go by cascade; salary changes that named it keep their amount and lose the link.
+      const gone = await ctx.db.delete(positions).where(ownedRow(positions, ctx.accountId, id)).returning({ id: positions.id });
+      return gone.length > 0;
+    });
   },
 };
 
@@ -114,6 +122,8 @@ export async function createAchievement(ctx: CareerContext, positionId: string, 
       description: input.description ?? null,
       achievedOn: input.achievedOn ?? null,
       translations: mergeFieldTranslations(ACHIEVEMENT_TRANSLATED_FIELDS, null, input.translations ?? null),
+      cvShown: input.cvShown ?? false,
+      cvText: input.cvText ?? null,
       createdAt: now,
       updatedAt: now,
     })
@@ -140,18 +150,22 @@ async function achievementChange(ctx: CareerContext, id: string, patch: Achievem
   return { ...fields, ...translations };
 }
 
-export async function updateAchievement(ctx: CareerContext, positionId: string, id: string, patch: AchievementPatch): Promise<Achievement | null> {
-  const [row] = await ctx.db
-    .update(positionAchievements)
-    .set({ ...(await achievementChange(ctx, id, patch)), updatedAt: new Date() })
-    .where(ownedAchievement(ctx, positionId, id))
-    .returning(achievementColumns);
-  return row ?? null;
+export async function updateAchievement(outer: CareerContext, positionId: string, id: string, patch: AchievementPatch): Promise<Achievement | null> {
+  return changeCv(outer, async (ctx) => {
+    const [row] = await ctx.db
+      .update(positionAchievements)
+      .set({ ...(await achievementChange(ctx, id, patch)), updatedAt: new Date() })
+      .where(ownedAchievement(ctx, positionId, id))
+      .returning(achievementColumns);
+    return row ?? null;
+  });
 }
 
-export async function removeAchievement(ctx: CareerContext, positionId: string, id: string): Promise<boolean> {
-  const gone = await ctx.db.delete(positionAchievements).where(ownedAchievement(ctx, positionId, id)).returning({ id: positionAchievements.id });
-  return gone.length > 0;
+export async function removeAchievement(outer: CareerContext, positionId: string, id: string): Promise<boolean> {
+  return changeCv(outer, async (ctx) => {
+    const gone = await ctx.db.delete(positionAchievements).where(ownedAchievement(ctx, positionId, id)).returning({ id: positionAchievements.id });
+    return gone.length > 0;
+  });
 }
 
 /**
@@ -159,18 +173,22 @@ export async function removeAchievement(ctx: CareerContext, positionId: string, 
  * moves it to that job. Null when the achievement is not the account's; 404 `position-not-found` when `moveTo` is not
  * one of the account's jobs (the composite foreign key would refuse it too).
  */
-export async function changeAchievement(ctx: CareerContext, id: string, patch: AchievementPatch, moveTo?: string): Promise<Achievement | null> {
-  if (moveTo !== undefined && !(await ownsPosition(ctx, moveTo))) throw new HttpError(404, 'position-not-found');
-  const [row] = await ctx.db
-    .update(positionAchievements)
-    .set({ ...(await achievementChange(ctx, id, patch)), ...(moveTo === undefined ? {} : { positionId: moveTo }), updatedAt: new Date() })
-    .where(ownedRow(positionAchievements, ctx.accountId, id))
-    .returning(achievementColumns);
-  return row ?? null;
+export async function changeAchievement(outer: CareerContext, id: string, patch: AchievementPatch, moveTo?: string): Promise<Achievement | null> {
+  return changeCv(outer, async (ctx) => {
+    if (moveTo !== undefined && !(await ownsPosition(ctx, moveTo))) throw new HttpError(404, 'position-not-found');
+    const [row] = await ctx.db
+      .update(positionAchievements)
+      .set({ ...(await achievementChange(ctx, id, patch)), ...(moveTo === undefined ? {} : { positionId: moveTo }), updatedAt: new Date() })
+      .where(ownedRow(positionAchievements, ctx.accountId, id))
+      .returning(achievementColumns);
+    return row ?? null;
+  });
 }
 
 /** Deletes an achievement found by its own id; false when it is not the account's. */
-export async function removeAchievementById(ctx: CareerContext, id: string): Promise<boolean> {
-  const gone = await ctx.db.delete(positionAchievements).where(ownedRow(positionAchievements, ctx.accountId, id)).returning({ id: positionAchievements.id });
-  return gone.length > 0;
+export async function removeAchievementById(outer: CareerContext, id: string): Promise<boolean> {
+  return changeCv(outer, async (ctx) => {
+    const gone = await ctx.db.delete(positionAchievements).where(ownedRow(positionAchievements, ctx.accountId, id)).returning({ id: positionAchievements.id });
+    return gone.length > 0;
+  });
 }

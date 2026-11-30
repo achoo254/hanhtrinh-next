@@ -29,7 +29,7 @@ function statsOf(cv: PublicCv, t: Translate, now: Date): Stat[] {
   return stats;
 }
 
-export function CvHero({ cv, name }: { readonly cv: PublicCv; readonly name: string }): ReactNode {
+export function CvHero({ cv, name, printable }: { readonly cv: PublicCv; readonly name: string; readonly printable: boolean }): ReactNode {
   const { t } = useI18n();
   const picture = cv.heroUrl ?? cv.positions?.find((p) => p.pictureUrl)?.pictureUrl;
   const stats = statsOf(cv, t, new Date());
@@ -55,11 +55,13 @@ export function CvHero({ cv, name }: { readonly cv: PublicCv; readonly name: str
             ))}
           </dl>
         ) : null}
-        <div className="cv-hero-actions cv-screen-only">
-          <button type="button" className="shell-btn btn-primary" onClick={() => window.print()} data-id="public-cv-print">
-            {t('publicCv.download')}
-          </button>
-        </div>
+        {printable ? (
+          <div className="cv-hero-actions cv-screen-only">
+            <button type="button" className="shell-btn btn-primary" onClick={() => window.print()} data-id="public-cv-print">
+              {t('publicCv.download')}
+            </button>
+          </div>
+        ) : null}
       </div>
       {picture ? (
         <figure className="cv-hero-art cv-screen-only">

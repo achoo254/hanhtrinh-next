@@ -9,7 +9,7 @@ Trạng thái: **ảnh AI qua agent PC** (phase 6). Đã đăng nhập thì tran
 thực tế so với mục tiêu, bậc lương tháng, thẻ năm nay), kế hoạch năm nay và timeline hành trình theo năm; mỗi nhóm dữ
 liệu có trang thêm, sửa, xoá. AI của người dùng nối qua MCP bằng token cá nhân (trang "Nối AI") hoặc, với AI Agent của Tunelo, bằng access token của IdP. Timeline có ảnh màu
 nước vẽ từ ảnh chân dung (tải ở trang Hồ sơ) trên GPU của PC chủ app; chưa có ảnh thì hiện ảnh mặc định. CV công khai `/@slug`
-(mặc định tắt) in ra PDF được. Nhắc nhở cuối quý và đầu năm qua bot Telegram (liên kết ở trang Hồ sơ) hoặc banner ở
+(mặc định tắt, chỉ hiện bản chủ CV đã duyệt ở `/cv-review`) in ra PDF được. Nhắc nhở cuối quý và đầu năm qua bot Telegram (liên kết ở trang Hồ sơ) hoặc banner ở
 trang tổng quan, không bao giờ kèm số tiền ([docs/reminders.md](docs/reminders.md)); plan ở workspace `hoandat-app`,
 `plans/dattqh/261128-2047-hanh-trinh-career-app/`.
 
@@ -59,7 +59,9 @@ bắt đầu, mức kỹ năng 1–5, `kind`/`reason` hợp lệ; khoá ngoại 
 ## CV công khai
 
 `/@slug` là trang CV ai có link cũng xem được, kể cả chưa đăng nhập; SPA đọc `GET /api/public/:slug` (404 khi trang tắt
-hay slug không có, hai trường hợp trả giống nhau). Chủ trang cài ở `/profile#public-cv`: bật hoặc tắt trang, chọn từng
+hay slug không có, hai trường hợp trả giống nhau). Trang chỉ hiện **bản chủ CV đã duyệt** ở `/cv-review` (xem trước,
+kết quả kiểm tra, từ cấm; chi tiết ở [`docs/public-cv.md`](docs/public-cv.md)); chưa duyệt thì không bật được (409
+`cv-not-approved`) và trang trả 404. Chủ trang cài ở `/profile#public-cv`: bật hoặc tắt trang, chọn từng
 mục (giới thiệu, hành trình, thành tích, kỹ năng, chứng chỉ, ảnh AI), theme `paper` (sáng ấm) hoặc `ink` (tối), cho máy
 tìm kiếm thấy hay không; cả phần cài đặt lưu bằng một `PUT /api/profile`. Thu nhập, lương, roadmap và nhật ký không bao
 giờ có trên trang. Nút "Tải PDF" (hoặc mở `/@slug?print=1`) gọi `window.print()`: bản in một cột, chữ thật, đen trên

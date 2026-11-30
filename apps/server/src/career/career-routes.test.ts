@@ -219,9 +219,9 @@ describe('profile', () => {
 
   it('changes fields, and guards the slug: format, reserved names, taken by another account', async () => {
     const { cookie: own } = await app.signIn('slugger');
-    const changed = await apiRequest(app, own, 'PUT', '/api/profile', { slug: 'My-Name', headline: 'Backend engineer', cvPublic: true });
+    const changed = await apiRequest(app, own, 'PUT', '/api/profile', { slug: 'My-Name', headline: 'Backend engineer', cvIndexable: true });
     expect(changed.status).toBe(200);
-    expect(changed.body).toMatchObject({ slug: 'my-name', headline: 'Backend engineer', cvPublic: true });
+    expect(changed.body).toMatchObject({ slug: 'my-name', headline: 'Backend engineer', cvIndexable: true });
 
     for (const slug of ['ab', 'a'.repeat(31), 'bad_slug', '-edge', 'two--hyphens']) {
       expect((await apiRequest(app, own, 'PUT', '/api/profile', { slug })).body, slug).toEqual({ error: 'invalid-input', field: 'slug' });

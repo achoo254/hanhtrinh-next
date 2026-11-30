@@ -1,6 +1,7 @@
 /** Skills, certifications and journal entries: plain records of one account, no money in them. */
 import { CERTIFICATION_TRANSLATED_FIELDS, certifications, journalEntries, SKILL_TRANSLATED_FIELDS, skills } from '@hanhtrinh/db';
 import { asc, desc, eq, getTableColumns, sql } from 'drizzle-orm';
+import { changeCv } from '../public/cv-review';
 import { ensureRoomFor, JOURNAL_RECORD_CAP, ownedRow, RECORD_CAP, type CareerCollection } from './career-context';
 import type { CertificationCreate, CertificationPatch, JournalCreate, JournalPatch, SkillCreate, SkillPatch } from './schemas';
 import { mergeFieldTranslations, translationsChange } from './translations-merge';
@@ -40,22 +41,26 @@ export const skillsRepository: CareerCollection<SkillCreate, SkillPatch, Skill> 
     if (!row) throw new Error('skill insert returned no row');
     return row;
   },
-  async update(ctx, id, patch) {
-    const { translations: translationsPatch, ...fields } = patch;
-    const translations = await translationsChange(SKILL_TRANSLATED_FIELDS, translationsPatch, async () => {
-      const [row] = await ctx.db.select({ translations: skills.translations }).from(skills).where(ownedRow(skills, ctx.accountId, id));
-      return row?.translations;
+  async update(outer, id, patch) {
+    return changeCv(outer, async (ctx) => {
+      const { translations: translationsPatch, ...fields } = patch;
+      const translations = await translationsChange(SKILL_TRANSLATED_FIELDS, translationsPatch, async () => {
+        const [row] = await ctx.db.select({ translations: skills.translations }).from(skills).where(ownedRow(skills, ctx.accountId, id));
+        return row?.translations;
+      });
+      const [row] = await ctx.db
+        .update(skills)
+        .set({ ...fields, ...translations, updatedAt: new Date() })
+        .where(ownedRow(skills, ctx.accountId, id))
+        .returning(skillColumns);
+      return row ?? null;
     });
-    const [row] = await ctx.db
-      .update(skills)
-      .set({ ...fields, ...translations, updatedAt: new Date() })
-      .where(ownedRow(skills, ctx.accountId, id))
-      .returning(skillColumns);
-    return row ?? null;
   },
-  async remove(ctx, id) {
-    const gone = await ctx.db.delete(skills).where(ownedRow(skills, ctx.accountId, id)).returning({ id: skills.id });
-    return gone.length > 0;
+  async remove(outer, id) {
+    return changeCv(outer, async (ctx) => {
+      const gone = await ctx.db.delete(skills).where(ownedRow(skills, ctx.accountId, id)).returning({ id: skills.id });
+      return gone.length > 0;
+    });
   },
 };
 
@@ -90,22 +95,26 @@ export const certificationsRepository: CareerCollection<CertificationCreate, Cer
     if (!row) throw new Error('certification insert returned no row');
     return row;
   },
-  async update(ctx, id, patch) {
-    const { translations: translationsPatch, ...fields } = patch;
-    const translations = await translationsChange(CERTIFICATION_TRANSLATED_FIELDS, translationsPatch, async () => {
-      const [row] = await ctx.db.select({ translations: certifications.translations }).from(certifications).where(ownedRow(certifications, ctx.accountId, id));
-      return row?.translations;
+  async update(outer, id, patch) {
+    return changeCv(outer, async (ctx) => {
+      const { translations: translationsPatch, ...fields } = patch;
+      const translations = await translationsChange(CERTIFICATION_TRANSLATED_FIELDS, translationsPatch, async () => {
+        const [row] = await ctx.db.select({ translations: certifications.translations }).from(certifications).where(ownedRow(certifications, ctx.accountId, id));
+        return row?.translations;
+      });
+      const [row] = await ctx.db
+        .update(certifications)
+        .set({ ...fields, ...translations, updatedAt: new Date() })
+        .where(ownedRow(certifications, ctx.accountId, id))
+        .returning(certificationColumns);
+      return row ?? null;
     });
-    const [row] = await ctx.db
-      .update(certifications)
-      .set({ ...fields, ...translations, updatedAt: new Date() })
-      .where(ownedRow(certifications, ctx.accountId, id))
-      .returning(certificationColumns);
-    return row ?? null;
   },
-  async remove(ctx, id) {
-    const gone = await ctx.db.delete(certifications).where(ownedRow(certifications, ctx.accountId, id)).returning({ id: certifications.id });
-    return gone.length > 0;
+  async remove(outer, id) {
+    return changeCv(outer, async (ctx) => {
+      const gone = await ctx.db.delete(certifications).where(ownedRow(certifications, ctx.accountId, id)).returning({ id: certifications.id });
+      return gone.length > 0;
+    });
   },
 };
 

@@ -8,7 +8,7 @@ import { salaryChangesRepository } from '../career/income-repository';
 import { changeAchievement } from '../career/positions-repository';
 import { certificationsRepository, journalRepository } from '../career/records-repository';
 import { AchievementPatch, CertificationPatch, JournalPatch, SalaryChangePatch } from '../career/schemas';
-import { DATE_RULES, defineTool, MONEY_RULES, SETS, ToolError, translationRules, type McpTool } from './tool-kit';
+import { CV_ITEM_RULES, DATE_RULES, defineTool, MONEY_RULES, SETS, ToolError, translationRules, type McpTool } from './tool-kit';
 
 const recordId = z.uuid();
 const notFound = (what: string, idsFrom: string): ToolError => new ToolError('not_found', `No ${what} with this id for this account; ${idsFrom} lists the ids.`);
@@ -36,7 +36,7 @@ const updateAchievement = defineTool({
   description:
     'Changes a project or achievement by its id (from get_profile_summary, the achievements of each job): kind ("project" or "achievement"), title, description, achievedOn. ' +
     'positionId moves it to another of the person\'s jobs (when it was filed under the wrong one). ' +
-    `Only the fields given change; null clears description or achievedOn. ${DATE_RULES} ${translationRules('title and description')} ${ASK_FIRST} ` +
+    `Only the fields given change; null clears description or achievedOn. ${DATE_RULES} ${translationRules('title and description')} ${CV_ITEM_RULES} ${ASK_FIRST} ` +
     'Example: {"id":"…","positionId":"…","achievedOn":"2021-06-01"}; adding the English description only: {"id":"…","translations":{"en":{"description":"Moved 2 million users with no downtime."}}}.',
   scope: 'read_write',
   annotations: SETS,

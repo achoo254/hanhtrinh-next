@@ -118,5 +118,11 @@ export const translationRules = (fields: string): string =>
   `translations (optional): the English and Simplified Chinese versions of ${fields} for the public CV, which shows the language of whoever views it and falls back to the original (Vietnamese) for any text missing. ` +
   `An object with only the keys "en" and "zh-CN", each holding only ${fields}: a text given is set, null or "" removes that field, a field or language left out stays; null for a language removes it, null for the whole object removes every translation. ` +
   'Translate faithfully, only when the person asks.';
+/** Text shared by the descriptions of tools that write a job, project or achievement the public CV can show. */
+export const CV_ITEM_RULES =
+  'cvShown (default false) picks it for the public CV. cvText ({title, description?, translations?}) is what the CV shows INSTEAD of title, description and translations, so the detailed record stays private; ' +
+  'it is replaced as a whole each time (send every language again), null removes it and the CV would show the detailed texts. Set them only when the person asks. ' +
+  'For work at an employer, describe the role in general words: no technology tied to a product, no architecture, internal tools or figures. ' +
+  'This only drafts the CV: a change shows after the person approves it on the web (Profile → Public CV → Review), never through a tool; hiding or clearing something takes effect at once.';
 /** Text shared by the descriptions of tools that take dates. */
 export const DATE_RULES = 'Dates are YYYY-MM-DD; when only the month or year is known, use the first day (2021-03 → 2021-03-01) and set estimated: true where the tool has it.';

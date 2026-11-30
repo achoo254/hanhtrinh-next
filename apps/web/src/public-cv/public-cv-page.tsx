@@ -14,7 +14,7 @@ import { formatDate, yearOf } from '../career/format-date';
 import type { PublicCv, PublicPosition } from '../career/public-cv-types';
 import { LoadState } from '../components/career-page';
 import { TimelineVisual } from '../dashboard/timeline-visual';
-import { useI18n } from '../i18n';
+import { useI18n, type Locale } from '../i18n';
 import { isValidSlug } from '../pages/profile-page';
 import { PositionPeriod } from '../pages/positions-page';
 import { CvHero } from './cv-hero';
@@ -127,10 +127,11 @@ function CvSection({ id, index, title, children }: { readonly id: string; readon
   );
 }
 
-function CvBody({ cv: sent }: { readonly cv: PublicCv }): ReactNode {
+/** The CV itself; `preview` is the language its owner checks it in before approving, without the PDF button. */
+export function CvBody({ cv: sent, preview }: { readonly cv: PublicCv; readonly preview?: Locale }): ReactNode {
   const { t, locale } = useI18n();
   // Every translated text in the viewer's language when the owner translated it, else the original.
-  const cv = localizeCv(sent, locale);
+  const cv = localizeCv(sent, preview ?? locale);
   const name = cv.displayName ?? cv.slug;
   const url = publicCvUrl(cv.slug);
   const { positions, skills, certifications } = cv;
@@ -163,7 +164,7 @@ function CvBody({ cv: sent }: { readonly cv: PublicCv }): ReactNode {
   }
   return (
     <article className="cv" data-cv-theme={cv.theme} data-id="public-cv" aria-labelledby="cv-name">
-      <CvHero cv={cv} name={name} />
+      <CvHero cv={cv} name={name} printable={preview === undefined} />
       {sections.map((section, index) => (
         <CvSection key={section.id} id={section.id} index={index + 1} title={section.title}>
           {section.content}

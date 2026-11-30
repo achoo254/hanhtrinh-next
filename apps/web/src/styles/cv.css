@@ -666,3 +666,33 @@
 		font-size: 9pt;
 	}
 }
+
+/* /cv-review: the findings, and the preview's language buttons. */
+.cv-findings {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	margin: var(--space-3) 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.cv-findings li {
+	display: flex;
+	flex-direction: column;
+	overflow-wrap: anywhere;
+}
+
+[data-id='cv-review-confirm'] .field-hint {
+	overflow-wrap: anywhere;
+}
+
+.cv-review-links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-4);
+}
+
+.cv-preview-languages {
+	margin: var(--space-3) 0;
+}

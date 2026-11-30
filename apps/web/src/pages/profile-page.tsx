@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { PortraitPanel } from '../art/portrait-panel';
 import { getProfile, updateProfile, type ProfileInput, type TranslationsInput } from '../career/career-api';
 import type { Profile } from '../career/career-types';
-import { TRANSLATION_LOCALES, type TranslationLocale, type Translations } from '../career/translations';
+import { TRANSLATION_LOCALES, type TranslationLocale } from '../career/translations';
 import { useLoader } from '../career/use-loader';
 import { CareerPage, LoadState } from '../components/career-page';
 import { FormActions, TextAreaField, TextField } from '../components/form-fields';
@@ -19,14 +19,14 @@ const TRANSLATION_FIELDS = ['headlineTranslations.en', 'headlineTranslations.zh-
 export const isValidSlug = (value: string): boolean => value.length >= 3 && value.length <= 30 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
 
 /**
- * The translation boxes changed since the form opened, blank as null. The server keeps every language left out, so a
- * translation the owner's AI wrote meanwhile (over MCP) survives a save that never touched its box.
+ * The translation boxes changed since the form opened or last saved, blank as null. The server keeps every language
+ * left out, so what the owner's AI wrote or removed meanwhile (over MCP) survives a save that never touched its box.
  */
-function changedTranslations(stored: Translations | null, boxes: Readonly<Record<TranslationLocale, string>>): TranslationsInput {
+function changedTranslations(before: Readonly<Record<TranslationLocale, string>>, boxes: Readonly<Record<TranslationLocale, string>>): TranslationsInput {
   const changed: { [L in TranslationLocale]?: string | null } = {};
   for (const locale of TRANSLATION_LOCALES) {
     const text = textOrNull(boxes[locale]);
-    if (text !== textOrNull(stored?.[locale] ?? '')) changed[locale] = text;
+    if (text !== textOrNull(before[locale])) changed[locale] = text;
   }
   return changed;
 }
@@ -44,6 +44,8 @@ function ProfileForm({ profile, saved }: { readonly profile: Profile; readonly s
     bioEn: profile.bioTranslations?.en ?? '',
     bioZh: profile.bioTranslations?.['zh-CN'] ?? '',
   }));
+  // The boxes as they were when the form opened or last saved, never a profile read since: only what was changed here is sent.
+  const [before, setBefore] = useState(v);
   const [savedNote, setSavedNote] = useState(false);
   const { busy, formError, fieldErrors, submit } = useFormSubmit(['displayName', 'headline', 'bio', 'slug', ...TRANSLATION_FIELDS]);
 
@@ -53,17 +55,18 @@ function ProfileForm({ profile, saved }: { readonly profile: Profile; readonly s
     const slug = v.slug.trim().toLowerCase();
     if (!isValidSlug(slug)) errors.slug = t('profile.slugInvalid');
     const patch: ProfileInput = {
-      displayName: textOrNull(v.displayName),
-      headline: textOrNull(v.headline),
-      bio: textOrNull(v.bio),
-      headlineTranslations: changedTranslations(profile.headlineTranslations, { en: v.headlineEn, 'zh-CN': v.headlineZh }),
-      bioTranslations: changedTranslations(profile.bioTranslations, { en: v.bioEn, 'zh-CN': v.bioZh }),
-      ...(slug === profile.slug ? {} : { slug }),
+      ...(v.displayName === before.displayName ? {} : { displayName: textOrNull(v.displayName) }),
+      ...(v.headline === before.headline ? {} : { headline: textOrNull(v.headline) }),
+      ...(v.bio === before.bio ? {} : { bio: textOrNull(v.bio) }),
+      headlineTranslations: changedTranslations({ en: before.headlineEn, 'zh-CN': before.headlineZh }, { en: v.headlineEn, 'zh-CN': v.headlineZh }),
+      bioTranslations: changedTranslations({ en: before.bioEn, 'zh-CN': before.bioZh }, { en: v.bioEn, 'zh-CN': v.bioZh }),
+      ...(v.slug === before.slug ? {} : { slug }),
     };
     const ok = await submit(errors, async () => {
       await updateProfile(patch);
     });
     if (ok) {
+      setBefore(v);
       setSavedNote(true);
       saved();
     }

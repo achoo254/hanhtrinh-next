@@ -15,6 +15,10 @@ const CODE_MESSAGES: Readonly<Record<string, MessageKey>> = {
   'sign-in-required': 'error.signIn',
   'payload-too-large': 'error.tooLarge',
   'year-exists': 'income.yearExists',
+  'cv-not-approved': 'cvReview.error.notApproved',
+  'cv-changed': 'cvReview.error.changed',
+  'cv-blocked': 'cvReview.error.blocked',
+  'cv-unconfirmed': 'cvReview.error.unconfirmed',
   malformed: 'error.malformed',
 };
 

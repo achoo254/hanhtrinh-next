@@ -21,7 +21,7 @@ import {
   SkillCreate,
   SkillPatch,
 } from '../career/schemas';
-import { DATE_RULES, defineTool, MONEY_RULES, parseArguments, SETS, ToolError, translationRules, WRITES, type McpTool } from './tool-kit';
+import { CV_ITEM_RULES, DATE_RULES, defineTool, MONEY_RULES, parseArguments, SETS, ToolError, translationRules, WRITES, type McpTool } from './tool-kit';
 
 const recordId = z.uuid();
 const notFound = (what: string): ToolError => new ToolError('not_found', `No ${what} with this id for this account; get_profile_summary lists the ids.`);
@@ -35,7 +35,7 @@ const upsertPosition = defineTool({
     'industry (optional, ≤ 80 characters): the field of work (ngành) in a few words, e.g. "Dược phẩm", "Bán lẻ thực phẩm", "An ninh mạng"; ' +
     'it sets the scene of the job\'s AI picture together with description, so fill both when the person says what the company does and what they did. ' +
     `leaveReason: why they left (lý do nghỉ). ${DATE_RULES} ` +
-    `${translationRules('title and description')} ` +
+    `${translationRules('title and description')} ${CV_ITEM_RULES} ` +
     'Projects and achievements of the job go in add_achievement, salary in add_salary_change; delete_position deletes a job. ' +
     'Example: {"company":"FPT Software","title":"Backend Developer","industry":"Phần mềm","startDate":"2019-07-01","endDate":"2022-03-01","estimated":true}; ' +
     'translating it later: {"id":"…","translations":{"en":{"title":"Backend Developer","description":"Built the payment APIs."},"zh-CN":{"title":"后端开发工程师"}}}.',
@@ -58,7 +58,7 @@ const addAchievement = defineTool({
   title: 'Add a project or achievement to a job',
   description:
     'Adds a project (kind "project") or an achievement (kind "achievement": an award, a result with numbers, a promotion story) to one of the person\'s jobs. ' +
-    `positionId comes from get_profile_summary or upsert_position. achievedOn is optional. ${DATE_RULES} ${translationRules('title and description')} ` +
+    `positionId comes from get_profile_summary or upsert_position. achievedOn is optional. ${DATE_RULES} ${translationRules('title and description')} ${CV_ITEM_RULES} ` +
     'Example: {"positionId":"…","kind":"achievement","title":"Giảm 30% chi phí hạ tầng","achievedOn":"2021-06-01","translations":{"en":{"title":"Cut infrastructure costs by 30%"},"zh-CN":{"title":"基础设施成本降低 30%"}}}.',
   scope: 'read_write',
   annotations: WRITES,
@@ -166,6 +166,9 @@ const addJournalEntry = defineTool({
   },
 });
 
+/** An AI may take the CV down, never put it up. */
+const McpProfileUpdate = ProfileUpdate.extend({ cvPublic: z.literal(false).optional() });
+
 const updateProfileTool = defineTool({
   name: 'update_profile',
   title: 'Change the profile',
@@ -174,10 +177,11 @@ const updateProfileTool = defineTool({
     'headline and bio are the originals, in Vietnamese; headlineTranslations and bioTranslations hold their English and Simplified Chinese versions for the public CV, which shows the language of whoever views it and falls back to the original: ' +
     'an object with "en" and/or "zh-CN" (no other key); a language given is set, null removes it, a language left out stays; null for the whole object removes every translation. ' +
     'Translate faithfully when the person asks, e.g. {"headlineTranslations":{"en":"Senior Backend Engineer · 8 years","zh-CN":"高级后端工程师 · 8 年"}}. ' +
-    'The cvPublic and show* switches (showBio, showPositions, showAchievements, showSkills, showCertifications, showArt) decide what the public CV shows, cvTheme ("paper" or "ink") its colours and cvIndexable whether search engines may list it; change them only when the person asks to. Only the fields given change.',
+    'cvPublic can only be turned off (false) here: the person approves the CV and turns it on themselves on the web (Profile → Public CV). Other changes to the CV show after that approval, except removals, which take effect at once; changing slug takes the CV down until it is approved again. ' +
+    'The show* switches (showBio, showPositions, showAchievements, showSkills, showCertifications, showArt) decide what the public CV shows, cvTheme ("paper" or "ink") its colours and cvIndexable whether search engines may list it; change them only when the person asks to. Only the fields given change.',
   scope: 'read_write',
   annotations: SETS,
-  input: ProfileUpdate,
+  input: McpProfileUpdate,
   async run({ career }, patch) {
     return { profile: await updateProfile(career, patch) };
   },

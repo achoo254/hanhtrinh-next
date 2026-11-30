@@ -18,6 +18,7 @@ import {
   type Achievement,
   type AchievementKind,
   type CareerSummary,
+  type CvText,
   type CvTheme,
   type Certification,
   type IncomeAmountKey,
@@ -65,6 +66,9 @@ export interface PositionInput {
   readonly leaveReason?: string | null;
   readonly estimated?: boolean;
   readonly translations?: FieldTranslationsInput<'title' | 'description'> | null;
+  readonly cvShown?: boolean;
+  /** Replaced as a whole; null removes it. */
+  readonly cvText?: CvText | null;
 }
 
 export interface AchievementInput {
@@ -73,6 +77,9 @@ export interface AchievementInput {
   readonly description?: string | null;
   readonly achievedOn?: string | null;
   readonly translations?: FieldTranslationsInput<'title' | 'description'> | null;
+  readonly cvShown?: boolean;
+  /** Replaced as a whole; null removes it. */
+  readonly cvText?: CvText | null;
 }
 
 export type IncomeYearInput = { readonly estimated?: boolean } & { readonly [K in IncomeAmountKey]?: number | null };

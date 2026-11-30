@@ -79,8 +79,8 @@ describe('timeline years', () => {
     const years = buildTimeline(
       {
         positions: [
-          { id: 'p1', company: 'A', title: 'Dev', startDate: '2019-03-01', endDate: '2022-01-31', description: null, industry: null, leaveReason: null, estimated: false, translations: null, achievements: [] },
-          { id: 'p2', company: 'B', title: 'Lead', startDate: '2022-02-01', endDate: null, description: null, industry: null, leaveReason: null, estimated: false, translations: null, achievements: [] },
+          { id: 'p1', company: 'A', title: 'Dev', startDate: '2019-03-01', endDate: '2022-01-31', description: null, industry: null, leaveReason: null, estimated: false, translations: null, cvShown: false, cvText: null, achievements: [] },
+          { id: 'p2', company: 'B', title: 'Lead', startDate: '2022-02-01', endDate: null, description: null, industry: null, leaveReason: null, estimated: false, translations: null, cvShown: false, cvText: null, achievements: [] },
         ],
         skills: [{ id: 's1', name: 'Go', startedYear: 2020, level: 3, translations: null }],
         journal: [

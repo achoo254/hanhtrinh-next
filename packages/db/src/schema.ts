@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { boolean, check, date, foreignKey, index, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import type { CvText } from './cv-text';
 import type { AchievementTranslations, CertificationTranslations, PositionTranslations, SkillTranslations, Translations } from './translations';
 
 /** A hoandat.com account that signed in here, known only by the IdP's subject. */
@@ -69,7 +70,12 @@ export const profiles = pgTable('profiles', {
   headlineTranslations: jsonb('headline_translations').$type<Translations>(),
   bioTranslations: jsonb('bio_translations').$type<Translations>(),
   /** The public CV as a whole, then each section it may show. Income, roadmap and journal are never public. */
-  cvPublic: boolean('cv_public').notNull().default(false),
+  cvPublic: boolean('cv_published').notNull().default(false),
+  /**
+   * The switch of releases that showed a CV without its owner's approval. Always off and never written, so going back
+   * to such a release shows no CV.
+   */
+  unapprovedCvPublic: boolean('cv_public').notNull().default(false),
   showPositions: boolean('show_positions').notNull().default(false),
   showSkills: boolean('show_skills').notNull().default(false),
   showCertifications: boolean('show_certifications').notNull().default(false),
@@ -84,6 +90,20 @@ export const profiles = pgTable('profiles', {
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 }, (t) => [check('profiles_cv_theme_allowed', sql`${t.cvTheme} in (${sqlList(CV_THEMES)})`)]);
+
+/**
+ * The owner's review of their public CV. `/@slug` shows only `approved`, the exact content they approved on the web
+ * (less what they removed since); null means nothing is approved. Written only by the web session's review routes
+ * and by removals, never from what an MCP tool sends. `bannedTerms` are the owner's private words that stop approval.
+ */
+export const cvReviews = pgTable('cv_reviews', {
+  accountId: uuid('account_id')
+    .primaryKey()
+    .references(() => accounts.id, { onDelete: 'cascade' }),
+  approved: jsonb('approved').$type<unknown>(),
+  approvedAt: timestamp('approved_at', { withTimezone: true }),
+  bannedTerms: jsonb('banned_terms').$type<readonly string[]>().notNull().default([]),
+});
 
 /** A job held: company, title, dates (`estimated` when remembered only roughly). */
 export const positions = pgTable(
@@ -103,6 +123,10 @@ export const positions = pgTable(
     estimated: boolean('estimated').notNull().default(false),
     /** Title and description in English and Simplified Chinese, for the public CV; null when none. */
     translations: jsonb('translations').$type<PositionTranslations>(),
+    /** Chosen for the public CV; hidden until the owner picks it. */
+    cvShown: boolean('cv_shown').notNull().default(false),
+    /** What the public CV shows instead of title, description and translations; null shows those. */
+    cvText: jsonb('cv_text').$type<CvText>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -129,6 +153,10 @@ export const positionAchievements = pgTable(
     achievedOn: date('achieved_on', { mode: 'string' }),
     /** Title and description in English and Simplified Chinese, for the public CV; null when none. */
     translations: jsonb('translations').$type<AchievementTranslations>(),
+    /** Chosen for the public CV, with its job; hidden until the owner picks it. */
+    cvShown: boolean('cv_shown').notNull().default(false),
+    /** What the public CV shows instead of title, description and translations; null shows those. */
+    cvText: jsonb('cv_text').$type<CvText>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

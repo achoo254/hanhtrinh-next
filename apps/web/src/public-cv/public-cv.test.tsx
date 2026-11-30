@@ -1,5 +1,5 @@
 /**
- * The public CV on the web: its settings on /profile send every choice in one PUT, the page `/@slug` shows exactly
+ * The public CV on the web: its settings on /profile send the choices changed in one PUT, the page `/@slug` shows exactly
  * the sections its JSON carries (and a neutral message for a 404), prints on `?print=1`, carries a QR code back to
  * itself, and the `/:handle` route sends `@…` to it and anything else to the 404 page.
  */
@@ -66,7 +66,7 @@ const FULL_CV = {
 const cvRoute = (body: unknown, status = 200) => ({ 'GET /api/public/lan-anh': () => ({ status, body }) });
 
 describe('public CV settings', () => {
-  it('saves every choice in one PUT and shows the page link', async () => {
+  it('saves the choices changed in one PUT, and only those, and shows the page link', async () => {
     const fetchMock = mockApi({
       'GET /api/profile': () => ({ body: PROFILE }),
       'PUT /api/profile': (body) => ({ body: { ...PROFILE, ...(body as object) } }),
@@ -92,11 +92,7 @@ describe('public CV settings', () => {
       cvIndexable: true,
       cvTheme: 'ink',
       showBio: false,
-      showPositions: true,
-      showAchievements: false,
       showSkills: true,
-      showCertifications: false,
-      showArt: false,
     });
   });
 

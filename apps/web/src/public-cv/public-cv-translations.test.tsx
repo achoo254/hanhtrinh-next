@@ -66,7 +66,7 @@ describe('translations helpers', () => {
 });
 
 describe('profile form', () => {
-  it('shows the saved translations and sends the languages changed with the originals, blank as null', async () => {
+  it('shows the saved translations and sends only the languages changed, blank as null', async () => {
     const fetchMock = mockApi({
       'GET /api/profile': () => ({ body: PROFILE }),
       'PUT /api/profile': () => ({ body: PROFILE }),
@@ -85,9 +85,6 @@ describe('profile form', () => {
 
     const put = fetchMock.mock.calls.find(([path, init]) => path === '/api/profile' && (init as RequestInit | undefined)?.method === 'PUT');
     expect(JSON.parse(String((put?.[1] as RequestInit).body))).toEqual({
-      displayName: 'Lan Anh',
-      headline: 'Kỹ sư backend',
-      bio: 'Tám năm làm thanh toán.',
       headlineTranslations: { en: null, 'zh-CN': '后端工程师' },
       bioTranslations: { en: 'Eight years on payments.' },
     });

@@ -83,6 +83,21 @@ export const ProfileUpdate = z
   .partial();
 export type ProfileUpdate = z.infer<typeof ProfileUpdate>;
 
+/**
+ * The text a job, project or achievement shows on the public CV instead of its own (packages/db/src/cv-text.ts).
+ * Written as a whole: a new value replaces the old one, translations included; null removes it.
+ */
+const cvText = (titleMax: number) => {
+  const texts = z.strictObject({ title: requiredText(titleMax), description: requiredText(5000) }).partial();
+  return z
+    .strictObject({
+      title: requiredText(titleMax),
+      description: optionalText(5000).default(null),
+      translations: z.strictObject({ en: texts, 'zh-CN': texts }).partial().nullable().default(null),
+    })
+    .nullable();
+};
+
 // Positions and their achievements ---------------------------------------------------------------------------------
 
 const positionFields = z.strictObject({
@@ -97,6 +112,8 @@ const positionFields = z.strictObject({
   /** The dates are remembered only roughly. */
   estimated: z.boolean(),
   translations: fieldTranslationsPatch({ title: optionalText(200), description: optionalText(5000) }),
+  cvShown: z.boolean(),
+  cvText: cvText(200),
 });
 export const PositionCreate = positionFields
   .partial()
@@ -112,6 +129,8 @@ const achievementFields = z.strictObject({
   description: optionalText(5000),
   achievedOn: isoDate.nullable(),
   translations: fieldTranslationsPatch({ title: optionalText(300), description: optionalText(5000) }),
+  cvShown: z.boolean(),
+  cvText: cvText(300),
 });
 export const AchievementCreate = achievementFields.partial().required({ kind: true, title: true });
 export const AchievementPatch = achievementFields.partial();

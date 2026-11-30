@@ -2,6 +2,7 @@ import { accounts, CV_THEMES, profiles, readTranslations, type Translations } fr
 import { eq } from 'drizzle-orm';
 import { isUniqueViolation } from '../database-errors';
 import { HttpError } from '../http-error';
+import { approvedSlug, changeCv } from '../public/cv-review';
 import type { CareerContext } from './career-context';
 import { isReservedSlug, slugCandidates } from './profile-slug';
 import type { ProfileUpdate } from './schemas';
@@ -88,25 +89,33 @@ export async function getOrCreateProfile(ctx: CareerContext): Promise<Profile> {
   throw new Error('no free profile slug');
 }
 
-/** Changes the given fields; 400 `slug-reserved`, 409 `slug-taken` when the new slug cannot be had. */
-export async function updateProfile(ctx: CareerContext, patch: ProfileUpdate): Promise<Profile> {
-  const current = await getOrCreateProfile(ctx);
+/**
+ * Changes the given fields; 400 `slug-reserved`, 409 `slug-taken` when the new slug cannot be had, 409
+ * `cv-not-approved` when the CV is turned on before its owner approved one for this address.
+ */
+export async function updateProfile(outer: CareerContext, patch: ProfileUpdate): Promise<Profile> {
   if (patch.slug !== undefined && isReservedSlug(patch.slug)) throw new HttpError(400, 'slug-reserved');
-  // Translations merge into what is stored, language by language. Read then write: a profile has one owner, so two
-  // edits racing on it lose at most that owner's own concurrent change.
+  await getOrCreateProfile(outer);
   const { headlineTranslations, bioTranslations, ...fields } = patch;
-  const translations = {
-    ...(headlineTranslations === undefined ? {} : { headlineTranslations: mergeTranslations(current.headlineTranslations, headlineTranslations) }),
-    ...(bioTranslations === undefined ? {} : { bioTranslations: mergeTranslations(current.bioTranslations, bioTranslations) }),
-  };
   try {
-    const [row] = await ctx.db
-      .update(profiles)
-      .set({ ...fields, ...translations, updatedAt: new Date() })
-      .where(eq(profiles.accountId, ctx.accountId))
-      .returning(columns);
-    if (!row) throw new Error('profile vanished during update');
-    return asProfile(row);
+    return await changeCv(outer, async (ctx) => {
+      const current = await getOrCreateProfile(ctx);
+      if (patch.cvPublic === true && !current.cvPublic && (await approvedSlug(ctx.db, ctx.accountId)) !== (patch.slug ?? current.slug)) {
+        throw new HttpError(409, 'cv-not-approved');
+      }
+      // Translations merge into what is stored, language by language.
+      const translations = {
+        ...(headlineTranslations === undefined ? {} : { headlineTranslations: mergeTranslations(current.headlineTranslations, headlineTranslations) }),
+        ...(bioTranslations === undefined ? {} : { bioTranslations: mergeTranslations(current.bioTranslations, bioTranslations) }),
+      };
+      const [row] = await ctx.db
+        .update(profiles)
+        .set({ ...fields, ...translations, updatedAt: new Date() })
+        .where(eq(profiles.accountId, ctx.accountId))
+        .returning(columns);
+      if (!row) throw new Error('profile vanished during update');
+      return asProfile(row);
+    });
   } catch (error) {
     if (isUniqueViolation(error)) throw new HttpError(409, 'slug-taken');
     throw error;

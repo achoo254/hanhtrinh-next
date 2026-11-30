@@ -14,6 +14,7 @@ import {
   readTranslations,
   type AchievementTranslations,
   type CertificationTranslations,
+  type FieldTranslations,
   type PositionTranslations,
   type SkillTranslations,
   type Translations,
@@ -51,6 +52,12 @@ export type Profile = {
   readonly cvIndexable: boolean;
 } & { readonly [K in CvSection]: boolean };
 
+export interface CvText {
+  readonly title: string;
+  readonly description: string | null;
+  readonly translations: FieldTranslations<'title' | 'description'> | null;
+}
+
 export interface Achievement {
   readonly id: string;
   readonly positionId: string;
@@ -60,6 +67,10 @@ export interface Achievement {
   readonly achievedOn: string | null;
   /** English and Simplified Chinese title and description for the public CV; null when none. */
   readonly translations: AchievementTranslations | null;
+  /** Picked for the public CV. */
+  readonly cvShown: boolean;
+  /** What the public CV shows instead of title, description and translations. */
+  readonly cvText: CvText | null;
 }
 
 export interface Position {
@@ -77,6 +88,10 @@ export interface Position {
   readonly estimated: boolean;
   /** English and Simplified Chinese title and description for the public CV; null when none. */
   readonly translations: PositionTranslations | null;
+  /** Picked for the public CV. */
+  readonly cvShown: boolean;
+  /** What the public CV shows instead of title, description and translations. */
+  readonly cvText: CvText | null;
   readonly achievements: readonly Achievement[];
 }
 
@@ -198,6 +213,12 @@ export function readProfile(value: unknown): Profile {
   };
 }
 
+function readCvText(value: unknown): CvText | null {
+  if (value === null || value === undefined) return null;
+  const o = record(value, 'cv text');
+  return { title: str(o, 'title'), description: strOrNull(o, 'description'), translations: readFieldTranslations(o.translations, POSITION_TRANSLATED_FIELDS) };
+}
+
 export function readAchievement(value: unknown): Achievement {
   const o = record(value, 'achievement');
   return {
@@ -208,6 +229,8 @@ export function readAchievement(value: unknown): Achievement {
     description: strOrNull(o, 'description'),
     achievedOn: strOrNull(o, 'achievedOn'),
     translations: readFieldTranslations(o.translations, ACHIEVEMENT_TRANSLATED_FIELDS),
+    cvShown: bool(o, 'cvShown'),
+    cvText: readCvText(o.cvText),
   };
 }
 
@@ -225,6 +248,8 @@ export function readPosition(value: unknown): Position {
     leaveReason: strOrNull(o, 'leaveReason'),
     estimated: bool(o, 'estimated'),
     translations: readFieldTranslations(o.translations, POSITION_TRANSLATED_FIELDS),
+    cvShown: bool(o, 'cvShown'),
+    cvText: readCvText(o.cvText),
     achievements: Array.isArray(achievements) ? achievements.map(readAchievement) : [],
   };
 }

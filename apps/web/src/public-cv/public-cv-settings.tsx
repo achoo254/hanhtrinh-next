@@ -1,13 +1,14 @@
 /**
  * The "CV công khai" section of /profile (`#public-cv`): the page on or off, a box per section, the theme, whether
- * search engines may index it, and its link with copy and view. One save button sends every choice in one
- * PUT /api/profile, like the profile form above it. The slug itself is edited in that form.
+ * search engines may index it, and its link with copy and view. One save button sends the choices changed here in one
+ * PUT /api/profile, and nothing else: a tab left open never turns back on what was turned off since. The slug itself is edited in that form.
  */
 import { useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { updateProfile, type ProfileInput } from '../career/career-api';
 import { CV_SECTIONS, CV_THEMES, type CvSection, type CvTheme, type Profile } from '../career/career-types';
 import { CheckboxField, FormActions } from '../components/form-fields';
-import { useFormSubmit, useFormValues } from '../components/use-form-submit';
+import { useFormSubmit } from '../components/use-form-submit';
 import { useI18n, type MessageKey } from '../i18n';
 import { publicCvUrl } from './public-cv-url';
 
@@ -72,15 +73,27 @@ function CvLink({ profile }: { readonly profile: Profile }): ReactNode {
 
 function CvForm({ profile, saved }: { readonly profile: Profile; readonly saved: () => void }): ReactNode {
   const { t } = useI18n();
-  const [v, set] = useFormValues(() => initialValues(profile));
+  // What the server last said, under what the person changed and has not saved yet.
+  const [known, setKnown] = useState({ profile, values: initialValues(profile) });
+  if (known.profile !== profile) setKnown({ profile, values: initialValues(profile) });
+  const [edits, setEdits] = useState<Partial<CvValues>>({});
+  const v: CvValues = { ...known.values, ...edits };
+  const set =
+    <K extends keyof CvValues>(key: K) =>
+    (value: CvValues[K]): void =>
+      setEdits((current) => ({ ...current, [key]: value }));
   const [savedNote, setSavedNote] = useState(false);
   const { busy, formError, submit } = useFormSubmit([]);
 
   const onSubmit = async (): Promise<void> => {
     setSavedNote(false);
-    const patch: ProfileInput = { ...v };
+    // Every choice touched here, even one back at its first value: an "off" is always sent.
+    const patch: ProfileInput = edits;
     const ok = await submit({}, async () => {
-      await updateProfile(patch);
+      const stored = initialValues(await updateProfile(patch));
+      setKnown((current) => ({ ...current, values: stored }));
+      // A choice touched again while saving stays to be saved.
+      setEdits((current) => (current === edits ? {} : current));
     });
     if (ok) {
       setSavedNote(true);
@@ -98,6 +111,12 @@ function CvForm({ profile, saved }: { readonly profile: Profile; readonly saved:
         void onSubmit();
       }}
     >
+      <p className="notice cv-review-link" data-id="public-cv-review-note">
+        <span>{t('cvReview.why')}</span>{' '}
+        <Link to="/cv-review" data-id="public-cv-review-link">
+          {t('cvReview.open')}
+        </Link>
+      </p>
       <CheckboxField form={FORM} name="cvPublic" label={t('cvSettings.public')} hint={t('cvSettings.publicHint')} checked={v.cvPublic} onChange={set('cvPublic')} />
       <fieldset className="cv-fieldset">
         <legend className="field-label">{t('cvSettings.sections')}</legend>

@@ -36,6 +36,9 @@ import { SalaryPage } from './pages/salary-page';
 /** The assessment page (radar, recommendations) loads on first visit, keeping it out of the main bundle. */
 const AssessmentPage = lazy(async () => ({ default: (await import('./pages/assessment-page')).AssessmentPage }));
 
+/** The CV review (with the CV page it previews) loads only when opened. */
+const CvReviewPage = lazy(async () => ({ default: (await import('./public-cv/cv-review-page')).CvReviewPage }));
+
 const container = document.getElementById('root');
 if (!container) throw new Error('#root missing in index.html');
 createRoot(container).render(
@@ -63,6 +66,14 @@ createRoot(container).render(
                 <Route path="/certifications" element={<CertificationsPage />} />
                 <Route path="/journal" element={<JournalPage />} />
                 <Route path="/profile" element={<ProfilePage />} />
+                <Route
+                  path="/cv-review"
+                  element={
+                    <Suspense fallback={null}>
+                      <CvReviewPage />
+                    </Suspense>
+                  }
+                />
                 <Route path="/connect-ai" element={<ConnectAiPage />} />
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/privacy" element={<PrivacyPage />} />

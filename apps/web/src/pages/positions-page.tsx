@@ -6,6 +6,7 @@ import { formatMonth, isIsoDate } from '../career/format-date';
 import { POSITION_TRANSLATED_FIELDS } from '../career/translations';
 import { useLoader } from '../career/use-loader';
 import { CareerPage, LoadState } from '../components/career-page';
+import { CV_ITEM_FIELDS, CvItemFields, useCvItemDraft } from '../components/cv-item-fields';
 import { EditableList } from '../components/editable-list';
 import { CheckboxField, FormActions, TextAreaField, TextField } from '../components/form-fields';
 import { TranslationFields, translationFieldNames, useTranslationDraft } from '../components/translation-fields';
@@ -13,7 +14,7 @@ import { dateOrNull, textOrNull, useFormSubmit, useFormValues } from '../compone
 import { useI18n } from '../i18n';
 import { Achievements } from './position-achievements';
 
-const POSITION_FIELDS = ['company', 'title', 'startDate', 'endDate', 'description', 'industry', 'leaveReason', 'estimated', ...translationFieldNames(POSITION_TRANSLATED_FIELDS)];
+const POSITION_FIELDS = ['company', 'title', 'startDate', 'endDate', 'description', 'industry', 'leaveReason', 'estimated', ...translationFieldNames(POSITION_TRANSLATED_FIELDS), ...CV_ITEM_FIELDS];
 
 function PositionForm({ item, done, saved }: { readonly item: Position | null; readonly done: () => void; readonly saved: () => void }): ReactNode {
   const { t } = useI18n();
@@ -29,10 +30,11 @@ function PositionForm({ item, done, saved }: { readonly item: Position | null; r
     estimated: item?.estimated ?? false,
   }));
   const translations = useTranslationDraft(POSITION_TRANSLATED_FIELDS, item?.translations ?? null);
+  const cvItem = useCvItemDraft(item);
   const { busy, formError, fieldErrors, submit } = useFormSubmit(POSITION_FIELDS);
 
   const onSubmit = async (): Promise<void> => {
-    const errors: Record<string, string> = {};
+    const errors: Record<string, string> = cvItem.titleMissing() ? { 'cvText.title': t('common.required') } : {};
     if (v.company.trim() === '') errors.company = t('common.required');
     if (v.title.trim() === '') errors.title = t('common.required');
     if (v.startDate === '') errors.startDate = t('common.required');
@@ -49,6 +51,7 @@ function PositionForm({ item, done, saved }: { readonly item: Position | null; r
       leaveReason: textOrNull(v.leaveReason),
       estimated: v.estimated,
       translations: translations.input(),
+      ...cvItem.input(),
     };
     const ok = await submit(errors, async () => {
       if (item) await positionsApi.update(item.id, body);
@@ -107,6 +110,7 @@ function PositionForm({ item, done, saved }: { readonly item: Position | null; r
           { field: 'description', label: t('positions.description'), maxLength: 5000, multiline: true },
         ]}
       />
+      <CvItemFields form={form} state={cvItem} errors={fieldErrors} titleLabel={t('positions.role')} descriptionLabel={t('positions.description')} titleMax={200} />
       <FormActions form={form} busy={busy} error={formError} onCancel={done} />
     </form>
   );
@@ -143,6 +147,7 @@ export function PositionsPage(): ReactNode {
               </h2>
               <p className="record-meta">
                 <PositionPeriod position={p} />
+                {p.cvShown ? <span className="badge">{t('cvItem.badge')}</span> : null}
                 {p.estimated ? <span className="badge badge-muted">{t('common.estimated')}</span> : null}
               </p>
               {p.description ? <p className="record-desc">{p.description}</p> : null}

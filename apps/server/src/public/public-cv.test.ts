@@ -1,7 +1,7 @@
 /**
- * The public CV end to end: off until the person turns it on, each section only when switched on, and never income,
+ * The public CV end to end: off until the person approves it and turns it on, each section only when switched on, and never income,
  * salary, goals or journal, whatever is switched on, in the JSON nor in the page's HTML. The whitelist is also checked
- * at the source: public-cv.ts imports no career repository and reads none of the private tables.
+ * at the source: cv-content.ts, which reads the data, imports no career repository and reads none of the private tables.
  */
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -12,7 +12,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ArtFiles } from '../art/art-files';
 import { createToken } from '../mcp/personal-tokens';
-import { apiRequest, startTestApp, type TestApp } from '../test-support';
+import { apiRequest, approveCvOf, startTestApp, type TestApp } from '../test-support';
 import { escapeHtml, injectHead } from './public-page';
 
 /** The head of the built SPA, as Vite writes it (apps/web/dist/index.html). */
@@ -54,8 +54,8 @@ beforeAll(async () => {
     return res.body as Record<string, unknown>;
   };
   slug = String((await write('PUT', '/api/profile', { slug: 'lan-anh', displayName: 'Lan <Anh>', headline: 'Kỹ sư "backend"', bio: 'Thích làm hệ thống.', headlineTranslations: { en: 'Backend engineer' } })).slug);
-  positionId = String((await write('POST', '/api/positions', { title: 'Kỹ sư phần mềm', company: 'Công ty A', startDate: '2021-03-01', endDate: null, description: 'Làm API thanh toán.', leaveReason: SECRET.leaveReason })).id);
-  await write('POST', `/api/positions/${positionId}/achievements`, { kind: 'project', title: 'Hệ thống thanh toán', achievedOn: '2022-06-01' });
+  positionId = String((await write('POST', '/api/positions', { title: 'Kỹ sư phần mềm', company: 'Công ty A', startDate: '2021-03-01', endDate: null, description: 'Làm API thanh toán.', leaveReason: SECRET.leaveReason, cvShown: true })).id);
+  await write('POST', `/api/positions/${positionId}/achievements`, { kind: 'project', title: 'Hệ thống thanh toán', achievedOn: '2022-06-01', cvShown: true });
   await write('POST', '/api/skills', { name: 'TypeScript', level: 4 });
   await write('POST', '/api/certifications', { name: 'AWS SAA', issuer: 'AWS', issuedOn: '2023-01-01' });
   await write('PUT', '/api/income-years/2024', { netActual: SECRET.income });
@@ -78,18 +78,25 @@ afterAll(async () => {
 });
 
 const switches = (on: boolean) => ({ showBio: on, showPositions: on, showAchievements: on, showSkills: on, showCertifications: on, showArt: on });
-const setProfile = (patch: object) => apiRequest(app, owner.cookie, 'PUT', '/api/profile', patch);
+const approve = () => approveCvOf(app, owner.accountId);
+/** Sets the profile and approves the CV it makes; turned on only after that, as the server requires. */
+async function setProfile(patch: object): Promise<void> {
+  const { cvPublic, ...rest } = { cvPublic: undefined, ...patch };
+  expect((await apiRequest(app, owner.cookie, 'PUT', '/api/profile', rest)).status).toBe(200);
+  await approve();
+  if (cvPublic !== undefined) expect((await apiRequest(app, owner.cookie, 'PUT', '/api/profile', { cvPublic })).status).toBe(200);
+}
 
 function expectNothingPrivate(text: string): void {
   for (const value of [String(SECRET.income), String(SECRET.salary), SECRET.goal, SECRET.journal, SECRET.leaveReason]) expect(text).not.toContain(value);
 }
 
 describe('the whitelist at the source', () => {
-  it('public-cv.ts imports no career repository and reads none of the private tables', async () => {
-    const source = await readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), 'public-cv.ts'), 'utf8');
+  it('cv-content.ts imports no career repository and reads none of the private tables', async () => {
+    const source = await readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), 'cv-content.ts'), 'utf8');
     // An import may span lines; every one of them is counted.
     const imports = [...source.matchAll(/^import [\s\S]*? from '([^']+)';$/gm)].map((m) => m[1]);
-    expect(imports.sort()).toEqual(['@hanhtrinh/db', 'drizzle-orm']);
+    expect(imports.sort()).toEqual(['@hanhtrinh/db', 'drizzle-orm', 'zod']);
     const dbNames =
       /^import \{([^}]+)\} from '@hanhtrinh\/db';$/m
         .exec(source)?.[1]
@@ -98,20 +105,20 @@ describe('the whitelist at the source', () => {
         .filter((n) => n !== '') ?? [];
     expect(dbNames.sort()).toEqual([
       'ACHIEVEMENT_TRANSLATED_FIELDS',
-      'AchievementTranslations',
       'CERTIFICATION_TRANSLATED_FIELDS',
-      'CertificationTranslations',
+      'CV_THEMES',
       'Db',
+      'FieldTranslations',
       'POSITION_TRANSLATED_FIELDS',
-      'PositionTranslations',
       'SKILL_TRANSLATED_FIELDS',
-      'SkillTranslations',
+      'TRANSLATION_LOCALES',
       'Translations',
       'artJobs',
       'certifications',
       'positionAchievements',
       'positions',
       'profiles',
+      'readCvText',
       'readFieldTranslations',
       'readTranslations',
       'skills',
@@ -190,6 +197,7 @@ describe('GET /api/public/:slug and /@:slug', () => {
     // A value written past the API (by hand, or an older shape) still leaves only the known languages; the cast is
     // that bad value, which the column's type rightly refuses.
     await app.handle.db.update(profiles).set({ headlineTranslations: { en: 'Backend engineer', fr: 'Ingénieure' } as Translations }).where(eq(profiles.accountId, owner.accountId));
+    await approve();
     const res = await app.http().get(`/api/public/${slug}`);
     expect(res.body).toMatchObject({ headlineTranslations: { en: 'Backend engineer' }, bioTranslations: { en: 'Likes building systems.', 'zh-CN': '喜欢做系统。' } });
     expect(res.text).not.toContain('Ingénieure');
@@ -210,6 +218,7 @@ describe('GET /api/public/:slug and /@:slug', () => {
       kind: 'achievement',
       title: 'Giảm 30% chi phí',
       description: 'Giảm chi phí hạ tầng.',
+      cvShown: true,
       translations: { en: { title: 'Cut costs by 30%' }, 'zh-CN': { description: '成本降低三成' } },
     });
     expect(achievement.status).toBe(201);
@@ -221,6 +230,7 @@ describe('GET /api/public/:slug and /@:slug', () => {
       .set({ translations: { en: { title: 'Software engineer', leaveReason: 'Quit' }, fr: { title: 'Ingénieure' } } as PositionTranslations })
       .where(eq(positions.id, positionId));
     await app.handle.db.update(certifications).set({ translations: { 'zh-CN': { name: 'AWS 架构师', issuer: '  ' } } }).where(eq(certifications.accountId, owner.accountId));
+    await approve();
 
     const res = await app.http().get(`/api/public/${slug}`);
     const body = res.body as { positions: { translations: unknown; achievements: { title: string; translations: unknown }[] }[]; certifications: { translations: unknown }[] };
@@ -248,6 +258,7 @@ describe('GET /api/public/:slug and /@:slug', () => {
     await setProfile({ cvPublic: true, ...switches(false), showBio: true, showPositions: true, bio: null, bioTranslations: { en: 'Likes building systems.' } });
     const patch = { description: null, translations: { en: { title: 'Software engineer', description: 'Built payment APIs.' } } };
     expect((await apiRequest(app, owner.cookie, 'PATCH', `/api/positions/${positionId}`, patch)).status).toBe(200);
+    await approve();
 
     const res = await app.http().get(`/api/public/${slug}`);
     expect(res.body).toMatchObject({ bioTranslations: null, positions: [{ description: null, translations: { en: { title: 'Software engineer' } } }] });
@@ -266,6 +277,7 @@ describe('GET /api/public/:slug and /@:slug', () => {
       .update(skills)
       .set({ translations: { en: { name: 'TypeScript (EN)', level: 'expert' }, 'zh-CN': { name: '  ' }, fr: { name: 'TypeScript FR' } } as SkillTranslations })
       .where(eq(skills.accountId, owner.accountId));
+    await approve();
     const res = await app.http().get(`/api/public/${slug}`);
     expect((res.body as { skills: unknown[] }).skills).toEqual([{ name: 'TypeScript', level: 4, translations: { en: { name: 'TypeScript (EN)' } } }]);
     for (const text of ['TypeScript FR', 'expert']) expect(res.text).not.toContain(text);
@@ -303,7 +315,7 @@ describe('GET /api/public/:slug and /@:slug', () => {
     const { token } = await createToken(app.handle.db, owner.accountId, { name: 'read', scope: 'read' }, new Date());
     const res = await app.http().post('/mcp').set('Authorization', `Bearer ${token}`).send({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_public_cv_link', arguments: {} } });
     const text = (res.body as { result: { content: { text: string }[] } }).result.content[0]?.text ?? '';
-    expect(JSON.parse(text)).toMatchObject({ enabled: true, url: `${app.config.publicUrl}/@${slug}`, printUrl: `${app.config.publicUrl}/@${slug}?print=1` });
+    expect(JSON.parse(text)).toMatchObject({ enabled: true, approved: true, url: `${app.config.publicUrl}/@${slug}`, printUrl: `${app.config.publicUrl}/@${slug}?print=1` });
   });
 });
 

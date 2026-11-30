@@ -80,7 +80,7 @@ function readPublicAchievement(item: unknown): PublicAchievement {
   };
 }
 
-function readPublicPosition(value: unknown): PublicPosition {
+function readPublicPosition(value: unknown, pictures: string): PublicPosition {
   const o = record(value, 'public position');
   const achievements = optionalList(o, 'achievements', readPublicAchievement);
   const picture = strOrNull(o, 'pictureUrl');
@@ -93,7 +93,7 @@ function readPublicPosition(value: unknown): PublicPosition {
     translations: readFieldTranslations(o.translations, POSITION_TRANSLATED_FIELDS),
     ...(achievements ? { achievements } : {}),
     // Only a picture this site serves for the CV is shown: never a link to somewhere else.
-    ...(picture?.startsWith('/api/public/') ? { pictureUrl: picture } : {}),
+    ...(picture?.startsWith(pictures) ? { pictureUrl: picture } : {}),
   };
 }
 
@@ -107,9 +107,10 @@ function readPublicCertification(item: unknown): PublicCertification {
   };
 }
 
-export function readPublicCv(value: unknown): PublicCv {
+/** `pictures` is where this site serves the CV's pictures: the public address, or the owner's own in a review. */
+export function readPublicCv(value: unknown, pictures = '/api/public/'): PublicCv {
   const o = record(value, 'public cv');
-  const positions = optionalList(o, 'positions', readPublicPosition);
+  const positions = optionalList(o, 'positions', (item) => readPublicPosition(item, pictures));
   const skills = optionalList(o, 'skills', (item): PublicSkill => {
     const s = record(item, 'public skill');
     return { name: str(s, 'name'), level: int(s, 'level'), translations: readFieldTranslations(s.translations, SKILL_TRANSLATED_FIELDS) };
@@ -127,6 +128,6 @@ export function readPublicCv(value: unknown): PublicCv {
     ...(positions ? { positions } : {}),
     ...(skills ? { skills } : {}),
     ...(certifications ? { certifications } : {}),
-    ...(typeof o.heroUrl === 'string' && o.heroUrl.startsWith('/') ? { heroUrl: o.heroUrl } : {}),
+    ...(typeof o.heroUrl === 'string' && o.heroUrl.startsWith(pictures) ? { heroUrl: o.heroUrl } : {}),
   };
 }

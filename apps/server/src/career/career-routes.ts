@@ -3,7 +3,7 @@
  * and goes through the owner-scoped repositories. Another account's id answers 404 exactly like a missing one, so ids
  * reveal nothing. Errors: 400 `invalid-input` (with the first offending `field`) or `invalid-json`, 401
  * `sign-in-required`, 404 `not-found` / `position-not-found`, 409 `slug-taken` or `too-many-records` (with `limit`) or `year-exists`,
- * 413 `payload-too-large`, 429 `too-many-writes` (more than CAREER_WRITES_PER_MINUTE writes of one account).
+ * `cv-not-approved` (the CV turned on before it was approved), 413 `payload-too-large`, 429 `too-many-writes` (more than CAREER_WRITES_PER_MINUTE writes of one account).
  * Income years and salary changes with an amount that cannot be decrypted carry `unreadable: true`, that amount null.
  *
  *   GET|PUT          /api/profile
@@ -65,7 +65,7 @@ export const CAREER_PATHS = [
 ] as const;
 
 /** Career data is personal (income above all): never kept by a browser or proxy cache, errors included. */
-const noStore: RequestHandler = (_req, res, next) => {
+export const noStore: RequestHandler = (_req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();
 };
@@ -89,7 +89,7 @@ export function writeLimit(): RequestHandler {
 
 const parseJson = express.json({ limit: '64kb' });
 /** JSON bodies; a malformed or oversized one is a client error with a stable code, not a 500. */
-const jsonBody: RequestHandler = (req, res, next) => {
+export const jsonBody: RequestHandler = (req, res, next) => {
   parseJson(req, res, (error?: unknown) => {
     if (!error) return next();
     const status = typeof error === 'object' && error !== null && 'status' in error ? error.status : 400;

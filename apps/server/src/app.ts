@@ -17,6 +17,7 @@ import { HttpError } from './http-error';
 import { mcpRoutes } from './mcp/mcp-routes';
 import { APP_NAME } from './mcp/tool-kit';
 import { tokenRoutes } from './mcp/token-routes';
+import { cvReviewRoutes } from './public/cv-review-routes';
 import { publicRoutes } from './public/public-routes';
 import { reminderRoutes, telegramWebhookRoute } from './reminders/reminder-routes';
 import { createTelegramBot, type TelegramBot } from './reminders/telegram-bot';
@@ -61,6 +62,7 @@ export function createApp({ config, db, artFiles = new ArtFiles(config.artDir), 
   app.use(requireAllowedOrigin(config.allowedOrigins));
   app.use(authRoutes(config, db));
   app.use(careerRoutes(config, db, cipher));
+  app.use(cvReviewRoutes(config, db, cipher));
   app.use(tokenRoutes(config, db));
   app.use(artRoutes(config, db, artFiles, secrets));
   app.use(reminderRoutes(config, db, bot));
