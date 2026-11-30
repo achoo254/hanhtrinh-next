@@ -3,6 +3,7 @@
  * blank lines. `parseJournalText` splits it into blocks to draw on /journal; `journalPreview` makes the short version
  * of the timeline. Nothing else of Markdown is read, and no text is dropped from the blocks.
  */
+import { mentionsMoney, truncateOutsideAmounts } from '../money-text';
 
 export type JournalBlock =
   | { readonly kind: 'heading'; readonly text: string }
@@ -67,7 +68,7 @@ export function journalPreview(content: string): JournalPreview {
   const rest = [sentence?.[2] ?? '', ...lines.slice(1)].filter((line) => line !== '').join(' ');
   return {
     title: title.replace(/[.:：。]$/, ''),
-    excerpt: rest.length > EXCERPT_MAX ? `${rest.slice(0, EXCERPT_MAX).trimEnd()}…` : rest,
+    excerpt: truncateOutsideAmounts(rest, EXCERPT_MAX, mentionsMoney(content)),
   };
 }
 

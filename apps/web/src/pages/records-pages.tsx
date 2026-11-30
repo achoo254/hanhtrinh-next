@@ -1,11 +1,12 @@
 /**
- * /skills and /journal: plain records, no money in them (/certifications is certifications-page.tsx). A skill carries
- * its English and Chinese name for the public CV.
+ * /skills and /journal: records without money fields (/certifications is certifications-page.tsx). A skill carries its
+ * English and Chinese name for the public CV. Amounts written in a journal entry are hidden until revealed.
  */
 import type { ReactNode } from 'react';
 import { journalApi, skillsApi } from '../career/career-api';
 import { SKILL_LEVELS, YEAR_MAX, YEAR_MIN, type JournalEntry, type Skill } from '../career/career-types';
 import { formatDate, isIsoDate, todayIso } from '../career/format-date';
+import { MoneyToggle } from '../career/money-visibility';
 import { SKILL_TRANSLATED_FIELDS } from '../career/translations';
 import { useLoader } from '../career/use-loader';
 import { CareerPage, LoadState } from '../components/career-page';
@@ -177,7 +178,7 @@ function JournalForm({ item, done, saved }: { readonly item: JournalEntry | null
         <TextField form={form} name="happenedOn" type="date" label={t('journal.date')} value={v.happenedOn} onChange={set('happenedOn')} required error={fieldErrors.happenedOn} />
         <TextField form={form} name="tags" label={t('journal.tags')} hint={t('journal.tagsHint')} value={v.tags} onChange={set('tags')} error={fieldErrors.tags} />
       </div>
-      <TextAreaField form={form} name="content" label={t('journal.content')} value={v.content} onChange={set('content')} required maxLength={5000} rows={4} error={fieldErrors.content} />
+      <TextAreaField form={form} name="content" label={t('journal.content')} value={v.content} onChange={set('content')} required maxLength={5000} rows={4} hideAmounts error={fieldErrors.content} />
       <CheckboxField
         form={form}
         name="showOnTimeline"
@@ -195,7 +196,7 @@ export function JournalPage(): ReactNode {
   const { t, locale } = useI18n();
   const { loaded, reload } = useLoader(journalApi.list);
   return (
-    <CareerPage id="journal" title={t('journal.title')} lede={t('journal.lede')}>
+    <CareerPage id="journal" title={t('journal.title')} lede={t('journal.lede')} actions={<MoneyToggle />}>
       {loaded.state === 'ready' ? (
         <EditableList<JournalEntry>
           name="journal"

@@ -7,6 +7,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { useMoneyVisibility } from '../career/money-visibility';
 import { useI18n } from '../i18n';
 import { formatMoney, parseMoney } from '../money';
+import { mentionsMoney } from '../money-text';
 
 interface FieldBase {
   /** The form's data-id prefix, e.g. "position-form". */
@@ -55,6 +56,17 @@ function FieldFrame({ props, ids, children }: { readonly props: FieldBase; reado
   );
 }
 
+/** While amounts are hidden, a control that holds one is blurred, and clear only while it has focus (being typed in). */
+function useBlurredAmounts(holdsAmount: boolean): { readonly className: string; readonly onFocus: () => void; readonly onBlur: () => void } {
+  const { visible } = useMoneyVisibility();
+  const [focused, setFocused] = useState(false);
+  return {
+    className: holdsAmount && !visible && !focused ? 'field-control money-blur' : 'field-control',
+    onFocus: () => setFocused(true),
+    onBlur: () => setFocused(false),
+  };
+}
+
 type InputType = 'text' | 'date' | 'number' | 'password';
 
 export function TextField(
@@ -66,15 +78,18 @@ export function TextField(
     readonly min?: number;
     readonly max?: number;
     readonly autoComplete?: string;
+    /** Free text that may mention amounts: blurred like them while it does. */
+    readonly hideAmounts?: boolean;
   },
 ): ReactNode {
   const ids = useFieldIds(props.name);
+  const blurred = useBlurredAmounts(props.hideAmounts === true && mentionsMoney(props.value));
   return (
     <FieldFrame props={props} ids={ids}>
       <input
         id={ids.id}
         name={props.name}
-        className="field-control"
+        {...blurred}
         type={props.type ?? 'text'}
         value={props.value}
         onChange={(event) => props.onChange(event.target.value)}
@@ -92,15 +107,23 @@ export function TextField(
 }
 
 export function TextAreaField(
-  props: FieldBase & { readonly value: string; readonly onChange: (value: string) => void; readonly maxLength?: number; readonly rows?: number },
+  props: FieldBase & {
+    readonly value: string;
+    readonly onChange: (value: string) => void;
+    readonly maxLength?: number;
+    readonly rows?: number;
+    /** Free text that may mention amounts: blurred like them while it does. */
+    readonly hideAmounts?: boolean;
+  },
 ): ReactNode {
   const ids = useFieldIds(props.name);
+  const blurred = useBlurredAmounts(props.hideAmounts === true && mentionsMoney(props.value));
   return (
     <FieldFrame props={props} ids={ids}>
       <textarea
         id={ids.id}
         name={props.name}
-        className="field-control"
+        {...blurred}
         rows={props.rows ?? 3}
         value={props.value}
         onChange={(event) => props.onChange(event.target.value)}
@@ -154,23 +177,21 @@ export function SelectField(
  */
 export function MoneyField(props: FieldBase & { readonly value: string; readonly onChange: (value: string) => void }): ReactNode {
   const ids = useFieldIds(props.name);
-  const { visible } = useMoneyVisibility();
-  const [focused, setFocused] = useState(false);
+  const blurred = useBlurredAmounts(true);
   return (
     <FieldFrame props={props} ids={ids}>
       <span className="money-input">
         <input
           id={ids.id}
           name={props.name}
-          className={visible || focused ? 'field-control' : 'field-control money-blur'}
+          {...blurred}
           type="text"
           inputMode="text"
           autoComplete="off"
           value={props.value}
           onChange={(event) => props.onChange(event.target.value)}
-          onFocus={() => setFocused(true)}
           onBlur={() => {
-            setFocused(false);
+            blurred.onBlur();
             const parsed = parseMoney(props.value);
             if (parsed.ok && parsed.value !== null) props.onChange(formatMoney(parsed.value));
           }}

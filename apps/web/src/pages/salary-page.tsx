@@ -3,7 +3,7 @@ import { useCallback, type ReactNode } from 'react';
 import { positionsApi, salaryChangesApi } from '../career/career-api';
 import { SALARY_CHANGE_REASONS, type Position, type SalaryChange, type SalaryChangeReason } from '../career/career-types';
 import { formatDate, isIsoDate } from '../career/format-date';
-import { Money, MoneyToggle } from '../career/money-visibility';
+import { Money, MoneyToggle, TextWithAmounts } from '../career/money-visibility';
 import { useLoader } from '../career/use-loader';
 import { CareerPage, LoadState } from '../components/career-page';
 import { EditableList } from '../components/editable-list';
@@ -102,7 +102,7 @@ function SalaryForm({
           options={[{ value: '', label: t('salary.noPosition') }, ...positions.map((p) => ({ value: p.id, label: `${p.title}, ${p.company}` }))]}
         />
       </div>
-      <TextField form={form} name="note" label={t('salary.note')} value={v.note} onChange={set('note')} maxLength={1000} error={fieldErrors.note} />
+      <TextField form={form} name="note" label={t('salary.note')} value={v.note} onChange={set('note')} maxLength={1000} hideAmounts error={fieldErrors.note} />
       <CheckboxField form={form} name="estimated" label={t('common.estimated')} hint={t('common.estimatedHint')} checked={v.estimated} onChange={set('estimated')} />
       <FormActions form={form} busy={busy} error={formError} onCancel={done} />
     </form>
@@ -145,7 +145,11 @@ export function SalaryPage(): ReactNode {
                 {formatDate(c.effectiveOn, locale)} · {t(`salary.reason.${c.reason}`)}
                 {positionName(c.positionId) ? ` · ${positionName(c.positionId) ?? ''}` : null}
               </p>
-              {c.note ? <p className="record-desc">{c.note}</p> : null}
+              {c.note ? (
+                <p className="record-desc">
+                  <TextWithAmounts text={c.note} />
+                </p>
+              ) : null}
             </>
           )}
           renderForm={(c, done) => <SalaryForm item={c} positions={loaded.data.positions} done={done} saved={reload} />}

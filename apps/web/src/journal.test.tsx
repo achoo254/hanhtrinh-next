@@ -2,8 +2,10 @@
 import { cleanup, fireEvent, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { byDataId, dashboardRoutes, EMPTY_SUMMARY, findDataId, mockApi, show } from './career-page-test-support';
+import { MONEY_VISIBLE_KEY } from './career/money-visibility';
 import { HomePage } from './pages/home-page';
 import { JournalPage } from './pages/records-pages';
+import { SalaryPage } from './pages/salary-page';
 
 const LONG = {
   id: 'long',
@@ -18,6 +20,7 @@ const journal = { 'GET /api/journal': () => ({ body: { items: [NOTE, LONG] } }) 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  window.sessionStorage.removeItem(MONEY_VISIBLE_KEY);
 });
 
 it('the timeline shows a moment as a title and an excerpt linking to the entry, and leaves the reference note out', async () => {
@@ -68,4 +71,52 @@ it('the form sends whether the entry shows on the timeline', async () => {
   fireEvent.click(box);
   fireEvent.click(byDataId('journal-form-save'));
   await waitFor(() => expect(saved).toHaveBeenCalledWith(expect.objectContaining({ showOnTimeline: true })));
+});
+
+const PAID = { ...NOTE, id: 'paid', content: 'Bonus of 32 tr agreed. In 2022: 327,4 tr / 296,5 tr, in 2023: 389,2 / 373,8', showOnTimeline: true };
+
+/** What a screen reader gets: the text without its aria-hidden parts. */
+const spoken = (element: HTMLElement): string => {
+  const copy = element.cloneNode(true) as HTMLElement;
+  for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+  return copy.textContent ?? '';
+};
+
+it('/journal hides the amounts in an entry until revealed, and its text box until focused', async () => {
+  mockApi({ 'GET /api/journal': () => ({ body: { items: [PAID] } }) });
+  show('/journal', <JournalPage />);
+  const text = await findDataId('journal-text');
+  expect(spoken(text)).toMatch(/^Bonus of \S.* agreed\. In 2022: /);
+  for (const digits of ['32', '327,4', '296,5', '389,2', '373,8']) expect(spoken(text)).not.toContain(digits);
+
+  fireEvent.click(byDataId('journal-edit'));
+  const box = await findDataId('journal-form-content');
+  expect(box.className).toContain('money-blur');
+  fireEvent.focus(box);
+  expect(box.className).not.toContain('money-blur');
+  fireEvent.click(byDataId('journal-form-cancel'));
+
+  fireEvent.click(byDataId('money-toggle'));
+  expect(spoken(await findDataId('journal-text'))).toBe(PAID.content);
+});
+
+it('the timeline hides them too, in the title and in the excerpt', async () => {
+  mockApi({ ...dashboardRoutes(EMPTY_SUMMARY), 'GET /api/journal': () => ({ body: { items: [PAID] } }) });
+  show('/', <HomePage />);
+  const moment = await findDataId('timeline-moment');
+  for (const digits of ['32 tr', '327,4', '389,2', '373,8']) expect(spoken(moment)).not.toContain(digits);
+  fireEvent.click(byDataId('money-toggle'));
+  expect(spoken(byDataId('timeline-moment'))).toContain('389,2 / 373,8');
+});
+
+it('/salary hides the amounts of a note', async () => {
+  const change = { id: 's1', effectiveOn: '2026-10-01', monthlySalary: 1000, reason: 'raise', note: 'P1 6 tr, 32 → 34 tr (+5,3%)', positionId: null, estimated: false, unreadable: false };
+  mockApi({ 'GET /api/salary-changes': () => ({ body: { items: [change] } }), 'GET /api/positions': () => ({ body: { items: [] } }) });
+  show('/salary', <SalaryPage />);
+  const note = (await findDataId('salary-item')).querySelector<HTMLElement>('.record-desc');
+  if (!note) throw new Error('no note');
+  expect(spoken(note)).not.toMatch(/6 tr|32|34/);
+  expect(spoken(note)).toContain('(+5,3%)');
+  fireEvent.click(byDataId('money-toggle'));
+  expect(spoken(note)).toBe(change.note);
 });

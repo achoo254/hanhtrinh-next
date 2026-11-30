@@ -8,6 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { useAccount } from '../account';
 import { useI18n } from '../i18n';
 import { formatMoney } from '../money';
+import { mentionsMoney, splitAmounts } from '../money-text';
 
 export const MONEY_VISIBLE_KEY = 'money-visible';
 
@@ -65,9 +66,31 @@ export function useMoneyVisibility(): MoneyVisibility {
   return value;
 }
 
+/** An amount while hidden: drawn blurred (so the layout does not jump) but read as "hidden". */
+function HiddenAmount({ text }: { readonly text: string }): ReactNode {
+  const { t } = useI18n();
+  return (
+    <span className="money money-hidden" data-id="money-hidden">
+      <span className="money-blur" aria-hidden="true">
+        {text}
+      </span>
+      <span className="shell-sr-only">{t('money.hidden')}</span>
+    </span>
+  );
+}
+
 /**
- * One amount in VND. `value` null: "—", or "unreadable" when the server could not decrypt it. Hidden: the digits are
- * drawn blurred (so the layout does not jump) but read as "hidden".
+ * Free text with its amounts hidden like `Money`, the words around them still readable. `context`: the whole text
+ * this one is a piece of, when it is (see money-text.ts).
+ */
+export function TextWithAmounts({ text, context = text }: { readonly text: string; readonly context?: string }): ReactNode {
+  const { visible } = useMoneyVisibility();
+  if (visible) return text;
+  return splitAmounts(text, mentionsMoney(context)).map((part, i) => (part.amount ? <HiddenAmount key={i} text={part.text} /> : part.text));
+}
+
+/**
+ * One amount in VND. `value` null: "—", or "unreadable" when the server could not decrypt it.
  */
 export function Money({ value, unreadable = false, short }: { readonly value: number | null; readonly unreadable?: boolean; readonly short?: string }): ReactNode {
   const { t } = useI18n();
@@ -83,14 +106,7 @@ export function Money({ value, unreadable = false, short }: { readonly value: nu
   }
   const text = short ?? `${formatMoney(value)} ₫`;
   if (visible) return <span className="money">{text}</span>;
-  return (
-    <span className="money money-hidden" data-id="money-hidden">
-      <span className="money-blur" aria-hidden="true">
-        {text}
-      </span>
-      <span className="shell-sr-only">{t('money.hidden')}</span>
-    </span>
-  );
+  return <HiddenAmount text={text} />;
 }
 
 /** The reveal/hide switch; its label says what a press does. */

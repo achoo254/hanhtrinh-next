@@ -11,7 +11,7 @@ import { ArtAction, ArtClip, ArtPicture, subjectArt, type ArtState } from '../ar
 import type { JournalEntry, Position } from '../career/career-types';
 import { formatDate } from '../career/format-date';
 import { journalAnchor, journalPreview } from '../career/journal-text';
-import { Money } from '../career/money-visibility';
+import { Money, TextWithAmounts } from '../career/money-visibility';
 import { useI18n } from '../i18n';
 import { PositionPeriod } from '../pages/positions-page';
 import type { TimelineYear } from './timeline-model';
@@ -117,9 +117,13 @@ function JournalMoment({ entry }: { readonly entry: JournalEntry }): ReactNode {
       </time>
       <div className="tl-moment-body">
         <Link className="tl-moment-title" to={`/journal#${journalAnchor(entry.id)}`}>
-          {title}
+          <TextWithAmounts text={title} context={entry.content} />
         </Link>
-        {excerpt === '' ? null : <p className="tl-moment-excerpt muted">{excerpt}</p>}
+        {excerpt === '' ? null : (
+          <p className="tl-moment-excerpt muted">
+            <TextWithAmounts text={excerpt} context={entry.content} />
+          </p>
+        )}
       </div>
     </li>
   );
