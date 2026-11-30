@@ -39,6 +39,12 @@ export function ownedRow(table: { readonly accountId: AnyPgColumn; readonly id: 
 }
 
 /**
+ * A row's id as ciphertexts are bound to it: the lowercase form the database gives back. A request may name the row
+ * in uppercase, which Postgres takes as the same uuid, and what is sealed for it must open when read.
+ */
+export const sealedRowId = (id: string): string => id.toLowerCase();
+
+/**
  * Most records one account may keep of one kind: far above a career's worth, low enough that a runaway client or a
  * script cannot fill the database. The journal, written often, gets more.
  */

@@ -2,6 +2,7 @@
  * Postgres errors a request can cause, told apart by SQLSTATE: drizzle wraps the driver's error (pg or PGlite) in its
  * own, so the code is looked for along the `cause` chain.
  */
+import { DrizzleQueryError } from 'drizzle-orm';
 import { HttpError } from './http-error';
 
 export interface PostgresErrorInfo {
@@ -44,6 +45,22 @@ export function postgresError(error: unknown): PostgresErrorInfo | null {
     current = 'cause' in current ? current.cause : undefined;
   }
   return null;
+}
+
+/**
+ * What a log may say of an error. Drizzle's message holds the query with every parameter, so a person's own text, and
+ * Postgres's may quote a value: of a database error only the SQLSTATE (or the driver's code, e.g. ECONNREFUSED) and
+ * the constraint are kept.
+ */
+export function errorForLog(error: unknown): string {
+  const info = postgresError(error);
+  if (info) return `database error ${info.code}${info.constraint === undefined ? '' : ` (${info.constraint})`}`;
+  if (error instanceof DrizzleQueryError) {
+    const cause: unknown = error.cause;
+    const code = typeof cause === 'object' && cause !== null && 'code' in cause && typeof cause.code === 'string' ? cause.code : 'unknown';
+    return `database error ${code}`;
+  }
+  return error instanceof Error ? error.message : String(error);
 }
 
 /** Whether a database error is a unique-constraint violation (Postgres 23505), wrapped by drizzle or not. */

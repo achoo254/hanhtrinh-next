@@ -7,10 +7,10 @@
  * logged with table, column, row and key id, never the value.
  */
 import { isSealedText, sealedTextKeyId, TextCipherError, type TextField } from '@hanhtrinh/crypto';
-import type { CareerContext } from './career-context';
+import { sealedRowId, type CareerContext } from './career-context';
 
-export const journalContentField = (id: string): TextField => ({ table: 'journal_entries', column: 'content', row: id });
-export const salaryNoteField = (id: string): TextField => ({ table: 'salary_changes', column: 'note', row: id });
+export const journalContentField = (id: string): TextField => ({ table: 'journal_entries', column: 'content', row: sealedRowId(id) });
+export const salaryNoteField = (id: string): TextField => ({ table: 'salary_changes', column: 'note', row: sealedRowId(id) });
 
 /** The text of a stored value, or `unreadable` when it is sealed and does not open. */
 export type OpenedText = { readonly text: string } | 'unreadable';

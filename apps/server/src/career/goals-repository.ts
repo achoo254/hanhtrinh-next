@@ -17,7 +17,7 @@ import { randomUUID } from 'node:crypto';
 import { goalCarryOvers, goals, milestones, positions, skills } from '@hanhtrinh/db';
 import { and, asc, eq, getTableColumns } from 'drizzle-orm';
 import { HttpError } from '../http-error';
-import { ensureRoomFor, ownedRow, RECORD_CAP, type CareerContext } from './career-context';
+import { ensureRoomFor, ownedRow, RECORD_CAP, sealedRowId, type CareerContext } from './career-context';
 import { canCarryOver, computeGoalProgress, saigonToday, type GoalProgressData } from './goal-progress';
 import {
   GOAL_CRITERION_FIELDS,
@@ -74,7 +74,7 @@ export function asMilestone(row: Omit<typeof milestones.$inferSelect, 'accountId
   return { id, goalId, title, dueOn, status: status as MilestoneStatus, note, createdAt, updatedAt };
 }
 
-const thresholdField = (id: string) => ({ table: 'goals', column: 'income_threshold', row: id });
+const thresholdField = (id: string) => ({ table: 'goals', column: 'income_threshold', row: sealedRowId(id) });
 
 /** Whether `id` is one of the account's goals. */
 export async function ownsGoal({ db, accountId }: CareerContext, id: string): Promise<boolean> {

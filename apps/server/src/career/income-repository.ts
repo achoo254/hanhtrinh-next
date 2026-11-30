@@ -11,7 +11,7 @@ import { ciphertextKeyId, MoneyCipherError, type MoneyField } from '@hanhtrinh/c
 import { incomeYears, salaryChanges } from '@hanhtrinh/db';
 import { and, asc, eq } from 'drizzle-orm';
 import { HttpError } from '../http-error';
-import { ensureRoomFor, ownedRow, RECORD_CAP, type CareerCollection, type CareerContext } from './career-context';
+import { ensureRoomFor, ownedRow, RECORD_CAP, sealedRowId, type CareerCollection, type CareerContext } from './career-context';
 import { ownsPosition } from './positions-repository';
 import { openText, salaryNoteField } from './private-text';
 import type { IncomeYearUpsert, SalaryChangeCreate, SalaryChangePatch } from './schemas';
@@ -56,7 +56,7 @@ export interface SalaryChange extends MaybeUnreadable {
 }
 
 const incomeField = (key: IncomeAmountKey, year: number): MoneyField => ({ table: 'income_years', column: INCOME_AMOUNTS[key], row: String(year) });
-const salaryField = (id: string): MoneyField => ({ table: 'salary_changes', column: 'monthly_salary', row: id });
+const salaryField = (id: string): MoneyField => ({ table: 'salary_changes', column: 'monthly_salary', row: sealedRowId(id) });
 
 type IncomeRow = typeof incomeYears.$inferSelect;
 type SalaryRow = typeof salaryChanges.$inferSelect;
