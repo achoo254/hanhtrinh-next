@@ -99,6 +99,13 @@
       "when": 1795950617254,
       "tag": "0013_skill-translations",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796004239119,
+      "tag": "0014_journal-show-on-timeline",
+      "breakpoints": true
     }
   ]
 }

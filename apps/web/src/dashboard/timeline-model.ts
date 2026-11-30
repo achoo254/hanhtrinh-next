@@ -5,7 +5,7 @@
 import type { CareerSummary, JournalEntry, Position, Skill } from '../career/career-types';
 import { yearOf } from '../career/format-date';
 
-/** Journal lines shown per year: the latest few. */
+/** Journal entries shown per year: the latest few kept on the timeline. */
 export const JOURNAL_LINES_PER_YEAR = 3;
 
 export interface TimelineYear {
@@ -17,6 +17,8 @@ export interface TimelineYear {
   readonly continuing: readonly Position[];
   readonly skills: readonly Skill[];
   readonly journal: readonly JournalEntry[];
+  /** Entries of the year kept on the timeline but past JOURNAL_LINES_PER_YEAR. */
+  readonly journalMore: number;
   /** Net target of a future year. */
   readonly targetNet: number | null;
   readonly unreadable: boolean;
@@ -37,7 +39,7 @@ export function buildTimeline(
   };
   for (const position of data.positions) at(yearOf(position.startDate)).positions.push(position);
   for (const skill of data.skills) if (skill.startedYear !== null) at(skill.startedYear).skills.push(skill);
-  for (const entry of data.journal) at(yearOf(entry.happenedOn)).journal.push(entry);
+  for (const entry of data.journal) if (entry.showOnTimeline) at(yearOf(entry.happenedOn)).journal.push(entry);
 
   // Fill the years in between, up to the last year a job was held (never past this year).
   const pastYears = [...years.keys()].filter((y) => y <= currentYear);
@@ -60,6 +62,7 @@ export function buildTimeline(
       continuing: year > currentYear ? [] : heldFromEarlier(year),
       skills: entry.skills,
       journal: [...entry.journal].sort((a, b) => b.happenedOn.localeCompare(a.happenedOn)).slice(0, JOURNAL_LINES_PER_YEAR),
+      journalMore: Math.max(0, entry.journal.length - JOURNAL_LINES_PER_YEAR),
       targetNet: null,
       unreadable: false,
     }));
@@ -69,7 +72,7 @@ export function buildTimeline(
   for (const p of futureTargets) {
     const existing = merged.get(p.year);
     merged.set(p.year, {
-      ...(existing ?? { year: p.year, positions: [], continuing: [], skills: [], journal: [] }),
+      ...(existing ?? { year: p.year, positions: [], continuing: [], skills: [], journal: [], journalMore: 0 }),
       future: true,
       targetNet: p.target.net,
       unreadable: p.unreadable,

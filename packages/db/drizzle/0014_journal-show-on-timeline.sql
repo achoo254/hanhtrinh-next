@@ -1,0 +1,1 @@
+ALTER TABLE "journal_entries" ADD COLUMN "show_on_timeline" boolean DEFAULT true NOT NULL;

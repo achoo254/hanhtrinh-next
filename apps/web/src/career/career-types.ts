@@ -122,6 +122,8 @@ export interface JournalEntry {
   readonly happenedOn: string;
   readonly content: string;
   readonly tags: readonly string[];
+  /** False for a reference note: in the journal only, not on the timeline. */
+  readonly showOnTimeline: boolean;
 }
 
 export interface IncomeAmounts {
@@ -288,6 +290,7 @@ export function readJournalEntry(value: unknown): JournalEntry {
     happenedOn: str(o, 'happenedOn'),
     content: str(o, 'content'),
     tags: Array.isArray(tags) ? tags.filter((tag): tag is string => typeof tag === 'string') : [],
+    showOnTimeline: bool(o, 'showOnTimeline'),
   };
 }
 

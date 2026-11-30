@@ -156,6 +156,7 @@ const addJournalEntry = defineTool({
   description:
     'Writes down a small thing worth remembering at work: praise, a finished task, a lesson, a hard conversation (nhật ký). ' +
     `happenedOn is the day it happened; tags (up to 20) help find it later. ${DATE_RULES} ` +
+    'The timeline shows the first sentence as the title, so put what happened there. For a reference note (source data, an archived copy, a to-do list) send showOnTimeline: false: it stays in the journal only. In a long text, "## " headings and "- " lists are drawn as such. ' +
     'Write it the way the person said it, in their language. Example: {"happenedOn":"2025-11-20","content":"Sếp khen bản thiết kế API mới","tags":["praise","api"]}.',
   scope: 'read_write',
   annotations: WRITES,

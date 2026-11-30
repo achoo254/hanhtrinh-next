@@ -104,6 +104,7 @@ export interface JournalInput {
   readonly happenedOn?: string;
   readonly content?: string;
   readonly tags?: readonly string[];
+  readonly showOnTimeline?: boolean;
 }
 
 /** List, create, change and delete of a collection addressed by id. */

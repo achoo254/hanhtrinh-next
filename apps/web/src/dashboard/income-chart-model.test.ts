@@ -83,7 +83,11 @@ describe('timeline years', () => {
           { id: 'p2', company: 'B', title: 'Lead', startDate: '2022-02-01', endDate: null, description: null, industry: null, leaveReason: null, estimated: false, translations: null, achievements: [] },
         ],
         skills: [{ id: 's1', name: 'Go', startedYear: 2020, level: 3, translations: null }],
-        journal: ['2022-01-01', '2022-05-01', '2022-03-01', '2022-09-01'].map((d, i) => ({ id: `j${i}`, happenedOn: d, content: d, tags: [] })),
+        journal: [
+          ...['2022-01-01', '2022-05-01', '2022-03-01', '2022-09-01'].map((d, i) => ({ id: `j${i}`, happenedOn: d, content: d, tags: [], showOnTimeline: true })),
+          // Reference notes: neither pushes a moment out, nor adds a year.
+          ...['2022-12-01', '2010-01-01'].map((d) => ({ id: d, happenedOn: d, content: d, tags: [], showOnTimeline: false })),
+        ],
         summary: { ...summary, incomeSeries: [...summary.incomeSeries, { year: 2027, estimated: false, unreadable: false, actual: amounts(null), target: amounts(900_000_000) }] },
       },
       2024,
@@ -100,6 +104,8 @@ describe('timeline years', () => {
     ]);
     const byYear = (year: number) => years.find((y) => y.year === year);
     expect(byYear(2022)?.journal.map((j) => j.happenedOn)).toEqual(['2022-09-01', '2022-05-01', '2022-03-01']);
+    expect(byYear(2022)?.journalMore).toBe(1);
+    expect(byYear(2010)).toBeUndefined();
     expect(byYear(2027)?.targetNet).toBe(900_000_000);
     // A job begun earlier and still held shows as continuing; the year it begins it is a new job instead.
     expect(byYear(2021)?.continuing.map((p) => p.id)).toEqual(['p1']);

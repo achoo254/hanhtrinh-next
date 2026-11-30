@@ -186,6 +186,7 @@ const journalFields = z.strictObject({
   happenedOn: isoDate,
   content: requiredText(5000),
   tags: journalTags,
+  showOnTimeline: z.boolean(),
 });
 export const JournalCreate = journalFields.partial().required({ happenedOn: true, content: true });
 export const JournalPatch = journalFields.partial();

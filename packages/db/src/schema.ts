@@ -241,6 +241,8 @@ export const journalEntries = pgTable(
     happenedOn: date('happened_on', { mode: 'string' }).notNull(),
     content: text('content').notNull(),
     tags: text('tags').array().notNull().default([]),
+    /** Off for reference notes: they stay in the journal, not among the year's moments on the timeline. */
+    showOnTimeline: boolean('show_on_timeline').notNull().default(true),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

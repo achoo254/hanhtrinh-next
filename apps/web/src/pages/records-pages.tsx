@@ -10,10 +10,11 @@ import { SKILL_TRANSLATED_FIELDS } from '../career/translations';
 import { useLoader } from '../career/use-loader';
 import { CareerPage, LoadState } from '../components/career-page';
 import { EditableList } from '../components/editable-list';
-import { FormActions, SelectField, TextAreaField, TextField } from '../components/form-fields';
+import { CheckboxField, FormActions, SelectField, TextAreaField, TextField } from '../components/form-fields';
 import { TranslationFields, translationFieldNames, useTranslationDraft } from '../components/translation-fields';
 import { useFormSubmit, useFormValues } from '../components/use-form-submit';
 import { useI18n, type MessageKey } from '../i18n';
+import { JournalEntryView } from './journal-entry-view';
 
 const levelName = (level: number): MessageKey => `skills.level.${SKILL_LEVELS.find((l) => l === level) ?? 1}`;
 
@@ -150,8 +151,9 @@ function JournalForm({ item, done, saved }: { readonly item: JournalEntry | null
     happenedOn: item?.happenedOn ?? todayIso(),
     content: item?.content ?? '',
     tags: item?.tags.join(', ') ?? '',
+    showOnTimeline: item?.showOnTimeline ?? true,
   }));
-  const { busy, formError, fieldErrors, submit } = useFormSubmit(['happenedOn', 'content', 'tags']);
+  const { busy, formError, fieldErrors, submit } = useFormSubmit(['happenedOn', 'content', 'tags', 'showOnTimeline']);
   const onSubmit = async (): Promise<void> => {
     const errors: Record<string, string> = {};
     if (v.happenedOn === '') errors.happenedOn = t('common.required');
@@ -159,7 +161,7 @@ function JournalForm({ item, done, saved }: { readonly item: JournalEntry | null
     if (v.content.trim() === '') errors.content = t('common.required');
     const tags = parseTags(v.tags);
     if (tags.length > 20 || tags.some((tag) => tag.length > 40)) errors.tags = t('error.fieldInvalid');
-    const body = { happenedOn: v.happenedOn, content: v.content.trim(), tags };
+    const body = { happenedOn: v.happenedOn, content: v.content.trim(), tags, showOnTimeline: v.showOnTimeline };
     const ok = await submit(errors, async () => {
       if (item) await journalApi.update(item.id, body);
       else await journalApi.create(body);
@@ -176,6 +178,14 @@ function JournalForm({ item, done, saved }: { readonly item: JournalEntry | null
         <TextField form={form} name="tags" label={t('journal.tags')} hint={t('journal.tagsHint')} value={v.tags} onChange={set('tags')} error={fieldErrors.tags} />
       </div>
       <TextAreaField form={form} name="content" label={t('journal.content')} value={v.content} onChange={set('content')} required maxLength={5000} rows={4} error={fieldErrors.content} />
+      <CheckboxField
+        form={form}
+        name="showOnTimeline"
+        label={t('journal.showOnTimeline')}
+        hint={t('journal.showOnTimelineHint')}
+        checked={v.showOnTimeline}
+        onChange={set('showOnTimeline')}
+      />
       <FormActions form={form} busy={busy} error={formError} onCancel={done} />
     </FormShell>
   );
@@ -194,21 +204,7 @@ export function JournalPage(): ReactNode {
           labelOf={(j) => formatDate(j.happenedOn, locale)}
           addLabel={t('journal.add')}
           emptyText={t('journal.empty')}
-          renderItem={(j) => (
-            <>
-              <p className="record-meta">{formatDate(j.happenedOn, locale)}</p>
-              <p className="record-desc journal-content">{j.content}</p>
-              {j.tags.length > 0 ? (
-                <ul className="tags" aria-label={t('journal.tags')}>
-                  {j.tags.map((tag) => (
-                    <li key={tag} className="badge badge-muted">
-                      {tag}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </>
-          )}
+          renderItem={(j) => <JournalEntryView entry={j} />}
           renderForm={(j, done) => <JournalForm item={j} done={done} saved={reload} />}
           onDelete={async (j) => {
             await journalApi.remove(j.id);

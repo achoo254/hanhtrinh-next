@@ -71,7 +71,7 @@ const updateJournalEntry = defineTool({
   name: 'update_journal_entry',
   title: 'Change a journal entry',
   description:
-    'Changes a journal entry by its id (from list_records or search_history): happenedOn, content, tags (the whole list: it replaces the tags recorded). ' +
+    'Changes a journal entry by its id (from list_records or search_history): happenedOn, content, tags (the whole list: it replaces the tags recorded), showOnTimeline (false keeps a reference note in the journal and off the timeline). ' +
     `Only the fields given change. ${DATE_RULES} ${ASK_FIRST}`,
   scope: 'read_write',
   annotations: SETS,

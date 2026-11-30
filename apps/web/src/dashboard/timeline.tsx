@@ -1,14 +1,16 @@
 /**
  * The journey under the dashboard: a vertical line of years, each job a card with its picture, role, company,
- * period and achievements, then the skills begun and a few journal lines of that year. Future years with an income
+ * period and achievements, then the skills begun and a few journal moments of that year, each a title
+ * and at most two lines that open the full entry on /journal. Future years with an income
  * target come last, faded. A job or a past year shows its AI-painted picture once drawn (art/art-slot.tsx), the
  * default landscape until then; a year's recap clip plays under its picture.
  */
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ArtAction, ArtClip, ArtPicture, subjectArt, type ArtState } from '../art/art-slot';
-import type { Position } from '../career/career-types';
+import type { JournalEntry, Position } from '../career/career-types';
 import { formatDate } from '../career/format-date';
+import { journalAnchor, journalPreview } from '../career/journal-text';
 import { Money } from '../career/money-visibility';
 import { useI18n } from '../i18n';
 import { PositionPeriod } from '../pages/positions-page';
@@ -105,8 +107,26 @@ function YearRecap({ entry, art }: { readonly entry: TimelineYear; readonly art:
   );
 }
 
+function JournalMoment({ entry }: { readonly entry: JournalEntry }): ReactNode {
+  const { locale } = useI18n();
+  const { title, excerpt } = journalPreview(entry.content);
+  return (
+    <li className="tl-moment" data-id="timeline-moment">
+      <time className="tl-moment-date muted" dateTime={entry.happenedOn}>
+        {formatDate(entry.happenedOn, locale)}
+      </time>
+      <div className="tl-moment-body">
+        <Link className="tl-moment-title" to={`/journal#${journalAnchor(entry.id)}`}>
+          {title}
+        </Link>
+        {excerpt === '' ? null : <p className="tl-moment-excerpt muted">{excerpt}</p>}
+      </div>
+    </li>
+  );
+}
+
 function YearBlock({ entry, art }: { readonly entry: TimelineYear; readonly art: ArtState | null }): ReactNode {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   return (
     <li className={entry.future ? 'tl-year tl-future' : 'tl-year'} data-id={`timeline-year-${entry.year}`}>
       <h3 className="tl-year-label">
@@ -129,13 +149,19 @@ function YearBlock({ entry, art }: { readonly entry: TimelineYear; readonly art:
           </p>
         ) : null}
         {entry.journal.length > 0 ? (
-          <ul className="tl-journal" aria-label={t('timeline.journal')} data-id="timeline-journal">
-            {entry.journal.map((j) => (
-              <li key={j.id}>
-                <span className="muted">{formatDate(j.happenedOn, locale)}</span> {j.content}
-              </li>
-            ))}
-          </ul>
+          <section className="shell-card tl-journal" aria-label={`${t('timeline.journal')} ${entry.year}`} data-id="timeline-journal">
+            <h4 className="record-label tl-journal-title">{t('timeline.journal')}</h4>
+            <ul className="tl-moments">
+              {entry.journal.map((j) => (
+                <JournalMoment key={j.id} entry={j} />
+              ))}
+            </ul>
+            {entry.journalMore > 0 ? (
+              <Link className="tl-journal-more" to="/journal" data-id="timeline-journal-more">
+                {t('timeline.journalMore', { count: entry.journalMore })}
+              </Link>
+            ) : null}
+          </section>
         ) : null}
         {art && !entry.future ? <YearRecap entry={entry} art={art} /> : null}
         {entry.future && (entry.targetNet !== null || entry.unreadable) ? (

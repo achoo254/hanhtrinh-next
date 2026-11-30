@@ -126,8 +126,12 @@ describe('records', () => {
     expect(cert.body).toMatchObject({ name: 'CKA', issuer: 'CNCF', issuedOn: '2024-02-02' });
 
     const entry = await apiRequest(app, cookie, 'POST', '/api/journal', { happenedOn: '2024-04-04', content: 'Shipped v2', tags: ['ship', 'ship', ' team '] });
-    expect(entry.body).toMatchObject({ content: 'Shipped v2', tags: ['ship', 'team'] });
+    expect(entry.body).toMatchObject({ content: 'Shipped v2', tags: ['ship', 'team'], showOnTimeline: true });
     const entryId = (entry.body as { id: string }).id;
+    expect((await apiRequest(app, cookie, 'PATCH', `/api/journal/${entryId}`, { showOnTimeline: false })).body).toMatchObject({ content: 'Shipped v2', showOnTimeline: false });
+    const note = await apiRequest(app, cookie, 'POST', '/api/journal', { happenedOn: '2024-04-05', content: 'Sources', showOnTimeline: false });
+    expect(note.body).toMatchObject({ showOnTimeline: false });
+    expect((await apiRequest(app, cookie, 'DELETE', `/api/journal/${(note.body as { id: string }).id}`)).status).toBe(204);
     expect((await apiRequest(app, cookie, 'GET', '/api/journal')).body).toMatchObject({ items: [{ id: entryId }] });
 
     for (const path of [`/api/skills/${skillId}`, `/api/certifications/${(cert.body as { id: string }).id}`, `/api/journal/${entryId}`]) {

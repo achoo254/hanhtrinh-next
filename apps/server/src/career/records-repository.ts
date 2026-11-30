@@ -127,7 +127,15 @@ export const journalRepository: CareerCollection<JournalCreate, JournalPatch, Jo
     const now = new Date();
     const [row] = await ctx.db
       .insert(journalEntries)
-      .values({ accountId: ctx.accountId, happenedOn: input.happenedOn, content: input.content, tags: input.tags ?? [], createdAt: now, updatedAt: now })
+      .values({
+        accountId: ctx.accountId,
+        happenedOn: input.happenedOn,
+        content: input.content,
+        tags: input.tags ?? [],
+        showOnTimeline: input.showOnTimeline ?? true,
+        createdAt: now,
+        updatedAt: now,
+      })
       .returning(journalColumns);
     if (!row) throw new Error('journal insert returned no row');
     return row;

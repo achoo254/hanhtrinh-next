@@ -83,7 +83,8 @@ describe('changing records', () => {
     const certId = idOf((await mcp.ok(tokens.alice, 'add_certification', { name: 'CKA', issuer: 'CNCF' })).certification);
     expect((await mcp.ok(tokens.alice, 'update_certification', { id: certId, issuedOn: '2024-05-01', issuer: null })).certification).toMatchObject({ name: 'CKA', issuer: null, issuedOn: '2024-05-01' });
     const entryId = idOf((await mcp.ok(tokens.alice, 'add_journal_entry', { happenedOn: '2025-01-02', content: 'Demo ok', tags: ['demo'] })).journalEntry);
-    expect((await mcp.ok(tokens.alice, 'update_journal_entry', { id: entryId, tags: ['demo', 'praise'] })).journalEntry).toMatchObject({ content: 'Demo ok', tags: ['demo', 'praise'] });
+    expect((await mcp.ok(tokens.alice, 'update_journal_entry', { id: entryId, tags: ['demo', 'praise'] })).journalEntry).toMatchObject({ content: 'Demo ok', tags: ['demo', 'praise'], showOnTimeline: true });
+    expect((await mcp.ok(tokens.alice, 'update_journal_entry', { id: entryId, showOnTimeline: false })).journalEntry).toMatchObject({ content: 'Demo ok', showOnTimeline: false });
 
     expect((await mcp.fail(tokens.bob, 'update_certification', { id: certId, name: 'Taken' })).code).toBe('not_found');
     expect((await mcp.fail(tokens.bob, 'update_journal_entry', { id: entryId, content: 'Taken' })).code).toBe('not_found');
