@@ -5,6 +5,8 @@ import '@fontsource/be-vietnam-pro/800.css';
 // The shared tokens and shell (header, footer, cards, light and dark), then the app's own colours and rules.
 import '@achoo254/app-shell/tokens.css';
 import '@achoo254/app-shell/app-shell.css';
+// The coffee card of the guest home (@achoo254/support-card), before the app's rules that place it.
+import '@achoo254/support-card/support-card.css';
 import './styles/tokens.css';
 import './styles/app.css';
 import './styles/career.css';

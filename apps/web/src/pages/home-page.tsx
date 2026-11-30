@@ -1,4 +1,5 @@
 import { FeatureList, Hero, SignInCard } from '@achoo254/app-shell';
+import { SupportCard } from '@achoo254/support-card';
 import type { ReactNode } from 'react';
 import { signInUrl } from '../api';
 import { useAccount } from '../account';
@@ -22,7 +23,7 @@ function Features(): ReactNode {
 
 /**
  * Home. Signed in: the dashboard ("Chào <name>", income chart, this year, the journey). Signed out: the welcome with the sign-in card beside it
- * (only when sign-in is configured on this server). Nothing while the first /api/me runs, so it never flashes.
+ * (only when sign-in is configured on this server), then the ecosystem's quiet coffee card, never shown to the signed-in. Nothing while the first /api/me runs, so it never flashes.
  */
 export function HomePage(): ReactNode {
   const { t, locale } = useI18n();
@@ -42,6 +43,7 @@ export function HomePage(): ReactNode {
         }
       />
       <Features />
+      <SupportCard app="hanhtrinh" locale={locale} className="home-support" />
     </>
   );
 }

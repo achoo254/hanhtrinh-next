@@ -94,6 +94,10 @@ describe('signed out', () => {
     expect(document.querySelector('[data-id=hero]')?.textContent).toContain('Kho trí nhớ sự nghiệp của bạn');
     expect(document.querySelectorAll('[data-id^=feature-]')).toHaveLength(3);
     expect(document.querySelector('[data-id=public-sign-in]')?.getAttribute('href')).toBe('/login');
+    // The ecosystem's coffee card, at the end of the guest home, in the page's language.
+    expect(screen.getByRole('link', { name: 'Mời ly cà phê' }).getAttribute('href')).toBe(
+      'https://hoandat.com/ung-ho?utm_source=hanhtrinh&utm_medium=support_card&lang=vi',
+    );
   });
 
   it('has the shared header and footer: language and light/dark switches, hoandat.com, privacy and terms', async () => {
@@ -173,6 +177,8 @@ describe('signed in', () => {
     const menu = await accountMenu();
     expect(document.querySelector('[data-id=public-sign-in]')).toBeNull();
     expect(document.querySelector('[data-id=sign-in-card]')).toBeNull();
+    // The coffee card stays on the guest home, never on the dashboard.
+    expect(document.querySelector('.sn-support-card')).toBeNull();
     expect(menu.querySelector('.shell-account-name')?.textContent).toBe('Lan Anh');
     expect(menu.querySelector('img.shell-avatar')?.getAttribute('referrerpolicy')).toBe('no-referrer');
   });

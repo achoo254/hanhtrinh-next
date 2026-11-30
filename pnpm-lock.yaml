@@ -102,6 +102,9 @@ importers:
       '@achoo254/brand':
         specifier: github:achoo254/shared-next#v0.12.0&path:/packages/brand
         version: https://codeload.github.com/achoo254/shared-next/tar.gz/d944a38cb37dfb3556979a9d66db03635a294d8b#path:/packages/brand
+      '@achoo254/support-card':
+        specifier: github:achoo254/shared-next#v0.25.0&path:/packages/support-card
+        version: https://codeload.github.com/achoo254/shared-next/tar.gz/701070babd77177078ddf882d377942133fe4390#path:/packages/support-card(@achoo254/brand@https://codeload.github.com/achoo254/shared-next/tar.gz/d944a38cb37dfb3556979a9d66db03635a294d8b#path:/packages/brand)(react@19.3.1)
       '@fontsource/be-vietnam-pro':
         specifier: ^5.3.0
         version: 5.3.0
@@ -176,6 +179,17 @@ packages:
     version: 0.3.0
     engines: {node: '>=22.12'}
     hasBin: true
+
+  '@achoo254/support-card@https://codeload.github.com/achoo254/shared-next/tar.gz/701070babd77177078ddf882d377942133fe4390#path:/packages/support-card':
+    resolution: {gitHosted: true, path: /packages/support-card, tarball: https://codeload.github.com/achoo254/shared-next/tar.gz/701070babd77177078ddf882d377942133fe4390}
+    version: 0.1.0
+    engines: {node: '>=22.12'}
+    peerDependencies:
+      '@achoo254/brand': '>=0.3.0 <1'
+      react: ^19.0.0
+    peerDependenciesMeta:
+      react:
+        optional: true
 
   '@asamuzakjp/css-color@4.1.2':
     resolution: {integrity: sha512-NfBUvBaYgKIuq6E/RBLY1m0IohzNHAYyaJGuTK79Z23uNwmz2jl1mPsC5ZxCCxylinKhT1Amn5oNTlx1wN8cQg==}
@@ -2831,6 +2845,12 @@ snapshots:
   '@achoo254/brand@https://codeload.github.com/achoo254/shared-next/tar.gz/d944a38cb37dfb3556979a9d66db03635a294d8b#path:/packages/brand':
     dependencies:
       ajv: 8.20.0
+
+  '@achoo254/support-card@https://codeload.github.com/achoo254/shared-next/tar.gz/701070babd77177078ddf882d377942133fe4390#path:/packages/support-card(@achoo254/brand@https://codeload.github.com/achoo254/shared-next/tar.gz/d944a38cb37dfb3556979a9d66db03635a294d8b#path:/packages/brand)(react@19.3.1)':
+    dependencies:
+      '@achoo254/brand': https://codeload.github.com/achoo254/shared-next/tar.gz/d944a38cb37dfb3556979a9d66db03635a294d8b#path:/packages/brand
+    optionalDependencies:
+      react: 19.3.1
 
   '@asamuzakjp/css-color@4.1.2':
     dependencies:

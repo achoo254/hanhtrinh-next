@@ -19,6 +19,11 @@ a {
 	gap: var(--space-6);
 }
 
+/* The coffee card (@achoo254/support-card) at the end of the guest home: as far from the footer as the features are from it. */
+.home-support {
+	margin-block-end: var(--space-7);
+}
+
 /* Sign-in came back failed or unavailable. */
 .notice {
 	margin: 0;
