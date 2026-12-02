@@ -19,12 +19,13 @@ const getProfileSummary = defineTool({
   title: 'Career overview',
   description:
     'Everything needed to talk about the person\'s career, in one call: profile (with headlineTranslations and bioTranslations, the English and Chinese versions of headline and bio, null when none), jobs (newest first, each with its industry, its projects and achievements and its id; jobs, projects and achievements carry translations, the English and Chinese versions of title and description, null when none), ' +
-    'income per year (actual and target, whole VND; estimated marks rough numbers), monthly salary steps, skills (each with translations: the English and Chinese versions of its name, null when none), and how many certifications and journal entries there are. ' +
+    'the years with income recorded and the monthly salary steps (ids, dates, reasons), skills (each with translations: the English and Chinese versions of its name, null when none), and how many certifications and journal entries there are. ' +
+    'No amounts by default (amountsHidden: true): pass include_income: true only when the person asks about their pay, to get income per year (actual and target, whole VND; estimated marks rough numbers) and the monthly salary of each step. ' +
     'Call it first in a conversation, and to find the ids other tools take. An amount the server could not read is null.',
   scope: 'read',
   annotations: READ_ONLY,
-  input: z.strictObject({}),
-  async run({ career }) {
+  input: z.strictObject({ include_income: z.boolean().optional().describe('Add the amounts: income per year and monthly salary (whole VND). Only when the person asks about their pay.') }),
+  async run({ career }, { include_income: includeIncome = false }) {
     const [profile, positions, summary, skills, [certificationTotal], [journalTotal]] = await Promise.all([
       getOrCreateProfile(career),
       positionsRepository.list(career),
@@ -36,11 +37,16 @@ const getProfileSummary = defineTool({
     return {
       profile,
       positions,
-      incomeSeries: summary.incomeSeries,
-      salarySteps: summary.salarySteps,
+      ...(includeIncome
+        ? { incomeSeries: summary.incomeSeries, salarySteps: summary.salarySteps, currency: 'VND' }
+        : {
+            // Without the person asking about pay, no amount reaches the AI: the steps keep what other tools need.
+            incomeSeries: summary.incomeSeries.map(({ year, estimated }) => ({ year, estimated })),
+            salarySteps: summary.salarySteps.map(({ id, effectiveOn, reason, positionId, estimated }) => ({ id, effectiveOn, reason, positionId, estimated })),
+            amountsHidden: true,
+          }),
       skills,
       counts: { positions: positions.length, skills: skills.length, certifications: certificationTotal?.n ?? 0, journalEntries: journalTotal?.n ?? 0 },
-      currency: 'VND',
     };
   },
 });

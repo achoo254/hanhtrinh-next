@@ -234,7 +234,14 @@ describe('writing and reading back', () => {
       positions: [{ id: positionId, achievements: [{ title: 'Cut infra cost 30%' }] }],
       skills: [{ name: 'TypeScript', level: 4 }],
       counts: { positions: 1, skills: 1, certifications: 1, journalEntries: 1 },
+      salarySteps: [{ effectiveOn: '2019-07-01', reason: 'joined', positionId }],
+      amountsHidden: true,
+    });
+    // No amount reaches the AI unless it asks for them.
+    expect(JSON.stringify(summary)).not.toContain('20000000');
+    expect(await okTool(tokens.aliceRead, 'get_profile_summary', { include_income: true })).toMatchObject({
       salarySteps: [{ monthlySalary: 20_000_000 }],
+      currency: 'VND',
     });
 
     expect(await okTool(tokens.aliceRead, 'search_history', { query: 'luong son' })).toMatchObject({ total: 1, results: [{ kind: 'position', id: positionId }] });
