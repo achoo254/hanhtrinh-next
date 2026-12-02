@@ -9,6 +9,7 @@ import { listGoals } from '../career/goals-repository';
 import { listIncomeYears, salaryChangesRepository } from '../career/income-repository';
 import { certificationsRepository, journalRepository } from '../career/records-repository';
 import type { CareerContext } from '../career/career-context';
+import { goalForCaller, requireMoney } from './money-access';
 import { defineTool, READ_ONLY, type McpTool } from './tool-kit';
 
 const LIST_LIMIT_MAX = 200;
@@ -39,9 +40,12 @@ const listRecords = defineTool({
     limit: z.number().int().min(1).max(LIST_LIMIT_MAX).optional(),
     offset: z.number().int().min(0).optional(),
   }),
-  async run({ career }, { kind, limit = LIST_LIMIT_DEFAULT, offset = 0 }) {
-    const items = await READERS[kind](career);
-    const money = kind === 'salary_changes' || kind === 'income_years' || kind === 'goals';
+  async run(ctx, { kind, limit = LIST_LIMIT_DEFAULT, offset = 0 }) {
+    // Salary changes and income years are amounts; goals show without the amounts of income goals instead.
+    if (kind === 'salary_changes' || kind === 'income_years') requireMoney(ctx);
+    const items: readonly object[] =
+      kind === 'goals' ? (await listGoals(ctx.career)).map((goal) => goalForCaller(goal, ctx.money)) : await READERS[kind](ctx.career);
+    const money = kind === 'salary_changes' || kind === 'income_years' || (kind === 'goals' && ctx.money);
     return { kind, total: items.length, offset, items: items.slice(offset, offset + limit), ...(money ? { currency: 'VND' } : {}) };
   },
 });

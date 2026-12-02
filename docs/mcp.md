@@ -22,8 +22,9 @@ Rồi trong Claude Code cứ kể: "năm 2025 net 600 triệu", "so sánh 2024 v
 | | |
 |---|---|
 | Dạng | `ht_` + 43 ký tự base64url (256 bit ngẫu nhiên) |
-| Lưu | bảng `personal_tokens`: sha256 của token, 4 ký tự cuối, tên, quyền, `created_at`, `last_used_at`, `revoked_at`; không bao giờ lưu hay log token |
-| Quyền | `read` (chỉ đọc) hoặc `read_write` (đọc và ghi) |
+| Lưu | bảng `personal_tokens`: sha256 của token, 4 ký tự cuối, tên, quyền, `can_read_money`, `expires_at`, `created_at`, `last_used_at`, `revoked_at`; không bao giờ lưu hay log token |
+| Quyền | `read` (chỉ đọc) hoặc `read_write` (đọc và ghi), cộng thêm [quyền tiền](#quyền-tiền) khi tick "Cho xem và sửa số tiền" (mặc định tắt) |
+| Hạn | 30, 90 (mặc định) hoặc 365 ngày, hoặc không hết hạn; quá hạn thì `/mcp` trả 401 như token không có, và token không còn trong danh sách. Token tạo trước khi có hạn không hết hạn và không có quyền tiền |
 | Giới hạn | tối đa 20 token còn hiệu lực mỗi tài khoản (409 `too-many-tokens`); `last_used_at` cập nhật tối đa mỗi phút một lần |
 | Thu hồi | có hiệu lực ngay, không mở lại được; tài khoản bị xoá thì token đi theo (cascade) |
 
@@ -31,8 +32,8 @@ API cho trang web (cần phiên đăng nhập, cùng origin, `Cache-Control: no-
 
 | Route | Việc |
 |---|---|
-| `GET /api/tokens` | `{items}`: token còn hiệu lực, mới nhất trước (`id`, `name`, `scope`, `last4`, `createdAt`, `lastUsedAt`) |
-| `POST /api/tokens` | `{name (1–60 ký tự), scope}` → 201 `{token, info}`; `token` chỉ có trong câu trả lời này |
+| `GET /api/tokens` | `{items}`: token còn hiệu lực, mới nhất trước (`id`, `name`, `scope`, `money`, `last4`, `createdAt`, `lastUsedAt`, `expiresAt`) |
+| `POST /api/tokens` | `{name (1–60 ký tự), scope, money? (mặc định false), lifetimeDays? (30, 90 mặc định, 365 hoặc null = không hết hạn)}` → 201 `{token, info}`; `token` chỉ có trong câu trả lời này |
 | `DELETE /api/tokens/:id` | 204; token không có, đã thu hồi hay của người khác → 404 |
 
 Tối đa 30 lần tạo/thu hồi mỗi phút mỗi tài khoản (429 `too-many-writes`).
@@ -76,7 +77,7 @@ tunnel, Chat MCP, Localman MCP, kb MCP); trong tunelo nhóm tool này tên `hanh
 | Tài nguyên (`aud` của token) | `${PUBLIC_URL}/mcp`, production `https://hanhtrinh.hoandat.com/mcp` |
 | Metadata (RFC 9728) | `GET /.well-known/oauth-protected-resource/mcp` (và `/.well-known/oauth-protected-resource`), công khai, CORS `*`: `resource`, `authorization_servers` (= `AUTH_ISSUER`), `scopes_supported`, `bearer_methods_supported: ["header"]` |
 | Máy chủ uỷ quyền | `AUTH_ISSUER` (auth-next) |
-| Scope | `ht:read` = quyền `read`; `ht:write` (có hay không kèm `ht:read`) = quyền `read_write` |
+| Scope | `ht:read` = quyền `read`; `ht:write` (có hay không kèm `ht:read`) = quyền `read_write`; `ht:money` thêm [quyền tiền](#quyền-tiền) (Tunelo chỉ xin khi chủ máy chạy `tunelo config hanhtrinh money`) |
 
 Token phải là JWT ES256 `typ: at+jwt`, chữ ký khớp JWKS của IdP (lấy qua discovery, cùng bộ khoá với thông báo xoá
 tài khoản), `iss` = `AUTH_ISSUER`, `aud` chứa tài nguyên, chưa hết hạn, có `sub`. Bearer bắt đầu bằng `ht_` luôn đi
@@ -89,6 +90,24 @@ tự tạo tài khoản.
 
 Không cần biến env mới: tài nguyên suy từ `PUBLIC_URL`, issuer từ `AUTH_ISSUER`. Máy đã `tunelo login` trước khi
 auth-next có tài nguyên này phải `tunelo login` lại để token mang `ht:*`.
+
+## Quyền tiền
+
+Số tiền (thu nhập từng năm, lương, ngưỡng của mục tiêu thu nhập) qua MCP cần quyền tiền, ngoài `read` hay `read_write`:
+token cá nhân có tick "Cho xem và sửa số tiền", hoặc access token IdP mang `ht:money` (`apps/server/src/mcp/money-access.ts`).
+Thiếu quyền thì:
+
+- tool lỗi `money_scope_required` (message nói cách bật): `get_profile_summary` và `get_assessment_context` với `include_income: true`,
+  `compare_income_years`, `list_records` loại `income_years` và `salary_changes`, `set_income_year`, `add_salary_change`,
+  `update_salary_change`, `delete_salary_change`, `delete_income_year`, `upsert_goal` khi đặt `kind: "income"`, `incomeField` hay `incomeThreshold`;
+- `get_plan_progress`, `list_records` loại `goals`, `get_assessment_context`, `upsert_goal`, `carry_over_goal` trả mục tiêu thu nhập
+  không có `incomeThreshold` và `progress` (tiến độ là thu nhập chia ngưỡng nên cũng lộ thu nhập), kèm `amountsHidden: true`;
+  `achieved` và `canCarryOver` cố ý giữ (chỉ nói đã đạt hay chưa, không lộ số);
+- `upsert_goal` đổi `kind` của mục tiêu thu nhập, và `delete_goal` của mục tiêu thu nhập, cũng lỗi `money_scope_required` (cả hai xoá ngưỡng tiền).
+
+Số tiền người dùng tự gõ vào chữ (tiêu đề, mô tả, nhật ký) không bị lọc; mô tả `upsert_goal` dặn AI để số tiền trong
+`incomeThreshold`, không ghi vào tiêu đề. Metadata `/.well-known/oauth-protected-resource/mcp` cố ý không quảng bá `ht:money`:
+client MCP chung không xin được nó, chỉ Tunelo xin khi chủ máy bật.
 
 ## Tool
 

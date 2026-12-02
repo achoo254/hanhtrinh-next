@@ -2,7 +2,9 @@
  * The web page's management of personal tokens (session, same origin, `Cache-Control: no-store`):
  *
  *   GET    /api/tokens        { items: TokenInfo[] }, the live tokens, latest first
- *   POST   /api/tokens        { name, scope } → 201 { token, info }; the token itself is in no other answer
+ *   POST   /api/tokens        { name, scope, money?, lifetimeDays? } → 201 { token, info }; the token itself is in no other
+ *                             answer. money (default false) lets it see and change amounts; lifetimeDays is 30, 90
+ *                             (default) or 365, or null for a token that never expires.
  *   DELETE /api/tokens/:id    204, revoked; 404 when the account has no such live token
  *
  * Errors: 400 `invalid-input` (with `field`) or `invalid-json`, 401 `sign-in-required`, 409 `too-many-tokens` (with
@@ -16,7 +18,7 @@ import { accountOf, requireAccount } from '../auth/auth-routes';
 import { parseBody } from '../career/career-routes';
 import type { ServerConfig } from '../config';
 import { HttpError } from '../http-error';
-import { createToken, listTokens, revokeToken, TOKEN_SCOPES } from './personal-tokens';
+import { createToken, listTokens, revokeToken, TOKEN_LIFETIMES_DAYS, TOKEN_SCOPES } from './personal-tokens';
 
 export const TOKENS_PATH = '/api/tokens';
 /** Token changes one account may make per minute. */
@@ -25,6 +27,8 @@ const TOKEN_WRITES_PER_MINUTE = 30;
 export const TokenCreate = z.strictObject({
   name: z.string().trim().min(1).max(60),
   scope: z.enum(TOKEN_SCOPES),
+  money: z.boolean().optional(),
+  lifetimeDays: z.literal(TOKEN_LIFETIMES_DAYS).nullable().optional(),
 });
 
 const parseJson = express.json({ limit: '4kb' });

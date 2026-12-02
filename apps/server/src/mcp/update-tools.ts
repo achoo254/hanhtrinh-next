@@ -8,6 +8,7 @@ import { salaryChangesRepository } from '../career/income-repository';
 import { changeAchievement } from '../career/positions-repository';
 import { certificationsRepository, journalRepository } from '../career/records-repository';
 import { AchievementPatch, CertificationPatch, JournalPatch, SalaryChangePatch } from '../career/schemas';
+import { requireMoney } from './money-access';
 import { CV_ITEM_RULES, DATE_RULES, defineTool, MONEY_RULES, SETS, ToolError, translationRules, type McpTool } from './tool-kit';
 
 const recordId = z.uuid();
@@ -23,7 +24,8 @@ const updateSalaryChange = defineTool({
   scope: 'read_write',
   annotations: SETS,
   input: SalaryChangePatch.extend({ id: recordId.describe('The salary change to change.') }),
-  async run({ career }, { id, ...patch }) {
+  async run({ career, money }, { id, ...patch }) {
+    requireMoney({ money });
     const salaryChange = await salaryChangesRepository.update(career, id, patch);
     if (!salaryChange) throw notFound('salary change', 'get_profile_summary (salarySteps)');
     return { salaryChange };

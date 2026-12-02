@@ -144,9 +144,22 @@ describe('IdP access tokens', () => {
     expect(res.headers['www-authenticate']).toContain('error="insufficient_scope"');
   });
 
+  it('without ht:money a token neither reads nor writes amounts', async () => {
+    const token = tokenFor('alice-sub', 'ht:read ht:write');
+    for (const [name, args] of [
+      ['compare_income_years', { yearA: 2024, yearB: 2024 }],
+      ['set_income_year', { year: 2035, netActual: 1 }],
+    ] as const) {
+      const refused = await callTool(token, name, args);
+      expect(refused.isError, name).toBe(true);
+      expect(JSON.stringify(refused.content)).toContain('money_scope_required');
+    }
+    expect((await apiRequest(app, alice.cookie, 'GET', '/api/income-years/2035')).status).toBe(404);
+  });
+
   it('a valid token reads the account its IdP account signs in to on the web', async () => {
     expect((await apiRequest(app, alice.cookie, 'PUT', '/api/income-years/2024', { netActual: 450_000_000 })).status).toBe(200);
-    const token = tokenFor('alice-sub', 'ht:read');
+    const token = tokenFor('alice-sub', 'ht:read ht:money');
     expect((await rpc(token, 'ping')).body).toMatchObject({ result: {} });
     const compared = await callTool(token, 'compare_income_years', { yearA: 2024, yearB: 2024 });
     expect(compared.isError, JSON.stringify(compared.content)).toBe(false);
@@ -161,7 +174,7 @@ describe('IdP access tokens', () => {
   });
 
   it('an ht:write token writes, with or without ht:read', async () => {
-    for (const [scope, year] of [['ht:write', 2032], ['ht:read ht:write', 2033]] as const) {
+    for (const [scope, year] of [['ht:write ht:money', 2032], ['ht:read ht:write ht:money', 2033]] as const) {
       const set = await callTool(tokenFor('alice-sub', scope), 'set_income_year', { year, netActual: 7 });
       expect(set.isError, `${scope}: ${JSON.stringify(set.content)}`).toBe(false);
       expect((await apiRequest(app, alice.cookie, 'GET', `/api/income-years/${year}`)).body).toMatchObject({ netActual: 7 });
@@ -183,7 +196,7 @@ describe('IdP access tokens', () => {
 
 describe('personal tokens beside IdP tokens', () => {
   it('still read and write; an unknown one is 401 invalid_token', async () => {
-    const { token } = await createToken(app.handle.db, alice.accountId, { name: 'laptop', scope: 'read_write' }, new Date());
+    const { token } = await createToken(app.handle.db, alice.accountId, { name: 'laptop', scope: 'read_write', money: true }, new Date());
     const set = await callTool(token, 'set_income_year', { year: 2034, netActual: 9 });
     expect(set.isError, JSON.stringify(set.content)).toBe(false);
     const read = await callTool(token, 'compare_income_years', { yearA: 2034, yearB: 2034 });

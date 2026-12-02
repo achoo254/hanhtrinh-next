@@ -7,14 +7,21 @@ import { brand } from '../brand';
 
 export const TOKEN_SCOPES = ['read_write', 'read'] as const;
 export type TokenScope = (typeof TOKEN_SCOPES)[number];
+/** How long a new token lives, as the form offers it: days, or never. The server's default is 90. */
+export const TOKEN_LIFETIMES = ['90', '30', '365', 'never'] as const;
+export type TokenLifetime = (typeof TOKEN_LIFETIMES)[number];
 
 export interface TokenInfo {
   readonly id: string;
   readonly name: string;
   readonly scope: TokenScope;
+  /** May see and change amounts (income, salary, income goals). */
+  readonly money: boolean;
   readonly last4: string;
   readonly createdAt: string;
   readonly lastUsedAt: string | null;
+  /** Null: never expires. */
+  readonly expiresAt: string | null;
 }
 
 export interface CreatedToken {
@@ -43,7 +50,9 @@ export function readToken(value: unknown): TokenInfo {
   const o = record(value, 'token');
   const scope = TOKEN_SCOPES.find((s) => s === o.scope) ?? malformed('scope');
   const lastUsedAt = o.lastUsedAt === null ? null : str(o, 'lastUsedAt');
-  return { id: str(o, 'id'), name: str(o, 'name'), scope, last4: str(o, 'last4'), createdAt: str(o, 'createdAt'), lastUsedAt };
+  const expiresAt = o.expiresAt === null ? null : str(o, 'expiresAt');
+  const money = typeof o.money === 'boolean' ? o.money : malformed('money');
+  return { id: str(o, 'id'), name: str(o, 'name'), scope, money, last4: str(o, 'last4'), createdAt: str(o, 'createdAt'), lastUsedAt, expiresAt };
 }
 
 export async function listTokens(): Promise<TokenInfo[]> {
@@ -51,8 +60,15 @@ export async function listTokens(): Promise<TokenInfo[]> {
   return Array.isArray(items) ? items.map(readToken) : malformed('items');
 }
 
-export async function createToken(input: { readonly name: string; readonly scope: TokenScope }): Promise<CreatedToken> {
-  const o = record(await call('/api/tokens', jsonInit('POST', input)), 'created');
+export async function createToken(input: {
+  readonly name: string;
+  readonly scope: TokenScope;
+  readonly money: boolean;
+  readonly lifetime: TokenLifetime;
+}): Promise<CreatedToken> {
+  const { lifetime, ...rest } = input;
+  const body = { ...rest, lifetimeDays: lifetime === 'never' ? null : Number(lifetime) };
+  const o = record(await call('/api/tokens', jsonInit('POST', body)), 'created');
   return { token: str(o, 'token'), info: readToken(o.info) };
 }
 

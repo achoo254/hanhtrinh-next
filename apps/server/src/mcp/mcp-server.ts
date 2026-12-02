@@ -70,7 +70,7 @@ Start with get_profile_summary: it shows what is recorded and the ids other tool
 When the person tells their story (an old CV, a LinkedIn profile, a long message), split it into records and write each with the matching tool; say briefly what you recorded.
 Everything the web does can be done here: add, change and delete every kind of record, goals and milestones, act on assessment recommendations, reminders, the portrait. Ask before overwriting a value they recorded earlier. The delete_* tools (and delete_portrait) delete for good, with no undo: always name what will be deleted and get the person's yes first.
 Money is whole VND as integers ("600 triệu" = 600000000). Mark rough numbers or dates with estimated: true.
-Income and salary are private: read them (get_profile_summary with include_income, compare_income_years, list_records of income or salary) only when the person asks about their pay, and show them only to the person in this conversation.
+Income and salary are private: read them (get_profile_summary with include_income, compare_income_years, list_records of income or salary) only when the person asks about their pay, and show them only to the person in this conversation. Amounts also need the token's money permission: without it those tools answer money_scope_required, whose message says how to turn it on.
 Not available here, on purpose: making or revoking personal tokens, deleting the account, uploading a portrait (all on the web).`;
 
 export type JsonRpcId = string | number;

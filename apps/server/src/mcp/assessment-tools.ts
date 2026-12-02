@@ -9,23 +9,19 @@ import { z } from 'zod';
 import { getAssessment, listAssessments, listRecommendations, saveAssessment } from '../assessments/assessment-repository';
 import { AssessmentInput } from '../assessments/assessment-schemas';
 import { saigonToday } from '../career/goal-progress';
-import { listGoals, type Goal } from '../career/goals-repository';
+import { listGoals } from '../career/goals-repository';
 import { listIncomeYears } from '../career/income-repository';
 import { positionsRepository } from '../career/positions-repository';
 import { getOrCreateProfile } from '../career/profile-repository';
 import { skillsRepository } from '../career/records-repository';
 import { HttpError } from '../http-error';
+import { goalForCaller, requireMoney } from './money-access';
 import { APP_NAME, defineTool, READ_ONLY, ToolError, WRITES, type McpPrompt, type McpTool, type ToolContext } from './tool-kit';
 
 /** Past recommendations listed in the context: enough to see what was done or dismissed, and why. */
 const PAST_RECOMMENDATIONS = 60;
 
 /** A goal without its money: the income threshold stays out unless the person asked to compare pay. */
-function goalWithoutMoney(goal: Goal): Omit<Goal, 'incomeThreshold'> {
-  const { incomeThreshold: _incomeThreshold, ...rest } = goal;
-  return rest;
-}
-
 const getAssessmentContext = defineTool({
   name: 'get_assessment_context',
   title: 'Context for a skill assessment',
@@ -36,7 +32,8 @@ const getAssessmentContext = defineTool({
   scope: 'read',
   annotations: READ_ONLY,
   input: z.strictObject({ include_income: z.boolean().optional().describe('Add income per year (whole VND).') }),
-  async run({ career }, { include_income: includeIncome = false }) {
+  async run({ career, money }, { include_income: includeIncome = false }) {
+    if (includeIncome) requireMoney({ money });
     const now = new Date();
     const [profile, positions, skills, certs, goals, heads, past] = await Promise.all([
       getOrCreateProfile(career),
@@ -58,7 +55,7 @@ const getAssessmentContext = defineTool({
       positions,
       skills,
       certifications: certs,
-      goals: includeIncome ? goals : goals.map(goalWithoutMoney),
+      goals: goals.map((goal) => goalForCaller(goal, includeIncome)),
       latestAssessment: latest,
       assessmentHistory: heads.map(({ id, createdAt, role, domains }) => ({ id, createdAt, role, domains: domains.map(({ name, level }) => ({ name, level })) })),
       pastRecommendations: past.slice(0, PAST_RECOMMENDATIONS).map(({ title, kind, status, dismissReason, updatedAt }) => ({ title, kind, status, dismissReason, updatedAt })),

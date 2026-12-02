@@ -10,6 +10,7 @@ import { planProgress } from '../career/goals-plan';
 import { carryOverGoal, createGoal, getGoal, updateGoal } from '../career/goals-repository';
 import { CarryOverInput, GoalCreate, GoalPatch, MILESTONE_STATUSES, MilestoneCreate, MilestonePatch } from '../career/goals-schemas';
 import { HttpError } from '../http-error';
+import { goalForCaller, planForCaller, requireMoney } from './money-access';
 import { DATE_RULES, defineTool, MONEY_RULES, parseArguments, READ_ONLY, SETS, ToolError, WRITES, type McpTool } from './tool-kit';
 
 const recordId = z.uuid();
@@ -27,8 +28,8 @@ const getPlanProgress = defineTool({
   scope: 'read',
   annotations: READ_ONLY,
   input: z.strictObject({}),
-  async run({ career }) {
-    return { ...(await planProgress(career)), currency: 'VND' };
+  async run({ career, money }) {
+    return { ...planForCaller(await planProgress(career), money), ...(money ? { currency: 'VND' } : {}) };
   },
 });
 
@@ -41,15 +42,19 @@ const upsertGoal = defineTool({
     'kind "income" → incomeField ("net" or "gross") and incomeThreshold (yearly amount to reach); ' +
     'kind "position" → positionTitle (reached when a job with this title is recorded); ' +
     'kind "skill" → skillName and skillLevel 1–5; kind "other" → measured by its milestones done. ' +
-    `${MONEY_RULES} milestones (optional, up to ${MILESTONES_PER_CALL}) adds steps to the goal: title and dueOn each. ${DATE_RULES} ` +
-    'Example: {"horizon":3,"targetYear":2028,"title":"Net 1 tỷ một năm","kind":"income","incomeField":"net","incomeThreshold":1000000000,"milestones":[{"title":"Lên Senior","dueOn":"2026-12-31"}]}.',
+    `${MONEY_RULES} Keep amounts out of title, description and milestones: incomeThreshold holds the amount, and only a token allowed to see amounts reads it. ` +
+    `milestones (optional, up to ${MILESTONES_PER_CALL}) adds steps to the goal: title and dueOn each. ${DATE_RULES} ` +
+    'Example: {"horizon":3,"targetYear":2028,"title":"Thu nhập mục tiêu 2028","kind":"income","incomeField":"net","incomeThreshold":1000000000,"milestones":[{"title":"Lên Senior","dueOn":"2026-12-31"}]}.',
   scope: 'read_write',
   annotations: WRITES,
   input: GoalPatch.extend({
     id: recordId.optional().describe('The goal to change; omit to add a new one.'),
     milestones: z.array(MilestoneCreate).max(MILESTONES_PER_CALL).optional().describe('Steps to add to the goal.'),
   }),
-  async run({ career }, { id, milestones = [], ...fields }) {
+  async run({ career, money }, { id, milestones = [], ...fields }) {
+    // Setting an income goal's amount is a change of amounts, and so is turning an income goal into another kind (its amount goes).
+    if (fields.kind === 'income' || fields.incomeThreshold !== undefined || fields.incomeField !== undefined) requireMoney({ money });
+    if (id !== undefined && fields.kind !== undefined && (await getGoal(career, id))?.kind === 'income') requireMoney({ money });
     let goalId: string;
     if (id === undefined) {
       goalId = (await createGoal(career, parseArguments(GoalCreate, fields))).id;
@@ -60,7 +65,7 @@ const upsertGoal = defineTool({
     }
     for (const milestone of milestones) await createMilestone(career, goalId, milestone);
     const goal = await getGoal(career, goalId);
-    return { goal, action: id === undefined ? 'created' : 'updated' };
+    return { goal: goal && goalForCaller(goal, money), action: id === undefined ? 'created' : 'updated' };
   },
 });
 
@@ -120,11 +125,11 @@ const carryOverGoalTool = defineTool({
   scope: 'read_write',
   annotations: WRITES,
   input: CarryOverInput.extend({ id: recordId.describe('The goal to carry over.') }),
-  async run({ career }, { id, ...input }) {
+  async run({ career, money }, { id, ...input }) {
     try {
       const goal = await carryOverGoal(career, id, input);
       if (!goal) throw goalNotFound();
-      return { goal };
+      return { goal: goalForCaller(goal, money) };
     } catch (error) {
       if (error instanceof HttpError && error.code === 'goal-achieved') throw new ToolError('goal_achieved', 'This goal is already achieved: nothing to carry over.');
       if (error instanceof HttpError && error.code === 'goal-not-due') throw new ToolError('goal_not_due', "This goal's target year is still ahead: it can be carried over only in its target year or later.");

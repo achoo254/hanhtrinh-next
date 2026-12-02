@@ -32,6 +32,7 @@ import type { CareerCiphers } from '../career/career-context';
 import type { ServerConfig } from '../config';
 import { tokenScopeOf, verifyIdpAccessToken } from './idp-access-token';
 import { answer, jsonRpcRequestOf, RPC, rpcError } from './mcp-server';
+import { IDP_MONEY_SCOPE } from './money-access';
 import { resolveToken, TOKEN_PREFIX, type TokenScope } from './personal-tokens';
 import { MCP_PATH, mcpResourceOf, refuse, registerMetadataRoutes } from './resource-metadata';
 import type { ToolContext } from './tool-kit';
@@ -47,6 +48,8 @@ interface Caller {
   /** The rate limit's key: one personal token, or one IdP account. */
   readonly rateKey: string;
   readonly scope: TokenScope;
+  /** May see and change amounts (money-access.ts). */
+  readonly money: boolean;
   /** The account's id; null for an IdP account that never signed in here. Looked up only when a method needs it. */
   readonly accountId: () => Promise<string | null>;
 }
@@ -71,7 +74,7 @@ export function mcpRoutes(config: ServerConfig, db: Db, ciphers: CareerCiphers, 
   async function personalCaller(presented: string): Promise<Caller | null> {
     const holder = await resolveToken(db, presented, new Date(now()));
     if (!holder) return null;
-    return { rateKey: `pt:${holder.tokenId}`, scope: holder.scope, accountId: () => Promise.resolve(holder.accountId) };
+    return { rateKey: `pt:${holder.tokenId}`, scope: holder.scope, money: holder.money, accountId: () => Promise.resolve(holder.accountId) };
   }
 
   const authenticate = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -113,7 +116,7 @@ export function mcpRoutes(config: ServerConfig, db: Db, ciphers: CareerCiphers, 
       return;
     }
     let accountId: Promise<string | null> | undefined;
-    callers.set(res, { rateKey: `idp:${subject}`, scope, accountId: () => (accountId ??= existingAccountForSub(db, subject)) });
+    callers.set(res, { rateKey: `idp:${subject}`, scope, money: scopes.has(IDP_MONEY_SCOPE), accountId: () => (accountId ??= existingAccountForSub(db, subject)) });
     next();
   };
 
@@ -165,7 +168,7 @@ export function mcpRoutes(config: ServerConfig, db: Db, ciphers: CareerCiphers, 
     const context = async (): Promise<ToolContext | null> => {
       const accountId = await caller.accountId();
       if (accountId === null) return null;
-      return { career: { db, ...ciphers, accountId }, art: artContextFor(config, db, artFiles, secrets, accountId), publicUrl: config.publicUrl, scope: caller.scope };
+      return { career: { db, ...ciphers, accountId }, art: artContextFor(config, db, artFiles, secrets, accountId), publicUrl: config.publicUrl, scope: caller.scope, money: caller.money };
     };
     res.json(await answer({ ...request, id }, caller.scope, context));
   });

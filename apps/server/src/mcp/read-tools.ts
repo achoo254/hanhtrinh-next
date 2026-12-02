@@ -12,6 +12,7 @@ import { positionsRepository } from '../career/positions-repository';
 import { getOrCreateProfile } from '../career/profile-repository';
 import { journalRepository, skillsRepository } from '../career/records-repository';
 import { careerYear } from '../career/schemas';
+import { requireMoney } from './money-access';
 import { defineTool, READ_ONLY, type McpTool } from './tool-kit';
 
 const getProfileSummary = defineTool({
@@ -25,7 +26,9 @@ const getProfileSummary = defineTool({
   scope: 'read',
   annotations: READ_ONLY,
   input: z.strictObject({ include_income: z.boolean().optional().describe('Add the amounts: income per year and monthly salary (whole VND). Only when the person asks about their pay.') }),
-  async run({ career }, { include_income: includeIncome = false }) {
+  async run(ctx, { include_income: includeIncome = false }) {
+    const { career } = ctx;
+    if (includeIncome) requireMoney(ctx);
     const [profile, positions, summary, skills, [certificationTotal], [journalTotal]] = await Promise.all([
       getOrCreateProfile(career),
       positionsRepository.list(career),
@@ -83,7 +86,9 @@ const compareIncomeYears = defineTool({
   scope: 'read',
   annotations: READ_ONLY,
   input: z.strictObject({ yearA: careerYear, yearB: careerYear }),
-  async run({ career }, { yearA, yearB }) {
+  async run(ctx, { yearA, yearB }) {
+    requireMoney(ctx);
+    const { career } = ctx;
     const [a, b] = await Promise.all([getIncomeYear(career, yearA), getIncomeYear(career, yearB)]);
     const missingYears = [a ? null : yearA, b ? null : yearB].filter((year): year is number => year !== null);
     return { currency: 'VND', yearA: a, yearB: b, changes: a && b ? incomeChanges(a, b) : {}, missingYears };

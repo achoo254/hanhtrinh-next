@@ -23,6 +23,8 @@ export interface ToolContext {
   /** Where people open the app (no trailing slash), for links a tool hands out. */
   readonly publicUrl: string;
   readonly scope: TokenScope;
+  /** May see and change amounts (money-access.ts). */
+  readonly money: boolean;
 }
 
 /** A failure the model can read and act on: `{error: {code, message}}` in a tool result marked `isError`. */

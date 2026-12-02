@@ -46,7 +46,7 @@ export function mcpTestClient(app: TestApp): McpTestClient {
 
   return {
     async token(accountId, scope) {
-      return (await createToken(app.handle.db, accountId, { name: scope, scope }, new Date())).token;
+      return (await createToken(app.handle.db, accountId, { name: scope, scope, money: true }, new Date())).token;
     },
     async ok(token, name, args = {}) {
       const answer = await result(token, name, args);

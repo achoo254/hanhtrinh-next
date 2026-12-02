@@ -21,7 +21,7 @@ beforeAll(async () => {
   app = await startTestApp();
   alice = await app.signIn('alice');
   bob = await app.signIn('bob');
-  aliceToken = (await createToken(app.handle.db, alice.accountId, { name: 'w', scope: 'read_write' }, new Date())).token;
+  aliceToken = (await createToken(app.handle.db, alice.accountId, { name: 'w', scope: 'read_write', money: true }, new Date())).token;
   bobToken = (await createToken(app.handle.db, bob.accountId, { name: 'w', scope: 'read_write' }, new Date())).token;
   const post = async (cookie: string, url: string, body: object): Promise<string> => {
     const res = await apiRequest(app, cookie, 'POST', url, body);
@@ -80,6 +80,12 @@ describe('the context for the AI', () => {
     const withIncome = await tool(aliceToken, 'get_assessment_context', { include_income: true });
     expect(withIncome.text).toContain('987654321');
     expect(withIncome.text).toContain('1234567890');
+
+    // A token without the money permission is refused the amounts.
+    const noMoney = (await createToken(app.handle.db, alice.accountId, { name: 'no-money', scope: 'read' }, new Date())).token;
+    const refused = await tool(noMoney, 'get_assessment_context', { include_income: true });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain('money_scope_required');
   });
 });
 

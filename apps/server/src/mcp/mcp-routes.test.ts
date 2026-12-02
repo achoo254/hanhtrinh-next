@@ -19,7 +19,7 @@ let bob: { accountId: string; cookie: string };
 const tokens = { aliceWrite: '', aliceRead: '', bobWrite: '' };
 
 async function tokenFor(accountId: string, scope: TokenScope): Promise<string> {
-  return (await createToken(app.handle.db, accountId, { name: scope, scope }, new Date())).token;
+  return (await createToken(app.handle.db, accountId, { name: scope, scope, money: true }, new Date())).token;
 }
 
 beforeAll(async () => {

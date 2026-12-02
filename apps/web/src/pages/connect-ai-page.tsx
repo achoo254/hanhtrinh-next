@@ -9,8 +9,19 @@ import { errorMessage } from '../career/api-error-message';
 import { useLoader } from '../career/use-loader';
 import { CareerPage, LoadState } from '../components/career-page';
 import { CopyButton } from '../components/copy-button';
-import { FormActions, SelectField, TextField } from '../components/form-fields';
-import { createToken, listTokens, mcpAddCommand, revokeToken, TOKEN_SCOPES, type CreatedToken, type TokenInfo, type TokenScope } from '../connect/tokens-api';
+import { CheckboxField, FormActions, SelectField, TextField } from '../components/form-fields';
+import {
+  createToken,
+  listTokens,
+  mcpAddCommand,
+  revokeToken,
+  TOKEN_LIFETIMES,
+  TOKEN_SCOPES,
+  type CreatedToken,
+  type TokenInfo,
+  type TokenLifetime,
+  type TokenScope,
+} from '../connect/tokens-api';
 import { useI18n, type Locale, type Translate } from '../i18n';
 import '../styles/connect-ai.css';
 
@@ -71,6 +82,9 @@ function CreateTokenForm({ onCreated }: { readonly onCreated: (created: CreatedT
   const form = 'token-form';
   const [name, setName] = useState('');
   const [scope, setScope] = useState<TokenScope>('read_write');
+  // Amounts are private: a token sees them only when ticked here.
+  const [money, setMoney] = useState(false);
+  const [lifetime, setLifetime] = useState<TokenLifetime>('90');
   const [nameError, setNameError] = useState<string | undefined>(undefined);
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -82,7 +96,7 @@ function CreateTokenForm({ onCreated }: { readonly onCreated: (created: CreatedT
     if (trimmed === '') return;
     setBusy(true);
     try {
-      const created = await createToken({ name: trimmed, scope });
+      const created = await createToken({ name: trimmed, scope, money, lifetime });
       setName('');
       onCreated(created);
     } catch (error) {
@@ -118,6 +132,17 @@ function CreateTokenForm({ onCreated }: { readonly onCreated: (created: CreatedT
           required
           options={TOKEN_SCOPES.map((value) => ({ value, label: t(`connectAi.scope.${value}`) }))}
         />
+        <SelectField
+          form={form}
+          name="lifetime"
+          label={t('connectAi.lifetime')}
+          hint={t('connectAi.lifetimeHint')}
+          value={lifetime}
+          onChange={(value) => setLifetime(TOKEN_LIFETIMES.find((l) => l === value) ?? '90')}
+          required
+          options={TOKEN_LIFETIMES.map((value) => ({ value, label: t(`connectAi.lifetime.${value}`) }))}
+        />
+        <CheckboxField form={form} name="money" label={t('connectAi.money')} hint={t('connectAi.moneyHint')} checked={money} onChange={setMoney} />
       </div>
       <FormActions form={form} busy={busy} error={formError} saveLabel={t('connectAi.create.submit')} />
     </form>
@@ -149,10 +174,21 @@ function TokenItem({ token, onRevoked }: { readonly token: TokenInfo; readonly o
         <div className="record-body">
           <p className="record-title">
             {token.name} <span className={token.scope === 'read' ? 'badge badge-muted' : 'badge'}>{t(`connectAi.scope.${token.scope}`)}</span>
+            {token.money ? (
+              <>
+                {' '}
+                <span className="badge" data-id="token-money">
+                  {t('connectAi.list.money')}
+                </span>
+              </>
+            ) : null}
           </p>
           <p className="record-meta">
             <span data-id="token-ending">{t('connectAi.list.ending', { last4: token.last4 })}</span>
             <span>{t('connectAi.list.created', { date: formatMoment(token.createdAt, locale) })}</span>
+            <span data-id="token-expires">
+              {token.expiresAt === null ? t('connectAi.list.neverExpires') : t('connectAi.list.expires', { date: formatMoment(token.expiresAt, locale) })}
+            </span>
             <span data-id="token-last-used">
               {token.lastUsedAt === null ? t('connectAi.list.neverUsed') : t('connectAi.list.lastUsed', { date: formatMoment(token.lastUsedAt, locale) })}
             </span>

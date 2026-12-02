@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 const TOKEN = `ht_${'a'.repeat(39)}WXYZ`;
-const INFO = { id: '11111111-1111-4111-8111-111111111111', name: 'Laptop', scope: 'read_write', last4: 'WXYZ', createdAt: '2026-11-28T10:00:00.000Z', lastUsedAt: null };
+const INFO = { id: '11111111-1111-4111-8111-111111111111', name: 'Laptop', scope: 'read_write', last4: 'WXYZ', createdAt: '2026-11-28T10:00:00.000Z', lastUsedAt: null, money: false, expiresAt: '2027-02-26T10:00:00.000Z' };
 
 describe('the command', () => {
   it('adds this site’s /mcp to Claude Code under the server name of the web host', () => {
@@ -45,7 +45,7 @@ describe('connect AI page', () => {
     fireEvent.change(byDataId('token-form-name'), { target: { value: ' Laptop ' } });
     fireEvent.click(byDataId('token-form-save'));
     await findDataId('token-created');
-    expect(posted).toEqual([{ name: 'Laptop', scope: 'read_write' }]);
+    expect(posted).toEqual([{ name: 'Laptop', scope: 'read_write', money: false, lifetimeDays: 90 }]);
     expect(byDataId('token-value').textContent).toBe(TOKEN);
     expect(byDataId('token-command').textContent).toBe(mcpAddCommand(window.location.origin, TOKEN));
 

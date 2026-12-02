@@ -394,6 +394,10 @@ export const personalTokens = pgTable(
     name: text('name').notNull(),
     /** One of TOKEN_SCOPES. */
     scope: text('scope').notNull(),
+    /** May see and change amounts (income, salary, income goals); only when the person ticked it. */
+    canReadMoney: boolean('can_read_money').notNull().default(false),
+    /** Stops working from then on; null never expires (tokens made before expiry existed, or chosen so). */
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
     /** Hex sha256 of the whole token: a database leak hands out no live token. */
     tokenHash: text('token_hash').notNull().unique(),
     last4: text('last4').notNull(),

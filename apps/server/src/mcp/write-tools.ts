@@ -21,6 +21,7 @@ import {
   SkillCreate,
   SkillPatch,
 } from '../career/schemas';
+import { requireMoney } from './money-access';
 import { CV_ITEM_RULES, DATE_RULES, defineTool, MONEY_RULES, parseArguments, SETS, ToolError, translationRules, WRITES, type McpTool } from './tool-kit';
 
 const recordId = z.uuid();
@@ -81,7 +82,8 @@ const setIncomeYear = defineTool({
   scope: 'read_write',
   annotations: SETS,
   input: IncomeYearUpsert.extend({ year: careerYear }),
-  async run({ career }, { year, ...amounts }) {
+  async run({ career, money }, { year, ...amounts }) {
+    requireMoney({ money });
     return { incomeYear: await upsertIncomeYear(career, year, amounts) };
   },
 });
@@ -96,7 +98,8 @@ const addSalaryChange = defineTool({
   scope: 'read_write',
   annotations: WRITES,
   input: SalaryChangeCreate,
-  async run({ career }, input) {
+  async run({ career, money }, input) {
+    requireMoney({ money });
     return { salaryChange: await salaryChangesRepository.create(career, input) };
   },
 });

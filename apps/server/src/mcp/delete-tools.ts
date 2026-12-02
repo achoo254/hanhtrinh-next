@@ -6,11 +6,12 @@
 import { z } from 'zod';
 import type { CareerContext } from '../career/career-context';
 import { removeMilestoneById } from '../career/goals-milestones-repository';
-import { removeGoal } from '../career/goals-repository';
+import { getGoal, removeGoal } from '../career/goals-repository';
 import { removeIncomeYear, salaryChangesRepository } from '../career/income-repository';
 import { positionsRepository, removeAchievementById } from '../career/positions-repository';
 import { certificationsRepository, journalRepository, skillsRepository } from '../career/records-repository';
 import { careerYear } from '../career/schemas';
+import { requireMoney } from './money-access';
 import { DELETE_RULES, DELETES, defineTool, ToolError, type McpTool } from './tool-kit';
 
 /** A tool that deletes one record of a kind by its id, and answers `{deleted: id}`. */
@@ -21,6 +22,8 @@ function deleteById(def: {
   readonly idsFrom: string;
   /** What else goes with the record, said in the description. */
   readonly effects: string;
+  /** Whether deleting this record deletes an amount, which needs the money permission (money-access.ts). */
+  holdsMoney?(ctx: CareerContext, id: string): Promise<boolean>;
   remove(ctx: CareerContext, id: string): Promise<boolean>;
 }): McpTool {
   return defineTool({
@@ -30,7 +33,8 @@ function deleteById(def: {
     scope: 'read_write',
     annotations: DELETES,
     input: z.strictObject({ id: z.uuid().describe(`The ${def.what} to delete.`) }),
-    async run({ career }, { id }) {
+    async run({ career, money }, { id }) {
+      if (def.holdsMoney && (await def.holdsMoney(career, id))) requireMoney({ money });
       if (!(await def.remove(career, id))) throw new ToolError('not_found', `No ${def.what} with this id for this account; ${def.idsFrom} lists the ids.`);
       return { deleted: id };
     },
@@ -58,6 +62,7 @@ const deleteSalaryChange = deleteById({
   what: 'salary change',
   idsFrom: 'get_profile_summary (salarySteps) or list_records',
   effects: '',
+  holdsMoney: () => Promise.resolve(true),
   remove: (ctx, id) => salaryChangesRepository.remove(ctx, id),
 });
 
@@ -90,6 +95,8 @@ const deleteGoal = deleteById({
   what: 'goal',
   idsFrom: 'get_plan_progress or list_records',
   effects: 'Its milestones and carry-over history are deleted with it.',
+  // An income goal holds its yearly amount.
+  holdsMoney: async (ctx, id) => (await getGoal(ctx, id))?.kind === 'income',
   remove: removeGoal,
 });
 
@@ -108,7 +115,8 @@ const deleteIncomeYear = defineTool({
   scope: 'read_write',
   annotations: DELETES,
   input: z.strictObject({ year: careerYear }),
-  async run({ career }, { year }) {
+  async run({ career, money }, { year }) {
+    requireMoney({ money });
     if (!(await removeIncomeYear(career, year))) throw new ToolError('not_found', `No income recorded for ${year}; get_profile_summary lists the years.`);
     return { deleted: year };
   },
