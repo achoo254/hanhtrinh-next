@@ -30,7 +30,8 @@ import { idpSignature } from '../auth/idp-signature';
 import { existingAccountForSub } from '../auth/session';
 import type { CareerCiphers } from '../career/career-context';
 import type { ServerConfig } from '../config';
-import { tokenScopeOf, verifyIdpAccessToken } from './idp-access-token';
+import { IDP_INTEL_SCOPE, tokenScopeOf, verifyIdpAccessToken } from './idp-access-token';
+import { type IntelNotifier } from '../intel/intel-notify';
 import { answer, jsonRpcRequestOf, RPC, rpcError } from './mcp-server';
 import { IDP_MONEY_SCOPE } from './money-access';
 import { resolveToken, TOKEN_PREFIX, type TokenScope } from './personal-tokens';
@@ -50,11 +51,15 @@ interface Caller {
   readonly scope: TokenScope;
   /** May see and change amounts (money-access.ts). */
   readonly money: boolean;
+  /** May hand over security news (the IdP scope `ht:intel`). */
+  readonly intel: boolean;
+  /** Holds `ht:intel` and neither `ht:read` nor `ht:write`: may call the intelligence tool only. */
+  readonly intelOnly: boolean;
   /** The account's id; null for an IdP account that never signed in here. Looked up only when a method needs it. */
   readonly accountId: () => Promise<string | null>;
 }
 
-export function mcpRoutes(config: ServerConfig, db: Db, ciphers: CareerCiphers, secrets: SecretCipher, artFiles: ArtFiles, now: () => number = Date.now): Router {
+export function mcpRoutes(config: ServerConfig, db: Db, ciphers: CareerCiphers, secrets: SecretCipher, artFiles: ArtFiles, notifier: IntelNotifier | null = null, now: () => number = Date.now): Router {
   const router = express.Router();
   const auth = config.auth;
   const signature = auth ? idpSignature(auth.issuer, discoveryCache(auth.issuer), now) : null;
@@ -74,7 +79,7 @@ export function mcpRoutes(config: ServerConfig, db: Db, ciphers: CareerCiphers, 
   async function personalCaller(presented: string): Promise<Caller | null> {
     const holder = await resolveToken(db, presented, new Date(now()));
     if (!holder) return null;
-    return { rateKey: `pt:${holder.tokenId}`, scope: holder.scope, money: holder.money, accountId: () => Promise.resolve(holder.accountId) };
+    return { rateKey: `pt:${holder.tokenId}`, scope: holder.scope, money: holder.money, intel: false, intelOnly: false, accountId: () => Promise.resolve(holder.accountId) };
   }
 
   const authenticate = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -110,13 +115,15 @@ export function mcpRoutes(config: ServerConfig, db: Db, ciphers: CareerCiphers, 
       return;
     }
     const { subject, scopes } = check.token;
-    const scope = tokenScopeOf(scopes);
+    const intel = scopes.has(IDP_INTEL_SCOPE);
+    const scope = tokenScopeOf(scopes) ?? (intel ? 'read' : null);
     if (!scope) {
-      refuse(res, config, { status: 403, error: 'insufficient_scope', code: 'insufficient-scope', message: 'The access token carries neither ht:read nor ht:write.' });
+      refuse(res, config, { status: 403, error: 'insufficient_scope', code: 'insufficient-scope', message: 'The access token carries none of ht:read, ht:write and ht:intel.' });
       return;
     }
+    const intelOnly = intel && tokenScopeOf(scopes) === null;
     let accountId: Promise<string | null> | undefined;
-    callers.set(res, { rateKey: `idp:${subject}`, scope, money: scopes.has(IDP_MONEY_SCOPE), accountId: () => (accountId ??= existingAccountForSub(db, subject)) });
+    callers.set(res, { rateKey: `idp:${subject}`, scope, money: scopes.has(IDP_MONEY_SCOPE), intel, intelOnly, accountId: () => (accountId ??= existingAccountForSub(db, subject)) });
     next();
   };
 
@@ -168,9 +175,9 @@ export function mcpRoutes(config: ServerConfig, db: Db, ciphers: CareerCiphers, 
     const context = async (): Promise<ToolContext | null> => {
       const accountId = await caller.accountId();
       if (accountId === null) return null;
-      return { career: { db, ...ciphers, accountId }, art: artContextFor(config, db, artFiles, secrets, accountId), publicUrl: config.publicUrl, scope: caller.scope, money: caller.money };
+      return { career: { db, ...ciphers, accountId }, art: artContextFor(config, db, artFiles, secrets, accountId), publicUrl: config.publicUrl, scope: caller.scope, money: caller.money, intel: caller.intel, ...(notifier ? { notifyIntel: (accountId: string, hotIds: readonly string[]) => notifier.hot(accountId, hotIds, new Date(now())) } : {}) };
     };
-    res.json(await answer({ ...request, id }, caller.scope, context));
+    res.json(await answer({ ...request, id }, caller.scope, context, caller.intelOnly));
   });
 
   return router;

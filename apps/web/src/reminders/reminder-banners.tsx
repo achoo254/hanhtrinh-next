@@ -34,6 +34,15 @@ function BannerBody({ banner }: { readonly banner: Banner }): ReactNode {
           </Link>
         </>
       );
+    case 'intel-hot':
+      return (
+        <>
+          <span>{t('banners.intelHot')}</span>
+          <Link to="/intel" data-id="banner-intel">
+            {t('banners.openIntel')}
+          </Link>
+        </>
+      );
     case 'telegram-lost':
       return (
         <>

@@ -19,6 +19,8 @@ import { APP_NAME } from './mcp/tool-kit';
 import { tokenRoutes } from './mcp/token-routes';
 import { cvReviewRoutes } from './public/cv-review-routes';
 import { publicRoutes } from './public/public-routes';
+import { intelNotifier } from './intel/intel-notify';
+import { intelRoutes } from './intel/intel-routes';
 import { reminderRoutes, telegramWebhookRoute } from './reminders/reminder-routes';
 import { createTelegramBot, type TelegramBot } from './reminders/telegram-bot';
 
@@ -52,7 +54,7 @@ export function createApp({ config, db, artFiles = new ArtFiles(config.artDir), 
   const secrets = new SecretCipher(config.moneyKeys);
   // MCP authenticates with a personal token or an IdP access token in the Authorization header, never the session
   // cookie: no Origin check. Its Protected Resource Metadata is public too.
-  app.use(mcpRoutes(config, db, ciphers, secrets, artFiles));
+  app.use(mcpRoutes(config, db, ciphers, secrets, artFiles, intelNotifier(db, bot, APP_NAME, config.publicUrl)));
   // The PC agent calls with its own bearer token (or a signed URL), from a script: no Origin check either.
   app.use(agentRoutes(config, db, artFiles));
   // Telegram posts its updates with a secret header, without an Origin.
@@ -67,6 +69,7 @@ export function createApp({ config, db, artFiles = new ArtFiles(config.artDir), 
   app.use(artRoutes(config, db, artFiles, secrets));
   app.use(reminderRoutes(config, db, bot));
   app.use(assessmentRoutes(config, db, ciphers));
+  app.use(intelRoutes(config, db, ciphers));
 
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'not-found')));
 

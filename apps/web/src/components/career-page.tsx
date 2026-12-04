@@ -21,6 +21,7 @@ export const CAREER_ROUTES: readonly { readonly path: string; readonly label: Me
   { path: '/salary', label: 'nav.salary', id: 'salary' },
   { path: '/roadmap', label: 'nav.roadmap', id: 'roadmap' },
   { path: '/assessment', label: 'nav.assessment', id: 'assessment' },
+  { path: '/intel', label: 'nav.intel', id: 'intel' },
   { path: '/skills', label: 'nav.skills', id: 'skills' },
   { path: '/certifications', label: 'nav.certifications', id: 'certifications' },
   { path: '/journal', label: 'nav.journal', id: 'journal' },
