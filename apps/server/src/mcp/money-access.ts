@@ -13,7 +13,7 @@ export const IDP_MONEY_SCOPE = 'ht:money';
 
 const MONEY_SCOPE_MESSAGE =
   'This token may not see or change amounts (income, salary, income goals). Tell the person: on the web page Connect AI (/connect-ai), make a personal token with "show amounts" on; ' +
-  'through Tunelo, run `tunelo config hanhtrinh money` in a terminal and then `tunelo login`.';
+  'through Tunelo, run `tunelo config hanhtrinh on` in a terminal and then `tunelo login`.';
 
 /** Throws `money_scope_required` unless the caller holds the money permission. */
 export function requireMoney(ctx: Pick<ToolContext, 'money'>): void {

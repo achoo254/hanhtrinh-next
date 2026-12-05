@@ -22,7 +22,7 @@ const addIntelItems = defineTool({
   input: IntelBatch,
   async run(ctx, { items }) {
     if (!ctx.intel) {
-      throw new ToolError('intel_scope_required', 'This token may not hand over intelligence. On the machine run `tunelo config hanhtrinh intel` in a terminal, then `tunelo login`.');
+      throw new ToolError('intel_scope_required', 'This token may not hand over intelligence. On the machine run `tunelo config hanhtrinh on` in a terminal, then `tunelo login`.');
     }
     const result = await upsertIntelItems(ctx.career, items, new Date());
     await ctx.notifyIntel?.(ctx.career.accountId, result.hotIds);

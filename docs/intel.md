@@ -11,7 +11,7 @@ workspace `hoandat-app` (`plans/dattqh/261204-1129-threat-intel-from-telegram/`)
 2. Máy tunelo của chủ đọc tin mới, so với danh sách theo dõi nằm trên máy, hỏi Jev (không kèm tên miền, IP, thương
    hiệu, sản phẩm của chủ), phân loại và gộp trùng. Máy chạy AI, server không bao giờ chạy AI.
 3. Tin đạt ngưỡng được máy gửi sang đây bằng tool MCP `add_intel_items`, với access token của IdP mang scope
-   **`ht:intel`**. Scope này chỉ có khi chủ chạy `tunelo config hanhtrinh intel` trên máy rồi `tunelo login`.
+   **`ht:intel`**. Scope này có khi chủ chạy `tunelo config hanhtrinh on` trên máy rồi `tunelo login`; mức `on` mang đủ `ht:read ht:write ht:money ht:intel`.
 4. Web đọc, đánh dấu đã xem, xoá. Tin nóng hiện banner ở trang tổng quan và gửi một tin nhắn Telegram chung (xem dưới).
 
 ## Ngưỡng và bậc
