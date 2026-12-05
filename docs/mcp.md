@@ -78,7 +78,7 @@ tunnel, Chat MCP, Localman MCP, kb MCP); trong tunelo nhóm tool này tên `hanh
 | Metadata (RFC 9728) | `GET /.well-known/oauth-protected-resource/mcp` (và `/.well-known/oauth-protected-resource`), công khai, CORS `*`: `resource`, `authorization_servers` (= `AUTH_ISSUER`), `scopes_supported`, `bearer_methods_supported: ["header"]` |
 | Máy chủ uỷ quyền | `AUTH_ISSUER` (auth-next) |
 | Scope | `ht:read` = quyền `read`; `ht:write` (có hay không kèm `ht:read`) = quyền `read_write`; `ht:money` thêm [quyền tiền](#quyền-tiền) (Tunelo xin cùng `ht:read ht:write ht:intel` khi chủ máy chạy `tunelo config hanhtrinh on`) |
-| Scope riêng cho máy | `ht:intel`: chỉ để máy tunelo của chủ gửi tin an ninh (tool `add_intel_items`, [`intel.md`](intel.md)); token chỉ có scope này không gọi được tool nào khác, và metadata cố ý không quảng bá nó |
+| Scope riêng cho máy | `ht:intel`: chỉ để máy tunelo của chủ gửi tin an ninh (tool `add_intel_items`, [`intel.md`](intel.md)); đọc tin ngược ra bằng `list_intel`/`get_intel` chỉ cần `ht:read`; token chỉ có scope này không gọi được tool nào khác, và metadata cố ý không quảng bá nó |
 
 Token phải là JWT ES256 `typ: at+jwt`, chữ ký khớp JWKS của IdP (lấy qua discovery, cùng bộ khoá với thông báo xoá
 tài khoản), `iss` = `AUTH_ISSUER`, `aud` chứa tài nguyên, chưa hết hạn, có `sub`. Bearer bắt đầu bằng `ht_` luôn đi

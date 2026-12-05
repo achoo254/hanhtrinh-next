@@ -151,6 +151,8 @@ describe('the protocol', () => {
       'get_assessment',
       'list_recommendations',
       'get_reminders',
+      'list_intel',
+      'get_intel',
     ]);
     for (const tool of tools) expect(tool.annotations.readOnlyHint, tool.name).toBe(readTools.has(tool.name));
   });

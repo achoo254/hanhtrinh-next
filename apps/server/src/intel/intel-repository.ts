@@ -150,6 +150,12 @@ export async function listIntel(ctx: CareerContext, filter: IntelFilter = {}): P
   return rows.map((row) => itemOf(ctx, row));
 }
 
+/** One of the account's items, or null when the id is not theirs. */
+export async function getIntel(ctx: CareerContext, id: string): Promise<IntelItem | null> {
+  const [row] = await ctx.db.select().from(intelItems).where(and(eq(intelItems.accountId, ctx.accountId), eq(intelItems.id, id)));
+  return row ? itemOf(ctx, row) : null;
+}
+
 export async function unreadHotCount(db: Db, accountId: string): Promise<number> {
   const [row] = await db
     .select({ n: sql<number>`count(*)::int` })
