@@ -63,3 +63,11 @@ Tin của tài khoản khác trả 404 như tin không có.
   lưu "đã đóng"), nên tin nóng kế tiếp hiện lại.
 - Telegram (bot nhắc nhở sẵn có, [`reminders.md`](reminders.md)): một tin nhắn chung "có tin an ninh cần xem" kèm nút
   mở `/intel`, **không bao giờ** nội dung, tên, khách hàng hay chỉ dấu. Mỗi tin nóng chỉ báo một lần (`notified_at`).
+
+## Chuyển sang Chat
+
+Từ 05/12/2026 tin tình báo chuyển về app Chat (ADR 0040 của `chat-next`). Tin đang có được xuất một lần bằng
+`node apps/server/dist/export-intel.mjs --account <uuid> --out <tệp>` trên máy chủ, bằng env production như server: tệp
+JSON chứa chữ đã giải mã, tạo với quyền 0600 và không ghi đè tệp có sẵn; lệnh chỉ in số tin đã xuất và số tin không
+mở được. Chat nhập tệp đó rồi tệp phải bị xoá. Sau khi chuyển xong, mục Tình báo và bảng `intel_items` được gỡ khỏi
+Hành Trình.
