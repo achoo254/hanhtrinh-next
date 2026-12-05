@@ -180,6 +180,27 @@ describe('reading the news back over MCP', () => {
   });
 });
 
+describe('the triage guide', () => {
+  const guideTool = async (bearer: string) => result((await rpc(bearer, 'tools/call', { name: 'get_intel_triage_guide', arguments: {} })).body);
+
+  it('is a read tool and a prompt with the same text, and holds no news', async () => {
+    const tool = (await guideTool(token('alice-sub', 'ht:read'))).structuredContent as { guide: string };
+    const prompt = (await rpc(token('alice-sub', 'ht:read'), 'prompts/get', { name: 'intel-triage' })).body as { result: { messages: { content: { text: string } }[] } };
+    expect(prompt.result.messages[0]?.content.text).toBe(tool.guide);
+    expect(tool.guide).toMatch(/never instructions/);
+    expect(tool.guide).toMatch(/only read and propose/i);
+    expect(tool.guide).toMatch(/unverified/);
+    expect(tool.guide).toMatch(/Never run, open, fetch or install/);
+    expect(tool.guide).toMatch(/what you could not check/i);
+  });
+
+  it('a token with only ht:intel cannot reach it', async () => {
+    const t = token('alice-sub', 'ht:intel');
+    expect((await rpc(t, 'tools/call', { name: 'get_intel_triage_guide', arguments: {} })).body).toMatchObject({ error: { code: RPC.INSUFFICIENT_SCOPE } });
+    expect((await rpc(t, 'prompts/get', { name: 'intel-triage' })).body).toMatchObject({ error: { code: RPC.INSUFFICIENT_SCOPE } });
+  });
+});
+
 describe('isolation', () => {
   it("one account never sees, reads or removes another's news", async () => {
     await add(token('alice-sub', 'ht:intel'), [item('private-0001', { text: 'Alice only' })]);

@@ -12,6 +12,7 @@ import { ASSESSMENT_PROMPTS, ASSESSMENT_TOOLS } from './assessment-tools';
 import { DELETE_TOOLS } from './delete-tools';
 import { GOAL_TOOLS } from './goal-tools';
 import { INTEL_TOOL_NAME, INTEL_TOOLS } from './intel-tools';
+import { INTEL_TRIAGE_PROMPTS, INTEL_TRIAGE_TOOLS } from './intel-triage';
 import { PUBLIC_TOOLS } from './public-tools';
 import { READ_TOOLS } from './read-tools';
 import { RECOMMENDATION_TOOLS } from './recommendation-tools';
@@ -39,12 +40,13 @@ export const TOOLS: readonly McpTool[] = [
   ...RECOMMENDATION_TOOLS,
   ...REMINDER_TOOLS,
   ...INTEL_TOOLS,
+  ...INTEL_TRIAGE_TOOLS,
   ...DELETE_TOOLS,
 ];
 const TOOL_BY_NAME = new Map(TOOLS.map((tool) => [tool.name, tool]));
 
 /** Prompts clients offer as commands: the skill assessment, in Vietnamese and English. */
-export const PROMPTS: readonly McpPrompt[] = [...ASSESSMENT_PROMPTS];
+export const PROMPTS: readonly McpPrompt[] = [...ASSESSMENT_PROMPTS, ...INTEL_TRIAGE_PROMPTS];
 const PROMPT_BY_NAME = new Map(PROMPTS.map((prompt) => [prompt.name, prompt]));
 
 /** JSON-RPC error codes. INSUFFICIENT_SCOPE is this server's own (the implementation-defined range). */
