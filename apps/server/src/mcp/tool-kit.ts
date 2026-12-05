@@ -25,10 +25,6 @@ export interface ToolContext {
   readonly scope: TokenScope;
   /** May see and change amounts (money-access.ts). */
   readonly money: boolean;
-  /** May hand over security news (the IdP scope `ht:intel`, intel-tools.ts). */
-  readonly intel: boolean;
-  /** Tells the owner's Telegram that hot news is waiting; absent in tests without a bot. */
-  readonly notifyIntel?: (accountId: string, hotIds: readonly string[]) => Promise<void>;
 }
 
 /** A failure the model can read and act on: `{error: {code, message}}` in a tool result marked `isError`. */

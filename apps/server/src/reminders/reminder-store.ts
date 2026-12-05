@@ -5,7 +5,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { bannerDismissals, telegramLinkCodes, telegramLinks, type Db } from '@hanhtrinh/db';
 import { and, eq, gt, inArray, lte } from 'drizzle-orm';
-import { markHotRead, unreadHotCount } from '../intel/intel-repository';
 import { bannerPeriods, type ReminderKind } from './reminder-periods';
 
 /** How long the t.me button works after it was made. */
@@ -13,8 +12,6 @@ export const LINK_CODE_TTL_MS = 10 * 60_000;
 /** Telegram's deep-link payload allows [A-Za-z0-9_-], up to 64 characters. */
 const CODE_SHAPE = /^[A-Za-z0-9_-]{20,64}$/;
 export const TELEGRAM_LOST_BANNER = 'telegram-lost';
-/** Hot security news is waiting. Not stored as a dismissal: closing it marks the hot items read (see dismissBanner). */
-export const INTEL_HOT_BANNER = 'intel-hot';
 
 const hashCode = (code: string): string => createHash('sha256').update(code).digest('hex');
 
@@ -85,7 +82,7 @@ export async function purgeExpiredLinkCodes(db: Db, now: Date): Promise<void> {
 export interface Banner {
   /** A period id (`2026-Q4`, `2027-new-year`) or `telegram-lost`. */
   readonly id: string;
-  readonly kind: ReminderKind | 'telegram-lost' | 'intel-hot';
+  readonly kind: ReminderKind | 'telegram-lost';
   readonly year: number | null;
   readonly quarter: number | null;
 }
@@ -94,27 +91,21 @@ export interface Banner {
 export async function bannersFor(db: Db, accountId: string, now: Date): Promise<Banner[]> {
   const banners: Banner[] = bannerPeriods(now).map((p) => ({ id: p.id, kind: p.kind, year: p.year, quarter: p.quarter }));
   if ((await telegramStatus(db, accountId)).lost) banners.push({ id: TELEGRAM_LOST_BANNER, kind: 'telegram-lost', year: null, quarter: null });
-  // Shown while hot news is unread; closed by reading it, never remembered as closed, so the next hot item shows again.
-  const intelBanner: Banner[] = (await unreadHotCount(db, accountId)) > 0 ? [{ id: INTEL_HOT_BANNER, kind: 'intel-hot', year: null, quarter: null }] : [];
-  if (banners.length === 0) return intelBanner;
+  if (banners.length === 0) return [];
   const closed = await db
     .select({ id: bannerDismissals.bannerId })
     .from(bannerDismissals)
     .where(and(eq(bannerDismissals.accountId, accountId), inArray(bannerDismissals.bannerId, banners.map((b) => b.id))));
   const closedIds = new Set(closed.map((c) => c.id));
-  return [...intelBanner, ...banners.filter((b) => !closedIds.has(b.id))];
+  return banners.filter((b) => !closedIds.has(b.id));
 }
 
-const BANNER_ID = /^(?:\d{4}-Q[1-4]|\d{4}-new-year|telegram-lost|intel-hot)$/;
+const BANNER_ID = /^(?:\d{4}-Q[1-4]|\d{4}-new-year|telegram-lost)$/;
 
 export function isBannerId(value: string): boolean {
   return BANNER_ID.test(value);
 }
 
 export async function dismissBanner(db: Db, accountId: string, bannerId: string, now: Date): Promise<void> {
-  if (bannerId === INTEL_HOT_BANNER) {
-    await markHotRead(db, accountId, now);
-    return;
-  }
   await db.insert(bannerDismissals).values({ accountId, bannerId, dismissedAt: now }).onConflictDoNothing();
 }

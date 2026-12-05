@@ -24,8 +24,7 @@ export interface TelegramLinkCode {
 export type Banner =
   | { readonly id: string; readonly kind: 'quarter-review'; readonly year: number; readonly quarter: number }
   | { readonly id: string; readonly kind: 'new-year'; readonly year: number }
-  | { readonly id: string; readonly kind: 'telegram-lost' }
-  | { readonly id: string; readonly kind: 'intel-hot' };
+  | { readonly id: string; readonly kind: 'telegram-lost' };
 
 type Rec = Readonly<Record<string, unknown>>;
 
@@ -81,8 +80,6 @@ export function readBanner(value: unknown): Banner | null {
       return isInteger(o.year) ? { id, kind: 'new-year', year: o.year } : null;
     case 'telegram-lost':
       return { id, kind: 'telegram-lost' };
-    case 'intel-hot':
-      return { id, kind: 'intel-hot' };
     default:
       return null;
   }

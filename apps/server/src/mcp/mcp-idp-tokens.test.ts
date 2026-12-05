@@ -102,6 +102,20 @@ describe('IdP access tokens', () => {
     expect(res.headers['www-authenticate']).toContain('error="insufficient_scope"');
   });
 
+  it('refuses a token whose only ht scope is the retired ht:intel, like one with no ht scope', async () => {
+    const res = await rpc(tokenFor('alice-sub', 'ht:intel'), 'tools/list');
+    expect(res.status).toBe(403);
+    expect(res.headers['www-authenticate']).toContain('error="insufficient_scope"');
+  });
+
+  it('ignores ht:intel next to ht:read: the token reads as usual', async () => {
+    const token = tokenFor('alice-sub', 'ht:read ht:intel');
+    const summary = await callTool(token, 'get_profile_summary', {});
+    expect(summary.isError, JSON.stringify(summary.content)).toBe(false);
+    const listed = (await rpc(token, 'tools/list')).body as { result: { tools: { name: string }[] } };
+    expect(listed.result.tools.map((t) => t.name)).toContain('get_profile_summary');
+  });
+
   it('without ht:money a token neither reads nor writes amounts', async () => {
     const token = tokenFor('alice-sub', 'ht:read ht:write');
     for (const [name, args] of [

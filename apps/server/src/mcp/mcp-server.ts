@@ -11,8 +11,6 @@ import { ART_TOOLS } from './art-tools';
 import { ASSESSMENT_PROMPTS, ASSESSMENT_TOOLS } from './assessment-tools';
 import { DELETE_TOOLS } from './delete-tools';
 import { GOAL_TOOLS } from './goal-tools';
-import { INTEL_TOOL_NAME, INTEL_TOOLS } from './intel-tools';
-import { INTEL_TRIAGE_PROMPTS, INTEL_TRIAGE_TOOLS } from './intel-triage';
 import { PUBLIC_TOOLS } from './public-tools';
 import { READ_TOOLS } from './read-tools';
 import { RECOMMENDATION_TOOLS } from './recommendation-tools';
@@ -39,14 +37,12 @@ export const TOOLS: readonly McpTool[] = [
   ...ASSESSMENT_TOOLS,
   ...RECOMMENDATION_TOOLS,
   ...REMINDER_TOOLS,
-  ...INTEL_TOOLS,
-  ...INTEL_TRIAGE_TOOLS,
   ...DELETE_TOOLS,
 ];
 const TOOL_BY_NAME = new Map(TOOLS.map((tool) => [tool.name, tool]));
 
 /** Prompts clients offer as commands: the skill assessment, in Vietnamese and English. */
-export const PROMPTS: readonly McpPrompt[] = [...ASSESSMENT_PROMPTS, ...INTEL_TRIAGE_PROMPTS];
+export const PROMPTS: readonly McpPrompt[] = [...ASSESSMENT_PROMPTS];
 const PROMPT_BY_NAME = new Map(PROMPTS.map((prompt) => [prompt.name, prompt]));
 
 /** JSON-RPC error codes. INSUFFICIENT_SCOPE is this server's own (the implementation-defined range). */
@@ -155,8 +151,6 @@ export async function answer(
   request: JsonRpcRequest & { readonly id: JsonRpcId },
   scope: TokenScope,
   context: () => Promise<ToolContext | null>,
-  /** A token with only `ht:intel`: it sees and calls the intelligence tool and nothing else. */
-  intelOnly = false,
 ): Promise<JsonRpcAnswer> {
   const { id, method, params } = request;
   switch (method) {
@@ -174,14 +168,11 @@ export async function answer(
       return rpcResult(id, {});
     case 'tools/list':
       return rpcResult(id, {
-        tools: TOOLS.filter((tool) => !intelOnly || tool.name === INTEL_TOOL_NAME).map(({ name, title, description, inputSchema, annotations }) => ({ name, title, description, inputSchema, annotations })),
+        tools: TOOLS.map(({ name, title, description, inputSchema, annotations }) => ({ name, title, description, inputSchema, annotations })),
       });
     case 'tools/call': {
       const tool = typeof params.name === 'string' ? TOOL_BY_NAME.get(params.name) : undefined;
       if (!tool) return rpcError(id, RPC.INVALID_PARAMS, `Unknown tool: ${String(params.name)}`);
-      if (intelOnly && tool.name !== INTEL_TOOL_NAME) {
-        return rpcError(id, RPC.INSUFFICIENT_SCOPE, `insufficient_scope: this token carries only ht:intel and may call only ${INTEL_TOOL_NAME}.`);
-      }
       if (tool.scope === 'read_write' && scope !== 'read_write') {
         return rpcError(
           id,
@@ -192,9 +183,8 @@ export async function answer(
       return rpcResult(id, await callTool(tool, await context(), params.arguments));
     }
     case 'prompts/list':
-      return rpcResult(id, { prompts: (intelOnly ? [] : PROMPTS).map(({ name, title, description, arguments: args }) => ({ name, title, description, arguments: args })) });
+      return rpcResult(id, { prompts: PROMPTS.map(({ name, title, description, arguments: args }) => ({ name, title, description, arguments: args })) });
     case 'prompts/get': {
-      if (intelOnly) return rpcError(id, RPC.INSUFFICIENT_SCOPE, 'insufficient_scope: this token carries only ht:intel.');
       const prompt = typeof params.name === 'string' ? PROMPT_BY_NAME.get(params.name) : undefined;
       if (!prompt) return rpcError(id, RPC.INVALID_PARAMS, `Unknown prompt: ${String(params.name)}`);
       const args = stringArguments(params.arguments);

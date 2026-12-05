@@ -151,16 +151,13 @@ describe('the protocol', () => {
       'get_assessment',
       'list_recommendations',
       'get_reminders',
-      'list_intel',
-      'get_intel',
-      'get_intel_triage_guide',
     ]);
     for (const tool of tools) expect(tool.annotations.readOnlyHint, tool.name).toBe(readTools.has(tool.name));
   });
 
   it('prompts/list answers a list; prompts/get of an unknown prompt is invalid params', async () => {
     const listed = (await rpc(tokens.aliceRead, 'prompts/list')).body as { result: { prompts: { name: string }[] } };
-    expect(listed.result.prompts.map((p) => p.name)).toEqual(['danh-gia-nang-luc', 'skill-review', 'intel-triage']);
+    expect(listed.result.prompts.map((p) => p.name)).toEqual(['danh-gia-nang-luc', 'skill-review']);
     expect((await rpc(tokens.aliceRead, 'prompts/get', { name: 'nope' })).body).toMatchObject({ error: { code: RPC.INVALID_PARAMS } });
   });
 

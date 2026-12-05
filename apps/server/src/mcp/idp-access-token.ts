@@ -12,8 +12,6 @@ import type { TokenScope } from './personal-tokens';
 export const IDP_READ_SCOPE = 'ht:read';
 export const IDP_WRITE_SCOPE = 'ht:write';
 export const IDP_SCOPES: readonly string[] = [IDP_READ_SCOPE, IDP_WRITE_SCOPE];
-/** Only the owner's machine asks for it: it lets the token hand over security news and do nothing else. */
-export const IDP_INTEL_SCOPE = 'ht:intel';
 
 /** Tolerance for clock differences between the IdP and this server. */
 const CLOCK_SKEW_S = 30;

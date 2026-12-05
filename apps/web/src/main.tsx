@@ -14,7 +14,6 @@ import './styles/roadmap.css';
 import './styles/art.css';
 import './styles/cv.css';
 import './styles/assessment.css';
-import './styles/intel.css';
 import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router';
@@ -39,9 +38,6 @@ import { SalaryPage } from './pages/salary-page';
 /** The assessment page (radar, recommendations) loads on first visit, keeping it out of the main bundle. */
 const AssessmentPage = lazy(async () => ({ default: (await import('./pages/assessment-page')).AssessmentPage }));
 
-/** The intelligence page loads on first visit, keeping it out of the main bundle. */
-const IntelPage = lazy(async () => ({ default: (await import('./pages/intel-page')).IntelPage }));
-
 /** The CV review (with the CV page it previews) loads only when opened. */
 const CvReviewPage = lazy(async () => ({ default: (await import('./public-cv/cv-review-page')).CvReviewPage }));
 
@@ -65,14 +61,6 @@ createRoot(container).render(
                   element={
                     <Suspense fallback={null}>
                       <AssessmentPage />
-                    </Suspense>
-                  }
-                />
-                <Route
-                  path="/intel"
-                  element={
-                    <Suspense fallback={null}>
-                      <IntelPage />
                     </Suspense>
                   }
                 />
