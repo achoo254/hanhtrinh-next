@@ -8,14 +8,17 @@ export const LEVEL_MAX = 5;
 /** Fewer domains than this draw bars instead of a radar. */
 export const RADAR_MIN_DOMAINS = 3;
 
-export const RADAR_WIDTH = 440;
-export const RADAR_HEIGHT = 360;
+export const RADAR_WIDTH = 600;
+export const RADAR_HEIGHT = 460;
 const CENTER_X = RADAR_WIDTH / 2;
 const CENTER_Y = RADAR_HEIGHT / 2;
-const RADIUS = 120;
-const LABEL_GAP = 16;
-/** Axis labels longer than this are cut with an ellipsis in the drawing; the hidden table has the full names. */
-const LABEL_MAX_CHARS = 18;
+const RADIUS = 150;
+const LABEL_GAP = 20;
+const INDEX_GAP = 30;
+/** An axis label wraps at word boundaries into lines this long, at most LABEL_MAX_LINES of them; the rest is cut with an
+ * ellipsis (the list beside the radar has the full names). */
+const LABEL_LINE_CHARS = 16;
+const LABEL_MAX_LINES = 2;
 
 export interface DomainLevel {
   readonly name: string;
@@ -29,9 +32,12 @@ export interface RadarPoint {
 
 export interface RadarAxis {
   readonly name: string;
-  readonly label: string;
+  /** The name wrapped into one or two lines for the drawing. */
+  readonly lines: readonly string[];
   readonly end: RadarPoint;
   readonly labelAt: RadarPoint;
+  /** Where the axis's number sits on narrow screens, which show numbers instead of names. */
+  readonly indexAt: RadarPoint;
   readonly anchor: 'start' | 'middle' | 'end';
   readonly baseline: 'auto' | 'middle' | 'hanging';
 }
@@ -46,6 +52,8 @@ export interface RadarModel {
   readonly axes: readonly RadarAxis[];
   /** One polygon per level 1…5, as SVG `points`. */
   readonly rings: readonly string[];
+  /** Where to write each ring's level, just right of the first (upward) axis. */
+  readonly ringLabels: readonly (RadarPoint & { readonly level: number })[];
   readonly current: RadarLayer;
   /** Null when the previous assessment shares no domain with this one. */
   readonly previous: RadarLayer | null;
@@ -78,8 +86,27 @@ function pointAt(index: number, count: number, level: number): RadarPoint {
 
 const toPoints = (vertices: readonly RadarPoint[]): string => vertices.map((p) => `${p.x},${p.y}`).join(' ');
 
-function shortLabel(name: string): string {
-  return name.length > LABEL_MAX_CHARS ? `${name.slice(0, LABEL_MAX_CHARS - 1)}…` : name;
+const cut = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
+
+/** `name` wrapped at spaces into lines of at most LABEL_LINE_CHARS, at most LABEL_MAX_LINES lines; what does not fit is cut with an ellipsis. */
+export function wrapLabel(name: string): string[] {
+  const lines: string[] = [];
+  let line = '';
+  for (const word of name.trim().split(/\s+/)) {
+    if (!line) line = word;
+    else if (line.length + 1 + word.length <= LABEL_LINE_CHARS) line = `${line} ${word}`;
+    else {
+      lines.push(line);
+      line = word;
+    }
+  }
+  lines.push(line);
+  const kept = lines.slice(0, LABEL_MAX_LINES).map((l) => cut(l, LABEL_LINE_CHARS));
+  if (lines.length > LABEL_MAX_LINES) {
+    const last = kept.length - 1;
+    kept[last] = `${(kept[last] ?? '').replace(/…$/, '').slice(0, LABEL_LINE_CHARS - 1).trimEnd()}…`;
+  }
+  return kept;
 }
 
 function axisOf(name: string, index: number, count: number): RadarAxis {
@@ -88,9 +115,10 @@ function axisOf(name: string, index: number, count: number): RadarAxis {
   const sin = Math.sin(angle);
   return {
     name,
-    label: shortLabel(name),
+    lines: wrapLabel(name),
     end: pointAt(index, count, LEVEL_MAX),
     labelAt: { x: round(CENTER_X + (RADIUS + LABEL_GAP) * cos), y: round(CENTER_Y + (RADIUS + LABEL_GAP) * sin) },
+    indexAt: { x: round(CENTER_X + (RADIUS + INDEX_GAP) * cos), y: round(CENTER_Y + (RADIUS + INDEX_GAP) * sin) },
     anchor: cos > 0.3 ? 'start' : cos < -0.3 ? 'end' : 'middle',
     baseline: sin > 0.3 ? 'hanging' : sin < -0.3 ? 'auto' : 'middle',
   };
@@ -110,6 +138,7 @@ export function buildRadar(domains: readonly DomainLevel[], previous: ReadonlyMa
   return {
     axes: domains.map((d, index) => axisOf(d.name, index, count)),
     rings,
+    ringLabels: Array.from({ length: LEVEL_MAX }, (_, i) => ({ level: i + 1, x: CENTER_X + 6, y: round(CENTER_Y - ((i + 1) / LEVEL_MAX) * RADIUS) })),
     current: { points: toPoints(currentVertices), vertices: currentVertices },
     previous: previousVertices.length > 0 ? { points: toPoints(previousVertices), vertices: previousVertices } : null,
   };
@@ -117,3 +146,37 @@ export function buildRadar(domains: readonly DomainLevel[], previous: ReadonlyMa
 
 /** A level as a share of the scale, for a bar's width (0–100). */
 export const levelPercent = (level: number): number => (Math.min(Math.max(level, 0), LEVEL_MAX) / LEVEL_MAX) * 100;
+
+/** How a domain's level moved since the previous assessment: null when there is no previous assessment to compare. */
+export type LevelChange = { readonly kind: 'up' | 'down'; readonly by: number } | { readonly kind: 'same' | 'new' } | null;
+
+export function levelChange(level: number, before: number | undefined, hasPrevious: boolean): LevelChange {
+  if (!hasPrevious) return null;
+  if (before === undefined) return { kind: 'new' };
+  if (level === before) return { kind: 'same' };
+  return level > before ? { kind: 'up', by: level - before } : { kind: 'down', by: before - level };
+}
+
+export interface DomainStats {
+  readonly average: number;
+  readonly strongest: DomainLevel;
+  /** Null when every domain has the same level. */
+  readonly weakest: DomainLevel | null;
+}
+
+/** The average level and the highest and lowest domains (the first one on a tie); null for no domains. */
+export function domainStats(domains: readonly DomainLevel[]): DomainStats | null {
+  const [first] = domains;
+  if (!first) return null;
+  let strongest = first;
+  let weakest = first;
+  for (const d of domains) {
+    if (d.level > strongest.level) strongest = d;
+    if (d.level < weakest.level) weakest = d;
+  }
+  const average = domains.reduce((sum, d) => sum + d.level, 0) / domains.length;
+  return { average, strongest, weakest: weakest.level === strongest.level ? null : weakest };
+}
+
+/** A point of the drawing as a share of its width and height (0–100), to place HTML over the SVG. */
+export const percentOf = (p: RadarPoint): { readonly left: number; readonly top: number } => ({ left: (p.x / RADAR_WIDTH) * 100, top: (p.y / RADAR_HEIGHT) * 100 });

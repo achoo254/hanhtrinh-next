@@ -18,6 +18,9 @@ export const EVIDENCE_PATHS: Readonly<Record<EvidenceType, string>> = {
   certification: '/certifications',
 };
 
+/** The id of a domain's judgement card, the target of its row in the chart above. */
+export const domainAnchor = (index: number): string => `assessment-domain-${index + 1}`;
+
 export function EvidenceChips({ evidence }: { readonly evidence: readonly Evidence[] }): ReactNode {
   const { t } = useI18n();
   if (evidence.length === 0) return null;
@@ -42,7 +45,7 @@ export function DomainList({ domains }: { readonly domains: readonly Domain[] })
       </h2>
       <ul className="record-list">
         {domains.map((d, i) => (
-          <li key={`${i}-${d.name}`} className="shell-card record" data-id="assessment-domain">
+          <li key={`${i}-${d.name}`} id={domainAnchor(i)} className="shell-card record assessment-domain" data-id="assessment-domain">
             <h3 className="record-title">
               {d.name} <span className="badge">{t('assessment.level', { level: d.level })}</span>
             </h3>

@@ -30,13 +30,94 @@
 	border-color: var(--c-primary-solid);
 }
 
-/* Domains chart. */
+/* Domains chart: figures on top, then the radar and the list of levels side by side on desktop, stacked on narrow
+   screens. A row hovered or focused lights its axis on the radar and shows the tooltip over the drawing. */
+.assessment-chart {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+
+.assessment-chart-head {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+
+.assessment-chart-head .record-sub {
+	margin: 0;
+	max-width: 48rem;
+}
+
+.chart-stats {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+	gap: var(--space-3);
+	margin: 0;
+}
+
+.chart-stat {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	padding: var(--space-3) var(--space-4);
+	border: 1px solid var(--c-border-subtle);
+	border-radius: var(--radius-md);
+	background: var(--c-surface-subtle);
+}
+
+.chart-stat dt {
+	color: var(--c-text-muted);
+	font-size: 0.8125rem;
+}
+
+.chart-stat dd {
+	margin: 0;
+	color: var(--c-text);
+	font-weight: 600;
+	line-height: 1.35;
+}
+
+.chart-stat-big {
+	color: var(--c-primary);
+	font-size: 1.5rem;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+}
+
+.assessment-chart-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+	gap: var(--space-5);
+	align-items: center;
+}
+
+.assessment-chart-body-list {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+@media (max-width: 900px) {
+	.assessment-chart-body {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.radar-wrap {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+}
+
+.radar-image {
+	width: 100%;
+}
+
 .radar {
 	display: block;
 	width: 100%;
-	max-width: 32rem;
+	max-width: 38rem;
 	height: auto;
-	margin: var(--space-3) auto 0;
 }
 
 .radar-ring {
@@ -45,14 +126,58 @@
 	stroke-width: 1;
 }
 
+.radar-ring-outer {
+	stroke: var(--c-border);
+}
+
+.radar-ring-label {
+	fill: var(--c-text-muted);
+	font-size: 0.6875rem;
+	font-variant-numeric: tabular-nums;
+}
+
 .radar-axis {
 	stroke: var(--c-border);
 	stroke-width: 1;
+	transition: stroke 150ms ease-out;
+}
+
+.radar-axis-active {
+	stroke: var(--c-primary);
+	stroke-width: 2;
 }
 
 .radar-label {
 	fill: var(--c-text-muted);
-	font-size: 0.8125rem;
+	font-size: 0.875rem;
+	transition: fill 150ms ease-out;
+}
+
+.radar-hit {
+	cursor: pointer;
+}
+
+/* Numbers instead of names on the axes on narrow screens, where the names would shrink past reading. */
+.radar-index {
+	display: none;
+	fill: var(--c-primary);
+	font-size: 1.75rem;
+	font-weight: 700;
+}
+
+.radar-hit-area {
+	fill: transparent;
+}
+
+.radar-hit-axis {
+	stroke: transparent;
+	stroke-width: 24;
+}
+
+.radar-hit-active .radar-label,
+.radar-hit:hover .radar-label {
+	fill: var(--c-text);
+	font-weight: 600;
 }
 
 .radar-area {
@@ -62,12 +187,14 @@
 
 .radar-current .radar-area {
 	fill: var(--c-primary);
-	fill-opacity: 0.18;
+	fill-opacity: 0.2;
 	stroke: var(--c-primary);
 }
 
 .radar-current .radar-point {
 	fill: var(--c-primary);
+	stroke: var(--c-surface);
+	stroke-width: 2;
 }
 
 .radar-previous .radar-area {
@@ -80,45 +207,172 @@
 	fill: var(--c-text-muted);
 }
 
-.level-bars {
+/* The tooltip sits beside the hovered point, on the side of the drawing that point is on. */
+.radar-tooltip {
+	position: absolute;
+	z-index: 2;
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-3);
-	margin: var(--space-3) 0 0;
+	gap: var(--space-1);
+	width: max-content;
+	max-width: 18rem;
+	padding: var(--space-3) var(--space-4);
+	border: 1px solid var(--c-border);
+	border-radius: var(--radius-md);
+	background: var(--c-surface);
+	box-shadow: 0 0.5rem 1.5rem color-mix(in srgb, var(--c-text) 18%, transparent);
+	font-size: 0.875rem;
+	line-height: 1.45;
+	pointer-events: none;
+}
+
+.radar-tooltip-right {
+	transform: translate(var(--space-4), -50%);
+}
+
+.radar-tooltip-left {
+	transform: translate(calc(-100% - var(--space-4)), -50%);
+}
+
+.radar-tooltip-name {
+	color: var(--c-text);
+	font-size: 0.9375rem;
+}
+
+.radar-tooltip-level {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+	color: var(--c-primary);
+	font-weight: 600;
+}
+
+.radar-tooltip-text {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 5;
+	overflow: hidden;
+	color: var(--c-text);
+}
+
+.radar-tooltip-sub {
+	color: var(--c-text-muted);
+	font-size: 0.8125rem;
+}
+
+/* The list of levels: number, name over five pips, level on the scale over its move since last time. */
+.domain-levels {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	margin: 0;
 	padding: 0;
 	list-style: none;
 }
 
-.level-bar-row {
+.domain-level {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--space-3);
+	min-height: 2.75rem;
+	padding: var(--space-2) var(--space-3);
+	border: 1px solid transparent;
+	border-radius: var(--radius-md);
+	color: var(--c-text);
+	text-decoration: none;
+	transition:
+		background-color 150ms ease-out,
+		border-color 150ms ease-out;
+}
+
+.domain-level:hover,
+.domain-level-active {
+	border-color: var(--c-border);
+	background: var(--c-surface-subtle);
+}
+
+.domain-level:focus-visible {
+	outline: 2px solid var(--c-primary);
+	outline-offset: 2px;
+}
+
+.domain-level-index {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.5rem;
+	height: 1.5rem;
+	border-radius: var(--radius-full);
+	background: color-mix(in srgb, var(--c-primary) 14%, var(--c-surface));
+	color: var(--c-primary);
+	font-size: 0.75rem;
+	font-weight: 700;
+}
+
+.domain-level-main {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-1);
+	min-width: 0;
 }
 
-.level-bar-name {
+.domain-level-name {
 	font-weight: 600;
+	line-height: 1.35;
 }
 
-.level-bar-track {
-	display: block;
-	height: 0.75rem;
+.domain-level-side {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: var(--space-1);
+	text-align: right;
+}
+
+.domain-level-value {
+	color: var(--c-text-muted);
+	font-size: 0.8125rem;
+	white-space: nowrap;
+}
+
+.level-pips {
+	display: inline-flex;
+	gap: var(--space-1);
+}
+
+.level-pip {
+	width: 1.5rem;
+	height: 0.375rem;
 	border-radius: var(--radius-full);
 	background: var(--c-border-subtle);
-	overflow: hidden;
 }
 
-.level-bar {
-	display: block;
-	height: 100%;
-	border-radius: var(--radius-full);
-}
-
-.level-bar-current {
+.level-pip-on {
 	background: var(--c-primary);
 }
 
-.level-bar-previous {
-	background: repeating-linear-gradient(90deg, var(--c-text-muted) 0 0.5rem, transparent 0.5rem 0.75rem);
+.level-change {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	font-size: 0.75rem;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.level-change-up {
+	color: var(--c-primary);
+}
+
+.level-change-down {
+	color: var(--c-warning);
+}
+
+.level-change-same,
+.level-change-new {
+	color: var(--c-text-muted);
 }
 
 .legend-assessment-current {
@@ -127,6 +381,43 @@
 
 .legend-assessment-previous {
 	border-top: 3px dashed var(--c-text-muted);
+}
+
+.assessment-domain {
+	scroll-margin-top: 6rem;
+}
+
+/* On a phone the drawing is too narrow for names or a tooltip beside it: the axes show numbers matching the rows, and
+   the rows put the level under the name. */
+@media (max-width: 600px) {
+	.radar-tooltip,
+	.radar-label {
+		display: none;
+	}
+
+	.radar-index {
+		display: inline;
+	}
+
+	.domain-level {
+		grid-template-columns: auto minmax(0, 1fr);
+	}
+
+	.domain-level-side {
+		grid-column: 2;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		text-align: left;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.radar-axis,
+	.radar-label,
+	.domain-level {
+		transition: none;
+	}
 }
 
 /* Evidence chips: the kind of record, linking to its page. */

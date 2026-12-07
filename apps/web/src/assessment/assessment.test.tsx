@@ -9,7 +9,7 @@ import { byDataId, dashboardRoutes, findDataId, mockApi, show, type Handler } fr
 import { HomePage } from '../pages/home-page';
 import { AssessmentPage } from '../pages/assessment-page';
 import { readAssessment } from './assessment-api';
-import { buildRadar, previousLevels } from './radar-model';
+import { buildRadar, levelChange, previousLevels, wrapLabel } from './radar-model';
 
 afterEach(() => {
   cleanup();
@@ -160,8 +160,22 @@ describe('assessment page, with assessments', () => {
     expect(byDataId('radar-current').querySelectorAll('circle')).toHaveLength(3);
     expect(byDataId('radar-previous').querySelectorAll('circle')).toHaveLength(2);
     expect(byDataId('assessment-legend-previous').textContent).toContain('Lần trước');
-    const rows = [...byDataId('assessment-chart-table').querySelectorAll('tbody tr')].map((tr) => tr.textContent);
-    expect(rows).toEqual(['Backend43', 'Hạ tầng32', 'Lãnh đạo nhóm2Chưa đánh giá']);
+    const rows = [...byDataId('domain-levels').querySelectorAll<HTMLElement>('[data-id="domain-level"]')];
+    expect(rows.map((r) => [r.querySelector('.domain-level-name')?.textContent, inCard(r, 'domain-level-value').textContent, inCard(r, 'level-change').textContent])).toEqual([
+      ['Backend', 'Mức 4/5 · Giỏi', '▲+1 so với lần trước'],
+      ['Hạ tầng', 'Mức 3/5 · Khá', '▲+1 so với lần trước'],
+      ['Lãnh đạo nhóm', 'Mức 2/5 · Cơ bản', 'Mảng mới'],
+    ]);
+    expect(rows[0]?.querySelector('a')?.getAttribute('href')).toBe('#assessment-domain-1');
+    expect(document.getElementById('assessment-domain-1')?.textContent).toContain('Backend');
+    expect(byDataId('stat-average').textContent).toBe('3/5');
+    expect(byDataId('stat-strongest').textContent).toBe('Backend · 4/5');
+    expect(byDataId('stat-weakest').textContent).toBe('Lãnh đạo nhóm · 2/5');
+    expect(byDataId('stat-change').textContent).toBe('2 tăng · 0 giảm · 0 giữ');
+    fireEvent.mouseEnter(rows[0]?.querySelector('a') as HTMLElement);
+    expect(byDataId('radar-tooltip').textContent).toContain('Lần trước: 3/5');
+    fireEvent.mouseLeave(rows[0]?.querySelector('a') as HTMLElement);
+    expect(document.querySelector('[data-id="radar-tooltip"]')).toBeNull();
 
     const chips = [...byDataId('assessment-domains').querySelectorAll<HTMLAnchorElement>('[data-id^="evidence-"]')].map((a) => [a.textContent, a.getAttribute('href')]);
     expect(chips).toEqual([
@@ -278,17 +292,17 @@ describe('assessment page, with assessments', () => {
     expect(inCard(cardOf('rec-3'), 'recommendation-accept')).toBeTruthy();
   });
 
-  it('draws bars instead of a radar for fewer than three domains', async () => {
+  it('lists the levels without a radar for fewer than three domains', async () => {
     const two = head(ID_NEW, '2026-11-20T03:00:00.000Z', 'Backend engineer', DOMAINS_NEW.slice(0, 2));
     mockApi({
       'GET /api/assessments': () => ({ body: { items: [two, HEAD_OLD] } }),
       [`GET /api/assessments/${ID_NEW}`]: () => ({ body: { ...FULL_NEW, domains: DOMAINS_NEW.slice(0, 2) } }),
     });
     show('/assessment', <AssessmentPage />);
-    await findDataId('level-bars');
+    await findDataId('domain-levels');
     expect(document.querySelector('[data-id="radar-svg"]')).toBeNull();
-    expect(document.querySelectorAll('[data-id="level-bar-current"]')).toHaveLength(2);
-    expect(document.querySelectorAll('[data-id="level-bar-previous"]')).toHaveLength(2);
+    expect(document.querySelectorAll('[data-id="domain-level"]')).toHaveLength(2);
+    expect(document.querySelectorAll('[data-id="level-change"]')).toHaveLength(2);
   });
 });
 
@@ -309,8 +323,13 @@ describe('assessment readers and radar model', () => {
     expect(model.rings).toHaveLength(5);
     expect(model.current.vertices).toHaveLength(3);
     expect(model.previous?.vertices).toHaveLength(2);
-    // Level 4 of 5 on the first axis, straight up from the centre (220, 180) with a radius of 120.
-    expect(model.current.vertices[0]).toEqual({ x: 220, y: 84 });
+    // Level 4 of 5 on the first axis, straight up from the centre (300, 230) with a radius of 150.
+    expect(model.current.vertices[0]).toEqual({ x: 300, y: 110 });
+    expect(wrapLabel('Kiểm soát nội bộ và quy trình')).toEqual(['Kiểm soát nội bộ', 'và quy trình']);
+    expect(wrapLabel('Phát triển phần mềm và sản phẩm với AI')).toEqual(['Phát triển phần', 'mềm và sản phẩm…']);
+    expect(levelChange(4, 3, true)).toEqual({ kind: 'up', by: 1 });
+    expect(levelChange(2, undefined, true)).toEqual({ kind: 'new' });
+    expect(levelChange(2, undefined, false)).toBeNull();
   });
 });
 
