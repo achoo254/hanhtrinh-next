@@ -5,12 +5,27 @@ export const DEFAULT_ENV_FILE = 'C:\\AI\\hanhtrinh-agent.env';
 export const DEFAULT_COMFY_URL = 'http://127.0.0.1:8188';
 const MIN_TOKEN_LENGTH = 32;
 
-export interface AgentConfig {
+/** The apps whose drawing queue this agent serves; the name prefixes their env vars and the ComfyUI input files. */
+export const SERVER_NAMES = ['hanhtrinh', 'tieude'] as const;
+export type ServerName = (typeof SERVER_NAMES)[number];
+
+export interface ServerTarget {
+  name: ServerName;
   /** Server origin, no trailing slash. */
   serverUrl: string;
   token: string;
+}
+
+export interface AgentConfig {
+  /** Hành Trình first; Tiểu Đệ only when its URL and token are set. */
+  servers: ServerTarget[];
   /** ComfyUI base URL, no trailing slash. */
   comfyUrl: string;
+}
+
+/** `HANHTRINH_URL` / `TIEUDE_AGENT_TOKEN`… */
+export function envKey(name: ServerName, what: 'URL' | 'AGENT_TOKEN'): string {
+  return `${name.toUpperCase()}_${what}`;
 }
 
 export type ConfigResult = { ok: true; config: AgentConfig } | { ok: false; reason: string };
@@ -47,23 +62,41 @@ function normalizeBaseUrl(value: string, allowRemoteHttp: boolean): string | nul
   return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
 }
 
-/** Builds the config from file values and env vars (env wins). Never puts the token in the reason. */
+/** One server's URL and token, or why they are wrong. Never puts the token in the reason. */
+function resolveServer(name: ServerName, pick: (key: string) => string): { ok: true; server: ServerTarget } | { ok: false; reason: string } {
+  const urlKey = envKey(name, 'URL');
+  const tokenKey = envKey(name, 'AGENT_TOKEN');
+  const rawServer = pick(urlKey);
+  const token = pick(tokenKey);
+  if (rawServer === '') return { ok: false, reason: `thiếu ${urlKey}` };
+  const serverUrl = normalizeBaseUrl(rawServer, false);
+  if (serverUrl === null) return { ok: false, reason: `${urlKey} không hợp lệ (cần https://…)` };
+  if (token === '') return { ok: false, reason: `thiếu ${tokenKey}` };
+  if (token.length < MIN_TOKEN_LENGTH || /\s/.test(token)) {
+    return { ok: false, reason: `${tokenKey} không hợp lệ (cần ≥ ${MIN_TOKEN_LENGTH} ký tự, không khoảng trắng)` };
+  }
+  return { ok: true, server: { name, serverUrl, token } };
+}
+
+/**
+ * Builds the config from file values and env vars (env wins). Hành Trình is required; Tiểu Đệ is optional, but once
+ * either of its two values is set both must be right.
+ */
 export function resolveConfig(fileValues: Record<string, string>, env: NodeJS.ProcessEnv): ConfigResult {
   const pick = (key: string): string => (env[key] ?? fileValues[key] ?? '').trim();
-  const rawServer = pick('HANHTRINH_URL');
-  const token = pick('HANHTRINH_AGENT_TOKEN');
-  const rawComfy = pick('COMFY_URL') || DEFAULT_COMFY_URL;
-  if (rawServer === '') return { ok: false, reason: 'thiếu HANHTRINH_URL' };
-  const serverUrl = normalizeBaseUrl(rawServer, false);
-  if (serverUrl === null) return { ok: false, reason: 'HANHTRINH_URL không hợp lệ (cần https://…)' };
-  if (token === '') return { ok: false, reason: 'thiếu HANHTRINH_AGENT_TOKEN' };
-  if (token.length < MIN_TOKEN_LENGTH || /\s/.test(token)) {
-    return { ok: false, reason: `HANHTRINH_AGENT_TOKEN không hợp lệ (cần ≥ ${MIN_TOKEN_LENGTH} ký tự, không khoảng trắng)` };
+  const servers: ServerTarget[] = [];
+  for (const name of SERVER_NAMES) {
+    const optional = name !== 'hanhtrinh';
+    if (optional && pick(envKey(name, 'URL')) === '' && pick(envKey(name, 'AGENT_TOKEN')) === '') continue;
+    const server = resolveServer(name, pick);
+    if (!server.ok) return server;
+    servers.push(server.server);
   }
+  const rawComfy = pick('COMFY_URL') || DEFAULT_COMFY_URL;
   // ComfyUI may sit on another machine of a private network, published over plain http.
   const comfyUrl = normalizeBaseUrl(rawComfy, true);
   if (comfyUrl === null) return { ok: false, reason: 'COMFY_URL không hợp lệ' };
-  return { ok: true, config: { serverUrl, token, comfyUrl } };
+  return { ok: true, config: { servers, comfyUrl } };
 }
 
 /** Reads the env file (a missing file is not an error: env vars alone may configure the agent). */

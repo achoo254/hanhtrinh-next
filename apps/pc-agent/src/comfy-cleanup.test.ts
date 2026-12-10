@@ -96,6 +96,7 @@ describe('deleteFileIn', () => {
   it('matches the input names the agent uploads and the clash form ComfyUI can answer with', () => {
     expect(INPUT_NAME.test(JOB_INPUT)).toBe(true);
     expect(INPUT_NAME.test('hanhtrinh-3f2b6c1e-8a4d-4e7b-9c0f-1a2b3c4d5e6f-12 (1).jpeg')).toBe(true);
+    expect(INPUT_NAME.test('tieude-3f2b6c1e-8a4d-4e7b-9c0f-1a2b3c4d5e6f-1.png')).toBe(true);
     expect(INPUT_NAME.test('hanhtrinh-job-1-1.png')).toBe(false);
     expect(INPUT_NAME.test('portrait.png')).toBe(false);
   });

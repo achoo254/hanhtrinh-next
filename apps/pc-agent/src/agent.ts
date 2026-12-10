@@ -58,7 +58,10 @@ export class Agent {
   private lastPollAt: Date | null = null;
   private job: HealthStatus['job'] = null;
   private lastError: string | null = null;
-  private pollProblem: string | null = null;
+  /** Last claim problem of each server, logged once until it changes or clears. */
+  private readonly pollProblems = new Map<string, string>();
+  /** Which server is asked first on the next tick: they take turns, so one busy queue never starves the other. */
+  private nextServer = 0;
 
   constructor(private readonly deps: AgentDeps) {
     this.timings = { ...DEFAULT_TIMINGS, ...deps.timings };
@@ -100,7 +103,10 @@ export class Agent {
       }
       return 'not-configured';
     }
-    if (!this.configured) logInfo(`đã cấu hình: server ${loaded.config.serverUrl}, ComfyUI ${loaded.config.comfyUrl}`);
+    if (!this.configured) {
+      const servers = loaded.config.servers.map((s) => `${s.name} ${s.serverUrl}`).join(', ');
+      logInfo(`đã cấu hình: server ${servers}, ComfyUI ${loaded.config.comfyUrl}`);
+    }
     this.configured = true;
     this.configProblem = null;
     const config = loaded.config;
@@ -109,37 +115,43 @@ export class Agent {
     this.setComfy(await comfy.readiness());
     if (this.comfy !== 'up') return 'comfy-not-ready';
 
-    const server = new ServerClient(config);
-    let claimed: ClaimResult;
-    try {
-      claimed = await server.claim();
-    } catch (err) {
-      const message = err instanceof ServerError ? err.message : `claim lỗi: ${describeError(err)}`;
-      if (this.pollProblem !== message) {
-        this.pollProblem = message;
-        this.recordError(message);
+    const servers = config.servers.map((target) => new ServerClient(target));
+    const first = this.nextServer % servers.length;
+    this.nextServer = first + 1;
+    let polled = false;
+    for (let i = 0; i < servers.length; i++) {
+      const server = servers[(first + i) % servers.length];
+      if (!server) continue;
+      let claimed: ClaimResult;
+      try {
+        claimed = await server.claim();
+      } catch (err) {
+        const message = `${server.name}: ${err instanceof ServerError ? err.message : `claim lỗi: ${describeError(err)}`}`;
+        if (this.pollProblems.get(server.name) !== message) {
+          this.pollProblems.set(server.name, message);
+          this.recordError(message);
+        }
+        continue;
       }
-      return 'claim-error';
-    }
-    this.lastPollAt = new Date();
-    if (this.pollProblem !== null) {
-      logInfo('kéo job lại được');
-      this.pollProblem = null;
-    }
-    if (claimed.kind === 'none') return 'no-job';
-    if (claimed.kind === 'invalid') {
-      this.recordError(`job không hợp lệ: ${claimed.reason}`);
-      if (claimed.ref) await this.reportFailure(server, claimed.ref, claimed.reason);
+      polled = true;
+      this.lastPollAt = new Date();
+      if (this.pollProblems.delete(server.name)) logInfo(`${server.name}: kéo job lại được`);
+      if (claimed.kind === 'none') continue;
+      if (claimed.kind === 'invalid') {
+        this.recordError(`${server.name}: job không hợp lệ: ${claimed.reason}`);
+        if (claimed.ref) await this.reportFailure(server, claimed.ref, claimed.reason);
+        return 'worked';
+      }
+      await this.runJob(server, comfy, claimed.job);
       return 'worked';
     }
-    await this.runJob(server, comfy, claimed.job);
-    return 'worked';
+    return polled ? 'no-job' : 'claim-error';
   }
 
   private async runJob(server: ServerClient, comfy: ComfyClient, job: AgentJob): Promise<void> {
     const startedAt = new Date();
     this.job = { id: job.id, kind: job.kind, startedAt: startedAt.toISOString() };
-    logInfo(`nhận job ${job.id} lần ${job.attempt} (${job.kind}, ${job.workflow})`);
+    logInfo(`${server.name}: nhận job ${job.id} lần ${job.attempt} (${job.kind}, ${job.workflow})`);
 
     const abort = new AbortController();
     let leaseLost = false;
@@ -162,7 +174,7 @@ export class Agent {
     try {
       const input = await server.downloadInput(job, abort.signal);
       stage = 'upload input to ComfyUI';
-      uploaded = await comfy.upload(input.bytes, `hanhtrinh-${job.id}-${job.attempt}.${input.ext}`, input.contentType, abort.signal);
+      uploaded = await comfy.upload(input.bytes, `${server.name}-${job.id}-${job.attempt}.${input.ext}`, input.contentType, abort.signal);
       const workflow = buildWorkflow(job.workflow, {
         prompt: job.prompt,
         negative: job.negative,

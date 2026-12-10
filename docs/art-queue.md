@@ -187,4 +187,5 @@ Chạy như service thứ ba của `tools/ai-tray` trong workspace `hoandat-app`
   trong `ComfyUI\input` (thư mục cố định, đúng tên ComfyUI trả về; chi tiết ở README của agent). Job hỏng cũng xoá ảnh
   đầu vào, và file kết quả nào `/history` của prompt đã liệt kê; mất lease (`lease-lost`) chỉ xoá ảnh đầu vào;
 - gửi heartbeat mỗi 5 phút khi đang vẽ;
+- kéo việc cả từ Tiểu Đệ khi env có `TIEUDE_URL` và `TIEUDE_AGENT_TOKEN` (cùng API agent, ảnh bài đăng; tieu-de-next `docs/pc-art-queue.md`), hai server thay phiên được hỏi trước;
 - trả lời `GET http://127.0.0.1:8190/health` cho tray (trạng thái, lần kéo cuối, job đang làm).

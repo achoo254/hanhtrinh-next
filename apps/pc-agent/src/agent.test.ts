@@ -175,11 +175,57 @@ async function fakeApi(opts: ApiOptions = {}): Promise<{ url: string; log: Recor
 }
 
 function agentFor(serverUrl: string, comfyUrl: string, heartbeatMs = 60_000, cleanupDirs: CleanupDirs | null = null): Agent {
-  const config: ConfigResult = { ok: true, config: { serverUrl, token: TOKEN, comfyUrl } };
+  const config: ConfigResult = { ok: true, config: { servers: [{ name: 'hanhtrinh', serverUrl, token: TOKEN }], comfyUrl } };
   return new Agent({ loadConfig: async () => config, cleanupDirs, timings: { heartbeatMs, comfyPollMs: 10 } });
 }
 
 const paths = (log: Recorded[]): string[] => log.map((r) => r.path);
+
+/** Hành Trình first, then Tiểu Đệ, like an env file with both apps set. */
+function twoServerAgent(hanhtrinhUrl: string, tieudeUrl: string, comfyUrl: string): Agent {
+  const config: ConfigResult = {
+    ok: true,
+    config: {
+      servers: [
+        { name: 'hanhtrinh', serverUrl: hanhtrinhUrl, token: TOKEN },
+        { name: 'tieude', serverUrl: tieudeUrl, token: TOKEN },
+      ],
+      comfyUrl,
+    },
+  };
+  return new Agent({ loadConfig: async () => config, cleanupDirs: null, timings: { heartbeatMs: 60_000, comfyPollMs: 10 } });
+}
+
+describe('Agent with two servers', () => {
+  it('draws the second server\'s job when the first has none, under that server\'s input name', async () => {
+    const comfy = await fakeComfy();
+    const idleLog: Recorded[] = [];
+    const idle = await serve((_req, res) => {
+      res.writeHead(204);
+      res.end();
+    }, idleLog);
+    const tieude = await fakeApi();
+    const agent = twoServerAgent(idle, tieude.url, comfy.url);
+
+    expect(await agent.tick()).toBe('worked');
+    expect(paths(idleLog)).toEqual(['/api/agent/claim']);
+    expect(comfy.log.find((r) => r.path === '/upload/image')?.body.includes('tieude-job-1-2.png')).toBe(true);
+    expect(paths(tieude.log)).toContain('/api/agent/jobs/job-1/result');
+
+    // The next tick asks Tiểu Đệ first, then Hành Trình: both idle now.
+    expect(await agent.tick()).toBe('no-job');
+    expect(paths(idleLog)).toEqual(['/api/agent/claim', '/api/agent/claim']);
+  });
+
+  it('still serves one server while the other cannot be reached', async () => {
+    const comfy = await fakeComfy();
+    const tieude = await fakeApi();
+    const agent = twoServerAgent(await closedUrl(), tieude.url, comfy.url);
+
+    expect(await agent.tick()).toBe('worked');
+    expect(agent.status().lastError).toBeNull(); // the drawn job clears it
+  });
+});
 
 describe('Agent.tick', () => {
   it('draws an image job and uploads the PNG ComfyUI saved', async () => {

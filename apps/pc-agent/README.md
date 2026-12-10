@@ -7,14 +7,14 @@ lên. Server không bao giờ gọi vào PC; PC tắt thì job nằm chờ. Hợ
 
 - Cứ 30 giây kiểm ComfyUI: `GET /system_stats` phải trả lời và có thiết bị CUDA (chỉ GPU, không bao giờ chạy CPU),
   `GET /queue` phải trống. ComfyUI tắt, không có GPU hay đang bận việc khác thì không claim.
-- `POST /api/agent/claim`; `204` thì ngủ tới lượt sau. Có job thì tải ảnh đầu vào bằng URL ký sẵn (không gửi token,
+- `POST /api/agent/claim` lần lượt từng server đã cấu hình (Hành Trình, rồi Tiểu Đệ nếu có; mỗi vòng đổi server hỏi trước, để hàng chờ của app này không chặn app kia); mọi server `204` thì ngủ tới lượt sau. Một server lỗi không chặn server còn lại. Có job thì tải ảnh đầu vào bằng URL ký sẵn (không gửi token,
   URL phải cùng origin với `HANHTRINH_URL`), đưa lên ComfyUI (`/upload/image`), điền workflow (`workflows/klein-edit`
   cho ảnh, `workflows/wan-i2v` cho clip: hai đoạn 81 khung 720p, đoạn sau vẽ tiếp từ khung cuối đoạn trước, nội suy FILM
   lên 32 fps, khoảng 10 giây; chép từ `tools/artgen` của workspace và đóng gói vào bundle), chạy, đợi
   `/history` (tối đa 10 phút với ảnh, 30 phút với clip), lấy kết quả qua `/view` rồi tải lên `/result`.
 - Tải kết quả lên server thành công thì xoá ngay file của chính job đó trên PC: các file `/history` của prompt liệt kê
   trong `output\artgen` (tên `klein-edit_NNNNN_.*` hay `wan_NNNNN_.*`, thư mục con đúng `artgen`) và ảnh chân dung
-  đã upload vào `input` (đúng tên ComfyUI trả về, dạng `hanhtrinh-<id job>-<lần>.<đuôi>`, không có thư mục con). Hai
+  đã upload vào `input` (đúng tên ComfyUI trả về, dạng `<hanhtrinh|tieude>-<id job>-<lần>.<đuôi>`, không có thư mục con). Hai
   thư mục là đường dẫn tuyệt đối cố định `C:\AI\ComfyUI_windows_portable\ComfyUI\output\artgen` và `...\ComfyUI\input`;
   chỉ xoá từng file thường bằng `unlink` (không symlink, không thư mục, không xoá đệ quy hay theo mẫu), file khác
   trong thư mục (của công cụ khác dùng cùng tiền tố) không bị đụng. Mỗi file xoá ghi một dòng `đã xoá <đường dẫn>`;
@@ -39,6 +39,8 @@ trường cùng tên đè lên file:
 |---|---|
 | `HANHTRINH_URL` | Địa chỉ server, `https://…` |
 | `HANHTRINH_AGENT_TOKEN` | Token agent (≥ 32 ký tự), bản gốc ở iCloud `ENV production/hanhtrinh-next/` |
+| `TIEUDE_URL` | Tuỳ chọn: server Tiểu Đệ (`https://tieude.hoandat.com`), có cùng API agent; ảnh bài đăng của Tiểu Đệ (tieu-de-next `docs/pc-art-queue.md`) |
+| `TIEUDE_AGENT_TOKEN` | Token agent của Tiểu Đệ (≥ 32 ký tự, `PC_AGENT_TOKEN` của server đó), bản gốc ở iCloud `ENV production/tieu-de/`. Đặt một trong hai biến `TIEUDE_*` thì phải đặt đủ cả hai |
 | `COMFY_URL` | ComfyUI, mặc định `http://127.0.0.1:8188` |
 | `COMFY_OUTPUT_DIR` | Chỉ để test hay máy khác: thư mục `output\artgen` của ComfyUI cần dọn. Chỉ đọc từ biến môi trường, lúc khởi động |
 | `COMFY_INPUT_DIR` | Như trên, cho thư mục `input` |

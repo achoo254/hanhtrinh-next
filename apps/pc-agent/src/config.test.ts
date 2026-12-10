@@ -25,7 +25,10 @@ describe('resolveConfig', () => {
       { HANHTRINH_URL: 'https://file.test', HANHTRINH_AGENT_TOKEN: TOKEN },
       { HANHTRINH_URL: 'https://env.test/' },
     );
-    expect(result).toEqual({ ok: true, config: { serverUrl: 'https://env.test', token: TOKEN, comfyUrl: DEFAULT_COMFY_URL } });
+    expect(result).toEqual({
+      ok: true,
+      config: { servers: [{ name: 'hanhtrinh', serverUrl: 'https://env.test', token: TOKEN }], comfyUrl: DEFAULT_COMFY_URL },
+    });
   });
 
   it('refuses a missing or short token and plain http to a remote server, never echoing the token', () => {
@@ -38,6 +41,23 @@ describe('resolveConfig', () => {
   });
 });
 
+describe('Tiểu Đệ as a second server', () => {
+  const hanhtrinh = { HANHTRINH_URL: 'https://h.test', HANHTRINH_AGENT_TOKEN: TOKEN };
+
+  it('adds Tiểu Đệ after Hành Trình when both its values are set', () => {
+    const result = resolveConfig({ ...hanhtrinh, TIEUDE_URL: 'https://t.test/', TIEUDE_AGENT_TOKEN: 'b'.repeat(40) }, {});
+    expect(result.ok && result.config.servers).toEqual([
+      { name: 'hanhtrinh', serverUrl: 'https://h.test', token: TOKEN },
+      { name: 'tieude', serverUrl: 'https://t.test', token: 'b'.repeat(40) },
+    ]);
+  });
+
+  it('refuses half a Tiểu Đệ config instead of silently skipping it', () => {
+    expect(resolveConfig({ ...hanhtrinh, TIEUDE_URL: 'https://t.test' }, {})).toMatchObject({ ok: false, reason: 'thiếu TIEUDE_AGENT_TOKEN' });
+    expect(resolveConfig({ ...hanhtrinh, TIEUDE_AGENT_TOKEN: TOKEN }, {})).toMatchObject({ ok: false, reason: 'thiếu TIEUDE_URL' });
+  });
+});
+
 describe('loadConfig', () => {
   it('reads the file named by HANHTRINH_AGENT_ENV', async () => {
     dir = await mkdtemp(join(tmpdir(), 'pc-agent-'));
@@ -45,7 +65,7 @@ describe('loadConfig', () => {
     await writeFile(file, `HANHTRINH_URL=https://file.test\nHANHTRINH_AGENT_TOKEN=${TOKEN}\nCOMFY_URL=http://127.0.0.1:9999/\n`);
     expect(await loadConfig({ HANHTRINH_AGENT_ENV: file })).toEqual({
       ok: true,
-      config: { serverUrl: 'https://file.test', token: TOKEN, comfyUrl: 'http://127.0.0.1:9999' },
+      config: { servers: [{ name: 'hanhtrinh', serverUrl: 'https://file.test', token: TOKEN }], comfyUrl: 'http://127.0.0.1:9999' },
     });
   });
 

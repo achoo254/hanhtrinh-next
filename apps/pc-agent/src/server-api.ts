@@ -1,6 +1,6 @@
 // Client of the server's agent API (docs/art-queue.md, "API của agent"). The token goes only in the Authorization
 // header of these calls; the signed input URL is fetched without it.
-import type { AgentConfig } from './config';
+import { type ServerTarget, envKey } from './config';
 import { JobError, LeaseLostError, isRecord, readBytes, readJson, request } from './http';
 import { type WorkflowName, isWorkflowName } from './workflows';
 
@@ -110,7 +110,11 @@ export function resultContentType(filename: string): string | null {
 }
 
 export class ServerClient {
-  constructor(private readonly config: AgentConfig) {}
+  constructor(private readonly config: ServerTarget) {}
+
+  get name(): ServerTarget['name'] {
+    return this.config.name;
+  }
 
   private headers(extra: Record<string, string> = {}): Record<string, string> {
     return { Authorization: `Bearer ${this.config.token}`, ...extra };
@@ -129,7 +133,7 @@ export class ServerClient {
     const body = await readJson(res);
     if (res.status === 200) return parseClaimedJob(body, this.config.serverUrl);
     const code = isRecord(body) && typeof body.error === 'string' ? ` ${body.error}` : '';
-    if (res.status === 401) throw new ServerError('server từ chối token (401), kiểm HANHTRINH_AGENT_TOKEN');
+    if (res.status === 401) throw new ServerError(`server từ chối token (401), kiểm ${envKey(this.config.name, 'AGENT_TOKEN')}`);
     if (res.status === 503) throw new ServerError(`server chưa bật agent (503${code})`);
     throw new ServerError(`claim trả HTTP ${res.status}${code}`);
   }

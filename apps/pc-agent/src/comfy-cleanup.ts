@@ -22,11 +22,11 @@ const OUTPUT_SUBFOLDER = 'artgen';
 export const OUTPUT_NAME = /^(klein-edit|wan)_\d{5}_\.(png|webp|jpg|mp4|webm)$/;
 
 /**
- * `hanhtrinh-<job uuid>-<attempt>.<ext>`, the name runJob uploads under. ComfyUI's /upload/image renames a clash to
+ * `<server>-<job uuid>-<attempt>.<ext>` (server `hanhtrinh` or `tieude`), the name runJob uploads under. ComfyUI's /upload/image renames a clash to
  * `<stem> (<n>)<ext>` (server.py store_image_upload) only when `overwrite` is not set; the agent sends
  * `overwrite=true`, so the suffix should never appear, but it is the only other form ComfyUI can answer with.
  */
-export const INPUT_NAME = /^hanhtrinh-[0-9a-f-]{36}-\d+(?: \(\d+\))?\.(png|jpe?g|webp)$/;
+export const INPUT_NAME = /^(?:hanhtrinh|tieude)-[0-9a-f-]{36}-\d+(?: \(\d+\))?\.(png|jpe?g|webp)$/;
 
 export interface CleanupDirs {
   /** Absolute, resolved path of ComfyUI's output/artgen folder. */
