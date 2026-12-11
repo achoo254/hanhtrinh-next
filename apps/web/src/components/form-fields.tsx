@@ -78,6 +78,8 @@ export function TextField(
     readonly min?: number;
     readonly max?: number;
     readonly autoComplete?: string;
+    /** The id of a <datalist> of suggestions. */
+    readonly list?: string;
     /** Free text that may mention amounts: blurred like them while it does. */
     readonly hideAmounts?: boolean;
   },
@@ -98,6 +100,7 @@ export function TextField(
         min={props.min}
         max={props.max}
         autoComplete={props.autoComplete ?? 'off'}
+        list={props.list}
         aria-invalid={props.error ? true : undefined}
         aria-describedby={describedBy(props, ids)}
         data-id={`${props.form}-${props.name}`}

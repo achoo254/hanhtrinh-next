@@ -15,21 +15,35 @@ export interface WorkItem {
   /** Null only when unreadable. */
   readonly title: string | null;
   readonly note: string | null;
+  /** The project it belongs to, e.g. a product name. */
+  readonly project: string | null;
   readonly status: WorkItemStatus;
   readonly positionId: string | null;
   readonly startedOn: string | null;
+  /** When it should be finished. */
+  readonly dueOn: string | null;
+  /** The day it was picked as a focus; today's date makes it today's focus. */
+  readonly focusOn: string | null;
+  /** What holds it up; null when nothing does. */
+  readonly blocker: string | null;
   readonly doneOn: string | null;
   /** The project or achievement made from it. */
   readonly achievementId: string | null;
+  /** When it last changed (ISO timestamp): work in progress untouched for long is flagged as stalled. */
+  readonly updatedAt: string;
   readonly unreadable: boolean;
 }
 
 export interface WorkItemInput {
   readonly title?: string;
   readonly note?: string | null;
+  readonly project?: string | null;
   readonly status?: WorkItemStatus;
   readonly positionId?: string | null;
   readonly startedOn?: string | null;
+  readonly dueOn?: string | null;
+  readonly focusOn?: string | null;
+  readonly blocker?: string | null;
   readonly doneOn?: string | null;
 }
 
@@ -39,11 +53,16 @@ export function readWorkItem(value: unknown): WorkItem {
     id: str(o, 'id'),
     title: strOrNull(o, 'title'),
     note: strOrNull(o, 'note'),
+    project: strOrNull(o, 'project'),
     status: oneOf(o, 'status', WORK_ITEM_STATUSES),
     positionId: strOrNull(o, 'positionId'),
     startedOn: strOrNull(o, 'startedOn'),
+    dueOn: strOrNull(o, 'dueOn'),
+    focusOn: strOrNull(o, 'focusOn'),
+    blocker: strOrNull(o, 'blocker'),
     doneOn: strOrNull(o, 'doneOn'),
     achievementId: strOrNull(o, 'achievementId'),
+    updatedAt: str(o, 'updatedAt'),
     unreadable: bool(o, 'unreadable'),
   };
 }

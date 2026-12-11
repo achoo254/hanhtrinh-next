@@ -2,7 +2,7 @@
  * REST for the career data of the signed-in account. Every route needs a session, answers `Cache-Control: no-store`
  * and goes through the owner-scoped repositories. Another account's id answers 404 exactly like a missing one, so ids
  * reveal nothing. Errors: 400 `invalid-input` (with the first offending `field`) or `invalid-json`, 401
- * `sign-in-required`, 404 `not-found` / `position-not-found`, 409 `slug-taken` or `too-many-records` (with `limit`) or `year-exists`,
+ * `sign-in-required`, 404 `not-found` / `position-not-found` / `work-item-not-found`, 409 `slug-taken` or `too-many-records` (with `limit`) or `year-exists`,
  * `cv-not-approved` (the CV turned on before it was approved), `work-item-not-done` / `work-item-no-position` /
  * `work-item-promoted` (promote), 413 `payload-too-large`, 429 `too-many-writes` (more than CAREER_WRITES_PER_MINUTE writes of one account).
  * Income years and salary changes with an amount that cannot be decrypted carry `unreadable: true`, that amount null.
@@ -17,6 +17,8 @@
  *   GET|POST         /api/journal                           GET|PATCH|DELETE /api/journal/:id
  *   GET|POST         /api/work-items                        GET|PATCH|DELETE /api/work-items/:id
  *   POST             /api/work-items/:id/promote            (a finished item becomes a project or achievement of its job)
+ *   GET|POST         /api/work-time                         GET|PATCH|DELETE /api/work-time/:id   (time spent; GET: the last year)
+ *   GET|POST         /api/work-follow-ups                   GET|PATCH|DELETE /api/work-follow-ups/:id
  *   GET              /api/summary
  * The roadmap (/api/goals, /api/plan) is in goals-routes.ts, mounted on the same router.
  */
@@ -35,6 +37,7 @@ import { createAchievement, listAchievements, positionsRepository, removeAchieve
 import { getOrCreateProfile, updateProfile } from './profile-repository';
 import { certificationsRepository, journalRepository, skillsRepository } from './records-repository';
 import { promoteWorkItem, workItemsRepository } from './work-items-repository';
+import { workFollowUpsRepository, workTimeRepository } from './work-tracking-repository';
 import {
   AchievementCreate,
   AchievementPatch,
@@ -51,9 +54,13 @@ import {
   SalaryChangePatch,
   SkillCreate,
   SkillPatch,
+  WorkFollowUpCreate,
+  WorkFollowUpPatch,
   WorkItemCreate,
   WorkItemPatch,
   WorkItemPromote,
+  WorkTimeCreate,
+  WorkTimePatch,
 } from './schemas';
 
 /** Path prefixes of the career API: session, no-store and JSON bodies apply to exactly these. */
@@ -66,6 +73,8 @@ export const CAREER_PATHS = [
   '/api/certifications',
   '/api/journal',
   '/api/work-items',
+  '/api/work-time',
+  '/api/work-follow-ups',
   '/api/summary',
   '/api/goals',
   '/api/plan',
@@ -223,6 +232,8 @@ export function careerRoutes(config: ServerConfig, db: Db, ciphers: CareerCipher
     const input = parseBody(WorkItemPromote, req.body);
     res.status(201).json(found(await promoteWorkItem(contextOf(res), id, input)));
   });
+  collectionRoutes(router, '/api/work-time', { create: WorkTimeCreate, patch: WorkTimePatch }, workTimeRepository, contextOf);
+  collectionRoutes(router, '/api/work-follow-ups', { create: WorkFollowUpCreate, patch: WorkFollowUpPatch }, workFollowUpsRepository, contextOf);
 
   router.get('/api/summary', async (_req, res) => {
     res.json(await careerSummary(contextOf(res)));

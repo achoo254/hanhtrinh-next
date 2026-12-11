@@ -1,6 +1,6 @@
 /**
- * Work in progress of one account: what the person is doing now, put aside, or has finished. Title and note are
- * private text (private-text.ts), sealed to the row. `doneOn` follows the status: filled with today (Vietnam) when an
+ * Work in progress of one account: what the person is doing now, put aside, or has finished. Title, note, project and
+ * blocker are private text (private-text.ts), sealed to the row. `doneOn` follows the status: filled with today (Vietnam) when an
  * item becomes `done` without one, and cleared whenever it is not `done`. A finished item with a job can become a
  * project or achievement of that job (promoteWorkItem), once.
  */
@@ -12,7 +12,7 @@ import { ensureRoomFor, ownedRow, WORK_ITEM_RECORD_CAP, type CareerCollection, t
 import { saigonToday } from './goal-progress';
 import { checkPosition } from './income-repository';
 import { createAchievement, type Achievement } from './positions-repository';
-import { openText, sealText, workItemNoteField, workItemTitleField } from './private-text';
+import { openOptional, openText, readable, sealOptional, sealText, workItemBlockerField, workItemNoteField, workItemProjectField, workItemTitleField } from './private-text';
 import type { WorkItemCreate, WorkItemPatch, WorkItemPromote } from './schemas';
 
 type WorkItemRow = typeof workItems.$inferSelect;
@@ -24,39 +24,47 @@ export interface WorkItem {
   readonly title: string | null;
   /** Null when there is none, or when unreadable. */
   readonly note: string | null;
+  /** Null when there is none, or when unreadable. */
+  readonly project: string | null;
   readonly status: WorkItemStatus;
   readonly positionId: string | null;
   readonly startedOn: string | null;
+  readonly dueOn: string | null;
+  readonly focusOn: string | null;
+  /** What holds it up. Null when nothing does, or when unreadable. */
+  readonly blocker: string | null;
   readonly doneOn: string | null;
   /** The project or achievement made from it, when it was promoted. */
   readonly achievementId: string | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
-  /** Present, and true, only when the title or the note could not be decrypted. */
+  /** Present, and true, only when one of its private texts could not be decrypted. */
   readonly unreadable?: true;
 }
 
 function openWorkItem(ctx: CareerContext, row: WorkItemRow): WorkItem {
   const title = openText(ctx, workItemTitleField(row.id), row.title);
-  const note = row.note === null ? null : openText(ctx, workItemNoteField(row.id), row.note);
-  const unreadable = title === 'unreadable' || note === 'unreadable';
+  const note = openOptional(ctx, workItemNoteField(row.id), row.note);
+  const project = openOptional(ctx, workItemProjectField(row.id), row.project);
+  const blocker = openOptional(ctx, workItemBlockerField(row.id), row.blocker);
+  const unreadable = title === 'unreadable' || note === 'unreadable' || project === 'unreadable' || blocker === 'unreadable';
   return {
     id: row.id,
     title: title === 'unreadable' ? null : title.text,
-    note: note === null || note === 'unreadable' ? null : note.text,
+    note: readable(note),
+    project: readable(project),
     status: row.status as WorkItemStatus,
     positionId: row.positionId,
     startedOn: row.startedOn,
+    dueOn: row.dueOn,
+    focusOn: row.focusOn,
+    blocker: readable(blocker),
     doneOn: row.doneOn,
     achievementId: row.achievementId,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     ...(unreadable ? { unreadable: true } : {}),
   };
-}
-
-function sealNote(ctx: CareerContext, id: string, note: string | null): string | null {
-  return note === null ? null : sealText(ctx, workItemNoteField(id), note);
 }
 
 /** The finish date an item keeps: none unless done; when done, the one given, else the one stored, else today. */
@@ -97,9 +105,13 @@ export const workItemsRepository: CareerCollection<WorkItemCreate, WorkItemPatch
         accountId: ctx.accountId,
         positionId: input.positionId ?? null,
         title: sealText(ctx, workItemTitleField(id), input.title),
-        note: sealNote(ctx, id, input.note ?? null),
+        note: sealOptional(ctx, workItemNoteField(id), input.note ?? null),
+        project: sealOptional(ctx, workItemProjectField(id), input.project ?? null),
         status,
         startedOn: input.startedOn ?? null,
+        dueOn: input.dueOn ?? null,
+        focusOn: input.focusOn ?? null,
+        blocker: sealOptional(ctx, workItemBlockerField(id), input.blocker ?? null),
         doneOn: doneOnFor(status, input.doneOn, null),
         createdAt: now,
         updatedAt: now,
@@ -113,14 +125,16 @@ export const workItemsRepository: CareerCollection<WorkItemCreate, WorkItemPatch
     const [stored] = await ctx.db.select({ status: workItems.status, doneOn: workItems.doneOn }).from(workItems).where(ownedRow(workItems, ctx.accountId, id));
     if (!stored) return null;
     await checkPosition(ctx, patch.positionId);
-    const { title, note, doneOn, ...rest } = patch;
+    const { title, note, project, blocker, doneOn, ...rest } = patch;
     const status = patch.status ?? (stored.status as WorkItemStatus);
     const [row] = await ctx.db
       .update(workItems)
       .set({
         ...rest,
         ...(title === undefined ? {} : { title: sealText(ctx, workItemTitleField(id), title) }),
-        ...(note === undefined ? {} : { note: sealNote(ctx, id, note) }),
+        ...(note === undefined ? {} : { note: sealOptional(ctx, workItemNoteField(id), note) }),
+        ...(project === undefined ? {} : { project: sealOptional(ctx, workItemProjectField(id), project) }),
+        ...(blocker === undefined ? {} : { blocker: sealOptional(ctx, workItemBlockerField(id), blocker) }),
         doneOn: doneOnFor(status, doneOn, stored.doneOn),
         updatedAt: new Date(),
       })

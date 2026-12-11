@@ -5,10 +5,10 @@
  * never resets a field it did not name. Unknown keys are refused, so a typo is an error rather than a silent no-op.
  */
 import { isSealedText } from '@hanhtrinh/crypto';
-import { ACHIEVEMENT_KINDS, CV_THEMES, SALARY_CHANGE_REASONS, SKILL_LEVEL_MAX, SKILL_LEVEL_MIN, WORK_ITEM_STATUSES } from '@hanhtrinh/db';
+import { ACHIEVEMENT_KINDS, CV_THEMES, SALARY_CHANGE_REASONS, SKILL_LEVEL_MAX, SKILL_LEVEL_MIN, WORK_FOLLOW_UP_KINDS, WORK_ITEM_STATUSES, WORK_TIME_MINUTES_MAX } from '@hanhtrinh/db';
 import { z } from 'zod';
 
-export { ACHIEVEMENT_KINDS, SALARY_CHANGE_REASONS, WORK_ITEM_STATUSES };
+export { ACHIEVEMENT_KINDS, SALARY_CHANGE_REASONS, WORK_FOLLOW_UP_KINDS, WORK_ITEM_STATUSES, WORK_TIME_MINUTES_MAX };
 
 /** Whole VND, kept exact by JavaScript numbers. */
 export const moneyAmount = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
@@ -222,10 +222,18 @@ export type JournalPatch = z.infer<typeof JournalPatch>;
 const workItemFields = z.strictObject({
   title: requiredText(300).refine(notSealed, SEALED_REFUSED),
   note: optionalText(5000).refine((value) => value === null || notSealed(value), SEALED_REFUSED),
+  /** The project it belongs to, e.g. a product name. */
+  project: optionalText(100).refine((value) => value === null || notSealed(value), SEALED_REFUSED),
   status: z.enum(WORK_ITEM_STATUSES),
   /** The job it is done in; must be one of the account's own positions. */
   positionId: z.uuid().nullable(),
   startedOn: isoDate.nullable(),
+  /** When it should be finished. */
+  dueOn: isoDate.nullable(),
+  /** The day it was picked as a focus; today's date makes it today's focus. */
+  focusOn: isoDate.nullable(),
+  /** What holds it up; null when nothing does. */
+  blocker: optionalText(1000).refine((value) => value === null || notSealed(value), SEALED_REFUSED),
   /** When it was finished; filled with today when the status becomes `done` without it, cleared when it leaves `done`. */
   doneOn: isoDate.nullable(),
 });
@@ -240,3 +248,30 @@ export type WorkItemPatch = z.infer<typeof WorkItemPatch>;
 /** Turns a finished piece of work into a project or achievement of its job. */
 export const WorkItemPromote = z.strictObject({ kind: z.enum(ACHIEVEMENT_KINDS) });
 export type WorkItemPromote = z.infer<typeof WorkItemPromote>;
+
+/** Time spent on a work item on one day. */
+const workTimeFields = z.strictObject({
+  workItemId: z.uuid(),
+  spentOn: isoDate,
+  minutes: z.number().int().min(1).max(WORK_TIME_MINUTES_MAX),
+});
+export const WorkTimeCreate = workTimeFields;
+export const WorkTimePatch = workTimeFields.partial();
+export type WorkTimeCreate = z.infer<typeof WorkTimeCreate>;
+export type WorkTimePatch = z.infer<typeof WorkTimePatch>;
+
+/** A decision, meeting or task to follow up; open until `doneOn` is set. */
+const workFollowUpFields = z.strictObject({
+  kind: z.enum(WORK_FOLLOW_UP_KINDS),
+  title: requiredText(300).refine(notSealed, SEALED_REFUSED),
+  note: optionalText(5000).refine((value) => value === null || notSealed(value), SEALED_REFUSED),
+  /** The work item it belongs to; must be one of the account's own. */
+  workItemId: z.uuid().nullable(),
+  happenedOn: isoDate,
+  dueOn: isoDate.nullable(),
+  doneOn: isoDate.nullable(),
+});
+export const WorkFollowUpCreate = workFollowUpFields.partial().required({ kind: true, title: true, happenedOn: true });
+export const WorkFollowUpPatch = workFollowUpFields.partial();
+export type WorkFollowUpCreate = z.infer<typeof WorkFollowUpCreate>;
+export type WorkFollowUpPatch = z.infer<typeof WorkFollowUpPatch>;

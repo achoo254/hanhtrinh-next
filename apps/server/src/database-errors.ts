@@ -31,10 +31,14 @@ const CHECK_FIELDS: Readonly<Record<string, string>> = {
   goal_carry_overs_years_in_order: 'targetYear',
   work_items_status_allowed: 'status',
   work_items_dates_in_order: 'doneOn',
+  work_time_entries_minutes_range: 'minutes',
+  work_follow_ups_kind_allowed: 'kind',
 };
 
 /** Foreign keys from a record to a position of the same account. */
 const POSITION_FOREIGN_KEYS = new Set(['position_achievements_position_fk', 'salary_changes_position_fk', 'work_items_position_fk']);
+/** Foreign keys from a record to a work item of the same account. */
+const WORK_ITEM_FOREIGN_KEYS = new Set(['work_time_entries_item_fk', 'work_follow_ups_item_fk']);
 
 export function postgresError(error: unknown): PostgresErrorInfo | null {
   let current = error;
@@ -79,7 +83,9 @@ export function databaseErrorAsHttp(error: unknown): HttpError | null {
   const info = postgresError(error);
   if (info?.code === CHECK_VIOLATION) return new HttpError(400, 'invalid-input', { field: CHECK_FIELDS[info.constraint ?? ''] ?? '' });
   if (info?.code === FOREIGN_KEY_VIOLATION) {
-    return new HttpError(404, POSITION_FOREIGN_KEYS.has(info.constraint ?? '') ? 'position-not-found' : 'not-found');
+    const constraint = info.constraint ?? '';
+    if (POSITION_FOREIGN_KEYS.has(constraint)) return new HttpError(404, 'position-not-found');
+    return new HttpError(404, WORK_ITEM_FOREIGN_KEYS.has(constraint) ? 'work-item-not-found' : 'not-found');
   }
   return null;
 }

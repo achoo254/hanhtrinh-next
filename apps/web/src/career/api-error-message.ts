@@ -22,6 +22,7 @@ const CODE_MESSAGES: Readonly<Record<string, MessageKey>> = {
   'work-item-not-done': 'work.error.notDone',
   'work-item-no-position': 'work.error.noPosition',
   'work-item-promoted': 'work.error.promoted',
+  'work-item-not-found': 'work.error.itemNotFound',
   malformed: 'error.malformed',
 };
 

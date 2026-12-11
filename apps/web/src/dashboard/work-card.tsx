@@ -27,7 +27,7 @@ export function WorkCard(): ReactNode {
       ) : doing.length === 0 && paused === 0 ? (
         <p className="records-empty">
           {t('work.card.empty')}{' '}
-          <Link to="/work" data-id="work-card-add">
+          <Link to="/work/items" data-id="work-card-add">
             {t('work.card.add')}
           </Link>
         </p>

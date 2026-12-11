@@ -299,9 +299,17 @@ export const workItems = pgTable(
     positionId: uuid('position_id'),
     title: text('title').notNull(),
     note: text('note'),
+    /** The project it belongs to (e.g. a product name), private text; items of one project are grouped by it. */
+    project: text('project'),
     /** One of WORK_ITEM_STATUSES. */
     status: text('status').notNull(),
     startedOn: date('started_on', { mode: 'string' }),
+    /** When it should be finished; an unfinished item past it is late. */
+    dueOn: date('due_on', { mode: 'string' }),
+    /** The day it was picked as a focus: it is "today's focus" while this is today (Vietnam). */
+    focusOn: date('focus_on', { mode: 'string' }),
+    /** What is holding it up, private text; an unfinished item with one is blocked. */
+    blocker: text('blocker'),
     /** When it was finished; set while `done`. */
     doneOn: date('done_on', { mode: 'string' }),
     /** The project or achievement made from it. Not a foreign key: deleting that record leaves this history. */
@@ -311,10 +319,68 @@ export const workItems = pgTable(
   },
   (t) => [
     index('work_items_account_idx').on(t.accountId, t.status),
+    unique('work_items_account_id_id_unique').on(t.accountId, t.id),
     // Migration 0019 makes this `ON DELETE SET NULL (position_id)`, as for salary_changes_position_fk.
     foreignKey({ name: 'work_items_position_fk', columns: [t.accountId, t.positionId], foreignColumns: [positions.accountId, positions.id] }).onDelete('set null'),
     check('work_items_status_allowed', sql`${t.status} in (${sqlList(WORK_ITEM_STATUSES)})`),
     check('work_items_dates_in_order', sql`${t.doneOn} is null or ${t.startedOn} is null or ${t.doneOn} >= ${t.startedOn}`),
+  ],
+);
+
+/** Minutes one entry of time may hold: a whole day at most. */
+export const WORK_TIME_MINUTES_MAX = 1440;
+
+/**
+ * Time spent on a work item on one day, so the person sees where their time goes (by job and by project). Removed with
+ * its item.
+ */
+export const workTimeEntries = pgTable(
+  'work_time_entries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    accountId: ownerAccountId(),
+    workItemId: uuid('work_item_id').notNull(),
+    spentOn: date('spent_on', { mode: 'string' }).notNull(),
+    minutes: integer('minutes').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('work_time_entries_account_idx').on(t.accountId, t.spentOn),
+    foreignKey({ name: 'work_time_entries_item_fk', columns: [t.accountId, t.workItemId], foreignColumns: [workItems.accountId, workItems.id] }).onDelete('cascade'),
+    check('work_time_entries_minutes_range', sql`${t.minutes} between 1 and ${sql.raw(String(WORK_TIME_MINUTES_MAX))}`),
+  ],
+);
+
+/** What a follow-up records: a decision taken, a meeting held, or a task to chase. */
+export const WORK_FOLLOW_UP_KINDS = ['decision', 'meeting', 'task'] as const;
+
+/**
+ * A decision, meeting or task that needs following up, open until `doneOn` is set. Title and note are private text
+ * bound to the row. It may name the work item it belongs to; deleting that item keeps the follow-up.
+ */
+export const workFollowUps = pgTable(
+  'work_follow_ups',
+  {
+    id: uuid('id').primaryKey(),
+    accountId: ownerAccountId(),
+    workItemId: uuid('work_item_id'),
+    /** One of WORK_FOLLOW_UP_KINDS. */
+    kind: text('kind').notNull(),
+    title: text('title').notNull(),
+    note: text('note'),
+    /** When it was decided, met or noted. */
+    happenedOn: date('happened_on', { mode: 'string' }).notNull(),
+    dueOn: date('due_on', { mode: 'string' }),
+    doneOn: date('done_on', { mode: 'string' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('work_follow_ups_account_idx').on(t.accountId, t.doneOn),
+    // The migration makes this `ON DELETE SET NULL (work_item_id)`, as for work_items_position_fk.
+    foreignKey({ name: 'work_follow_ups_item_fk', columns: [t.accountId, t.workItemId], foreignColumns: [workItems.accountId, workItems.id] }).onDelete('set null'),
+    check('work_follow_ups_kind_allowed', sql`${t.kind} in (${sqlList(WORK_FOLLOW_UP_KINDS)})`),
   ],
 );
 

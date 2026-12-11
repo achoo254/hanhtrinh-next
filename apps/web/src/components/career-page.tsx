@@ -36,7 +36,7 @@ export function CareerNav(): ReactNode {
       <ul>
         {CAREER_ROUTES.map((route) => (
           <li key={route.path}>
-            <NavLink to={route.path} end className="career-nav-link" data-id={`nav-${route.id}`}>
+            <NavLink to={route.path} end={route.path === '/'} className="career-nav-link" data-id={`nav-${route.id}`}>
               {t(route.label)}
             </NavLink>
           </li>
