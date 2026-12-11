@@ -1,0 +1,232 @@
+/**
+ * Keeps the work overview filled from Claude Code without anyone typing: reads the local Claude Code transcripts, finds
+ * which work items each session touched through the Hành Trình MCP tools (add_work_item, update_work_item), and then
+ *  - logs the session's active time to those items (gaps over ten minutes do not count; a session's time is shared
+ *    evenly between the items it touched), once the session has been quiet for twenty minutes or the day is over;
+ *  - marks the items worked on today as today's focus.
+ * What was logged is kept in a state file, so running it again only adds what is new. Run by hand or every 15 minutes:
+ *   node scripts/claude-work-sync.ts [--dry-run]
+ * The MCP endpoint and token come from HANHTRINH_MCP_URL and HANHTRINH_MCP_TOKEN, or else from the `hanhtrinh` server
+ * in ~/.claude.json. HANHTRINH_SYNC_SKIP_CWD lists comma-separated folder fragments whose sessions are never counted.
+ */
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+export const IDLE_GAP_MS = 10 * 60_000;
+export const SETTLED_AFTER_MS = 20 * 60_000;
+const SCAN_DAYS = 3;
+const MIN_LOG_MINUTES = 5;
+const TIME_ZONE = 'Asia/Ho_Chi_Minh';
+const TOUCH_TOOL = /hanhtrinh__(add_work_item|update_work_item|promote_work_item)$/;
+
+export interface Session {
+  readonly id: string;
+  readonly cwd: string | null;
+  readonly stamps: readonly number[];
+  readonly items: readonly string[];
+}
+
+export interface TimeEntry {
+  readonly key: string;
+  readonly workItemId: string;
+  readonly spentOn: string;
+  readonly minutes: number;
+}
+
+export type SyncState = Record<string, number>;
+
+export const dayOf = (ms: number): string => new Date(ms).toLocaleDateString('en-CA', { timeZone: TIME_ZONE });
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
+function resultItemId(content: unknown): string | null {
+  const text = Array.isArray(content) ? content.map((part) => (isRecord(part) && typeof part.text === 'string' ? part.text : '')).join('') : content;
+  if (typeof text !== 'string') return null;
+  const match = /"workItem"\s*:\s*\{[^}]*?"id"\s*:\s*"([0-9a-f-]{36})"/.exec(text);
+  return match?.[1] ?? null;
+}
+
+/** One transcript (JSON lines) as a session: when it was active and which work items it touched. */
+export function parseSession(id: string, lines: readonly string[]): Session {
+  const stamps: number[] = [];
+  const items = new Set<string>();
+  const pendingAdds = new Set<string>();
+  let cwd: string | null = null;
+  for (const line of lines) {
+    let record: unknown;
+    try {
+      record = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (!isRecord(record)) continue;
+    if (cwd === null && typeof record.cwd === 'string') cwd = record.cwd;
+    if (typeof record.timestamp === 'string') {
+      const ms = Date.parse(record.timestamp);
+      if (!Number.isNaN(ms)) stamps.push(ms);
+    }
+    const message = record.message;
+    if (!isRecord(message) || !Array.isArray(message.content)) continue;
+    for (const part of message.content) {
+      if (!isRecord(part)) continue;
+      if (part.type === 'tool_use' && typeof part.name === 'string' && TOUCH_TOOL.test(part.name)) {
+        const input = isRecord(part.input) ? part.input : {};
+        if (typeof input.id === 'string') items.add(input.id);
+        else if (typeof part.id === 'string') pendingAdds.add(part.id);
+      }
+      if (part.type === 'tool_result' && typeof part.tool_use_id === 'string' && pendingAdds.has(part.tool_use_id)) {
+        const added = resultItemId(part.content);
+        if (added) items.add(added);
+      }
+    }
+  }
+  stamps.sort((a, b) => a - b);
+  return { id, cwd, stamps, items: [...items] };
+}
+
+/** Active minutes per day: time between consecutive events, leaving out gaps longer than IDLE_GAP_MS. */
+export function activeMinutesByDay(stamps: readonly number[]): Map<string, number> {
+  const byDay = new Map<string, number>();
+  for (let i = 1; i < stamps.length; i += 1) {
+    const from = stamps[i - 1] ?? 0;
+    const gap = (stamps[i] ?? 0) - from;
+    if (gap > IDLE_GAP_MS) continue;
+    byDay.set(dayOf(from), (byDay.get(dayOf(from)) ?? 0) + gap / 60_000);
+  }
+  return byDay;
+}
+
+/** The time still to log: per session, day and item, what the share is now minus what was logged before. */
+export function pendingTime(sessions: readonly Session[], state: SyncState, now: number): TimeEntry[] {
+  const today = dayOf(now);
+  const entries: TimeEntry[] = [];
+  for (const session of sessions) {
+    if (session.items.length === 0) continue;
+    const last = session.stamps.at(-1) ?? 0;
+    for (const [day, minutes] of activeMinutesByDay(session.stamps)) {
+      if (day === today && now - last < SETTLED_AFTER_MS) continue;
+      const share = Math.round(minutes / session.items.length);
+      for (const workItemId of session.items) {
+        const key = `${session.id}|${day}|${workItemId}`;
+        const delta = share - (state[key] ?? 0);
+        if (delta >= MIN_LOG_MINUTES) entries.push({ key, workItemId, spentOn: day, minutes: Math.min(delta, 1440) });
+      }
+    }
+  }
+  return entries;
+}
+
+/** Items touched by a session that was active today. */
+export function workedToday(sessions: readonly Session[], now: number): string[] {
+  const today = dayOf(now);
+  return [...new Set(sessions.filter((s) => s.stamps.some((ms) => dayOf(ms) === today)).flatMap((s) => s.items))];
+}
+
+interface Endpoint {
+  readonly url: string;
+  readonly headers: Record<string, string>;
+}
+
+function endpoint(): Endpoint {
+  const url = process.env.HANHTRINH_MCP_URL;
+  const token = process.env.HANHTRINH_MCP_TOKEN;
+  if (url && token) return { url, headers: { Authorization: `Bearer ${token}` } };
+  const config: unknown = JSON.parse(readFileSync(join(homedir(), '.claude.json'), 'utf8'));
+  const servers = isRecord(config) && isRecord(config.mcpServers) ? config.mcpServers : {};
+  const server = servers.hanhtrinh;
+  if (!isRecord(server) || typeof server.url !== 'string') throw new Error('No hanhtrinh MCP server: set HANHTRINH_MCP_URL and HANHTRINH_MCP_TOKEN or run claude mcp add -s user hanhtrinh');
+  const headers = isRecord(server.headers) ? Object.fromEntries(Object.entries(server.headers).filter((e): e is [string, string] => typeof e[1] === 'string')) : {};
+  return { url: server.url, headers };
+}
+
+async function callTool(target: Endpoint, name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const response = await fetch(target.url, {
+    method: 'POST',
+    headers: { ...target.headers, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'User-Agent': 'hanhtrinh-claude-work-sync' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+  });
+  if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`);
+  let raw = await response.text();
+  if (!raw.trimStart().startsWith('{')) raw = raw.split('\n').filter((l) => l.startsWith('data:')).at(-1)?.slice(5) ?? '';
+  const reply: unknown = JSON.parse(raw);
+  const result = isRecord(reply) && isRecord(reply.result) ? reply.result : {};
+  const content = Array.isArray(result.content) && isRecord(result.content[0]) ? String(result.content[0].text ?? '') : '';
+  if (result.isError === true) throw new Error(`${name}: ${content}`);
+  if (isRecord(result.structuredContent)) return result.structuredContent;
+  const parsed: unknown = JSON.parse(content || '{}');
+  return isRecord(parsed) ? parsed : {};
+}
+
+function recentSessions(skip: readonly string[], now: number): Session[] {
+  const root = join(homedir(), '.claude', 'projects');
+  const sessions: Session[] = [];
+  for (const project of existsSync(root) ? readdirSync(root) : []) {
+    let names: string[];
+    try {
+      names = readdirSync(join(root, project)).filter((n) => n.endsWith('.jsonl'));
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      const file = join(root, project, name);
+      try {
+        if (now - statSync(file).mtimeMs > SCAN_DAYS * 86_400_000) continue;
+        const session = parseSession(name.replace(/\.jsonl$/, ''), readFileSync(file, 'utf8').split('\n'));
+        if (session.items.length > 0 && !skip.some((part) => session.cwd?.includes(part))) sessions.push(session);
+      } catch {
+        // A transcript that cannot be read is skipped; the next run tries again.
+      }
+    }
+  }
+  return sessions;
+}
+
+async function main(): Promise<void> {
+  const dryRun = process.argv.includes('--dry-run');
+  const now = Date.now();
+  const statePath = join(homedir(), '.config', 'hanhtrinh', 'claude-work-sync.json');
+  const state: SyncState = existsSync(statePath) ? (JSON.parse(readFileSync(statePath, 'utf8')) as SyncState) : {};
+  const skip = (process.env.HANHTRINH_SYNC_SKIP_CWD ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  const sessions = recentSessions(skip, now);
+  const target = endpoint();
+  const save = (): void => {
+    mkdirSync(dirname(statePath), { recursive: true });
+    writeFileSync(statePath, JSON.stringify(state, null, 1));
+  };
+
+  for (const entry of pendingTime(sessions, state, now)) {
+    console.log(`time ${entry.spentOn} ${entry.minutes}m -> ${entry.workItemId}`);
+    if (dryRun) continue;
+    try {
+      await callTool(target, 'log_work_time', { workItemId: entry.workItemId, spentOn: entry.spentOn, minutes: entry.minutes });
+      state[entry.key] = (state[entry.key] ?? 0) + entry.minutes;
+      save();
+    } catch (error) {
+      // A deleted item answers work-item-not-found: remember it as logged so it is not retried forever.
+      if (String(error).includes('work-item-not-found')) {
+        state[entry.key] = (state[entry.key] ?? 0) + entry.minutes;
+        save();
+      } else throw error;
+    }
+  }
+
+  const today = dayOf(now);
+  const touched = new Set(workedToday(sessions, now));
+  if (touched.size === 0) return;
+  const listed = await callTool(target, 'list_work_items', { status: ['doing', 'paused'] });
+  const items = Array.isArray(listed.items) ? listed.items.filter(isRecord) : [];
+  for (const item of items) {
+    if (typeof item.id !== 'string' || !touched.has(item.id) || item.focusOn === today) continue;
+    console.log(`focus ${today} -> ${item.id}`);
+    if (!dryRun) await callTool(target, 'update_work_item', { id: item.id, focusOn: today });
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exitCode = 1;
+  });
+}

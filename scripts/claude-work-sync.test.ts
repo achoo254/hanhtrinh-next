@@ -1,0 +1,62 @@
+/** Reading Claude Code transcripts into work time and today's focus: what counts as active, who gets the time, and only what is new. */
+import { describe, expect, it } from 'vitest';
+import { activeMinutesByDay, dayOf, parseSession, pendingTime, workedToday } from './claude-work-sync';
+
+const ITEM_A = '11111111-1111-4111-8111-111111111111';
+const ITEM_B = '22222222-2222-4222-8222-222222222222';
+const at = (iso: string): string => new Date(`${iso}+07:00`).toISOString();
+const line = (record: object): string => JSON.stringify(record);
+const event = (iso: string, content: object[] = []): string => line({ timestamp: at(iso), cwd: '/work/repo', message: { content } });
+/** An event every five minutes for `count` steps, starting at `from` (Vietnam time). */
+const minutes = (from: string, count: number): string[] =>
+  Array.from({ length: count + 1 }, (_, i) => line({ timestamp: new Date(Date.parse(at(from)) + i * 5 * 60_000).toISOString(), message: { content: [] } }));
+
+describe('parseSession', () => {
+  it('finds items updated by id and items added (read back from the tool result), and ignores other tools', () => {
+    const session = parseSession('s1', [
+      event('2026-12-11T09:00:00', [{ type: 'tool_use', id: 'u1', name: 'mcp__hanhtrinh__update_work_item', input: { id: ITEM_A, note: 'x' } }]),
+      event('2026-12-11T09:01:00', [{ type: 'tool_use', id: 'a1', name: 'mcp__hanhtrinh__add_work_item', input: { title: 'New' } }]),
+      event('2026-12-11T09:01:05', [{ type: 'tool_result', tool_use_id: 'a1', content: [{ type: 'text', text: JSON.stringify({ workItem: { id: ITEM_B, title: 'New' } }) }] }]),
+      event('2026-12-11T09:02:00', [{ type: 'tool_use', id: 'l1', name: 'mcp__hanhtrinh__list_work_items', input: { id: 'ignored' } }]),
+      'not json',
+    ]);
+    expect(session.cwd).toBe('/work/repo');
+    expect(session.items).toEqual([ITEM_A, ITEM_B]);
+    expect(session.stamps).toHaveLength(4);
+  });
+});
+
+describe('activeMinutesByDay', () => {
+  it('adds up the time between events, leaving out pauses over ten minutes, per Vietnam day', () => {
+    const stamps = ['2026-12-10T23:50:00', '2026-12-10T23:58:00', '2026-12-11T00:04:00', '2026-12-11T01:00:00', '2026-12-11T01:05:00'].map((iso) => Date.parse(at(iso)));
+    expect(Object.fromEntries(activeMinutesByDay(stamps))).toEqual({ '2026-12-10': 14, '2026-12-11': 5 });
+    expect(dayOf(Date.parse(at('2026-12-11T00:30:00')))).toBe('2026-12-11');
+  });
+});
+
+describe('pendingTime and workedToday', () => {
+  const touch = (id: string, iso: string) => event(iso, [{ type: 'tool_use', id: `t-${id}`, name: 'mcp__hanhtrinh__update_work_item', input: { id } }]);
+  const session = parseSession('s1', [touch(ITEM_A, '2026-12-11T08:00:00'), touch(ITEM_B, '2026-12-11T08:01:00'), ...minutes('2026-12-11T08:01:00', 12)]);
+
+  it('shares a quiet session’s time between its items and logs only what was not logged before', () => {
+    const now = Date.parse(at('2026-12-11T10:00:00'));
+    const entries = pendingTime([session], {}, now);
+    expect(entries.map((e) => [e.workItemId, e.spentOn, e.minutes])).toEqual([
+      [ITEM_A, '2026-12-11', 31],
+      [ITEM_B, '2026-12-11', 31],
+    ]);
+    const state = Object.fromEntries(entries.map((e) => [e.key, e.minutes]));
+    expect(pendingTime([session], state, now)).toEqual([]);
+    expect(pendingTime([session], { [entries[0]?.key ?? '']: 20 }, now).map((e) => e.minutes)).toEqual([11, 31]);
+  });
+
+  it('waits while today’s session is still going, and ignores sessions that touched no item', () => {
+    expect(pendingTime([session], {}, Date.parse(at('2026-12-11T09:10:00')))).toEqual([]);
+    expect(pendingTime([{ ...session, items: [] }], {}, Date.parse(at('2026-12-12T10:00:00')))).toEqual([]);
+  });
+
+  it('names the items of sessions active today as today’s focus', () => {
+    expect(workedToday([session], Date.parse(at('2026-12-11T20:00:00')))).toEqual([ITEM_A, ITEM_B]);
+    expect(workedToday([session], Date.parse(at('2026-12-12T08:00:00')))).toEqual([]);
+  });
+});

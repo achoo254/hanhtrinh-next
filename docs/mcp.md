@@ -200,6 +200,15 @@ khoản của web); trần số bản ghi (500 mỗi loại, nhật ký 5000) do
 
 Prompt: `danh-gia-nang-luc` (tiếng Việt) và `skill-review` (tiếng Anh), tham số `focus` tuỳ chọn: dẫn AI qua bản đánh giá năng lực ([`assessments.md`](assessments.md)).
 
+## Tự ghi thời gian và tập trung hôm nay từ Claude Code
+
+`scripts/claude-work-sync.ts` (Node 24 chạy thẳng file TS, không cần cài gì) đọc transcript Claude Code trong `~/.claude/projects` của 3 ngày gần nhất. Phiên nào đã gọi `add_work_item`, `update_work_item` hay `promote_work_item` thì:
+
+- thời gian hoạt động của phiên (bỏ các quãng nghỉ trên 10 phút, tính theo ngày giờ Việt Nam) được ghi bằng `log_work_time`, chia đều cho các việc phiên đã đụng tới. Chỉ ghi khi phiên đã im 20 phút hoặc đã sang ngày khác; phần đã ghi lưu ở `~/.config/hanhtrinh/claude-work-sync.json`, chạy lại chỉ ghi phần mới;
+- việc đang làm hay tạm dừng mà phiên hôm nay đã đụng tới được đặt `focusOn` là hôm nay.
+
+Endpoint và token lấy từ `HANHTRINH_MCP_URL` + `HANHTRINH_MCP_TOKEN`, nếu không có thì từ server `hanhtrinh` trong `~/.claude.json`. `HANHTRINH_SYNC_SKIP_CWD` là danh sách đoạn đường dẫn (phân cách bằng dấu phẩy) mà phiên ở đó không bao giờ được tính. Chạy tay: `node scripts/claude-work-sync.ts --dry-run`. Chạy tự động: gắn vào hook `Stop` của Claude Code, cho chạy nền để không làm chậm lượt.
+
 ## Ví dụ
 
 ```bash
