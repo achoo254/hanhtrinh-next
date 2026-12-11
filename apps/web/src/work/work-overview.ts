@@ -26,7 +26,6 @@ export interface ProjectSummary {
   readonly atRisk: number;
   readonly doneInRange: number;
   readonly minutes: number;
-  readonly positionIds: readonly string[];
 }
 
 export interface RiskItem {
@@ -162,7 +161,6 @@ export function workOverview({ items, time, followUps, positions, today, range }
         atRisk: own.filter((item) => isLate(item, today) || isBlocked(item)).length,
         doneInRange: own.filter((item) => item.doneOn !== null && item.doneOn >= rangeStart).length,
         minutes: byProject.get(name) ?? 0,
-        positionIds: [...new Set(own.map((item) => item.positionId).filter((id): id is string => id !== null))],
       };
     })
     .sort((a, b) => (a.name === null ? 1 : 0) - (b.name === null ? 1 : 0) || b.doing + b.paused - (a.doing + a.paused) || b.minutes - a.minutes);

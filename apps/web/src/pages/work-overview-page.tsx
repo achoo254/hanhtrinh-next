@@ -190,7 +190,7 @@ function FocusSection({ data, overview, reload }: { readonly data: WorkData; rea
   );
 }
 
-function ProjectsSection({ data, overview }: { readonly data: WorkData; readonly overview: WorkOverview }): ReactNode {
+function ProjectsSection({ overview }: { readonly overview: WorkOverview }): ReactNode {
   const { t } = useI18n();
   return (
     <section className="shell-card work-section" data-id="work-projects" aria-labelledby="work-projects-title">
@@ -214,9 +214,8 @@ function ProjectsSection({ data, overview }: { readonly data: WorkData; readonly
                 {[
                   project.minutes > 0 ? t('work.timeSpent', { duration: formatDuration(project.minutes, t), days: overview.range }) : null,
                   project.doneInRange > 0 ? t('work.ov.projectDone', { count: project.doneInRange, days: overview.range }) : null,
-                  project.positionIds.map((id) => data.positions.find((p) => p.id === id)?.title).filter(Boolean).join(', ') || null,
                 ]
-                  .filter((part): part is string => typeof part === 'string' && part !== '')
+                  .filter((part): part is string => part !== null)
                   .join(' · ')}
               </p>
             </li>
@@ -402,7 +401,7 @@ export function WorkOverviewPage(): ReactNode {
           <div className="work-grid">
             <div className="work-col">
               <FocusSection data={loaded.data} overview={overview} reload={reload} />
-              <ProjectsSection data={loaded.data} overview={overview} />
+              <ProjectsSection overview={overview} />
               <section className="shell-card work-section" data-id="work-in-progress" aria-labelledby="work-in-progress-title">
                 <h2 className="card-title" id="work-in-progress-title">
                   {t('work.ov.inProgress')}
