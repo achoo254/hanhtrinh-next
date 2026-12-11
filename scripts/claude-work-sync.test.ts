@@ -1,6 +1,6 @@
 /** Reading Claude Code transcripts into work time and today's focus: what counts as active, who gets the time, and only what is new. */
 import { describe, expect, it } from 'vitest';
-import { activeMinutesByDay, dayOf, parseSession, pendingTime, readSettings, workedToday, type SyncSettings } from './claude-work-sync';
+import { activeMinutesByDay, dayOf, isSkipped, parseSession, pendingTime, readSettings, workedToday, type SyncSettings } from './claude-work-sync';
 
 /** The server's defaults (WORK_SYNC_DEFAULTS). */
 const SETTINGS: SyncSettings = { idleGapMinutes: 10, settledAfterMinutes: 20, scanDays: 3, minLogMinutes: 5, skipFolders: [] };
@@ -77,5 +77,16 @@ describe('readSettings', () => {
     expect(readSettings({ settings: { ...SETTINGS, skipFolders: undefined } }).skipFolders).toEqual([]);
     expect(() => readSettings({ settings: { ...SETTINGS, scanDays: 'x' } })).toThrow('scanDays');
     expect(() => readSettings({})).toThrow('idleGapMinutes');
+  });
+});
+
+describe('isSkipped', () => {
+  it('matches skip fragments in Mac and Windows folders alike', () => {
+    const skip = ['/hoandat-app', '-next'];
+    expect(isSkipped('/Users/me/hoandat-app/chat-next', skip)).toBe(true);
+    expect(isSkipped('D:\\CONG VIEC\\hoandat-app', skip)).toBe(true);
+    expect(isSkipped('D:\\CONG VIEC\\cloud-panel-application', skip)).toBe(false);
+    expect(isSkipped('D:\\CONG VIEC\\cloud-panel-application', ['\\cloud-panel'])).toBe(true);
+    expect(isSkipped(null, skip)).toBe(false);
   });
 });

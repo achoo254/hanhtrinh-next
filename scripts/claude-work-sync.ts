@@ -181,6 +181,13 @@ export function readSettings(answer: Record<string, unknown>): SyncSettings {
   return { idleGapMinutes: read('idleGapMinutes'), settledAfterMinutes: read('settledAfterMinutes'), scanDays: read('scanDays'), minLogMinutes: read('minLogMinutes'), skipFolders };
 }
 
+/** Whether a session folder holds one of the skip fragments; Windows backslashes count as slashes on both sides. */
+export function isSkipped(cwd: string | null, skip: readonly string[]): boolean {
+  if (cwd === null) return false;
+  const folder = cwd.replaceAll('\\', '/');
+  return skip.some((part) => folder.includes(part.replaceAll('\\', '/')));
+}
+
 function recentSessions(skip: readonly string[], now: number, scanDays: number): Session[] {
   const root = join(homedir(), '.claude', 'projects');
   const sessions: Session[] = [];
@@ -196,7 +203,7 @@ function recentSessions(skip: readonly string[], now: number, scanDays: number):
       try {
         if (now - statSync(file).mtimeMs > scanDays * 86_400_000) continue;
         const session = parseSession(name.replace(/\.jsonl$/, ''), readFileSync(file, 'utf8').split('\n'));
-        if (session.items.length > 0 && !skip.some((part) => session.cwd?.includes(part))) sessions.push(session);
+        if (session.items.length > 0 && !isSkipped(session.cwd, skip)) sessions.push(session);
       } catch {
         // A transcript that cannot be read is skipped; the next run tries again.
       }
