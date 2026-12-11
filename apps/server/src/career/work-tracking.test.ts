@@ -127,7 +127,11 @@ describe('work sync settings', () => {
     expect(reset.body).toMatchObject({ settings: { idleGapMinutes: 15, scanDays: 3 } });
     expect((await apiRequest(app, other.cookie, 'GET', '/api/work-sync-settings')).body).toMatchObject({ settings: { idleGapMinutes: 10 } });
 
-    for (const body of [{ scanDays: 0 }, { idleGapMinutes: 1.5 }, { settledAfterMinutes: 241 }, { nope: 1 }]) {
+    const folders = await api('PUT', '/api/work-sync-settings', { skipFolders: [' /personal ', '-sandbox', '/personal', '-sandbox'] });
+    expect(folders.body).toMatchObject({ settings: { idleGapMinutes: 15, skipFolders: ['/personal', '-sandbox'] }, skipFolders: { max: 20 } });
+    expect((await api('PUT', '/api/work-sync-settings', { skipFolders: [] })).body).toMatchObject({ settings: { skipFolders: [] } });
+
+    for (const body of [{ scanDays: 0 }, { idleGapMinutes: 1.5 }, { settledAfterMinutes: 241 }, { nope: 1 }, { skipFolders: [''] }, { skipFolders: Array.from({ length: 21 }, (_, i) => `/f${i}`) }]) {
       expect((await api('PUT', '/api/work-sync-settings', body)).status, JSON.stringify(body)).toBe(400);
     }
   });

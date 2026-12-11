@@ -146,8 +146,8 @@ nguyên VND ("600 triệu" = `600000000`); `estimated: true` đánh dấu số h
 | `add_follow_up` | `read_write` | `kind` (`decision`/`meeting`/`task`), `title`, `happenedOn`, `note?`, `workItemId?`, `dueOn?`, `doneOn?` | `{followUp}` |
 | `update_follow_up` | `read_write` | `id`, các trường như `add_follow_up` (`doneOn` là đã xử lý, `null` mở lại) | `{followUp}` |
 | `delete_follow_up` | `read_write` | `id` | `{deleted: id}` |
-| `get_work_sync_settings` | `read` | (không có) | `{settings, defaults, limits}`: cách script tự ghi giờ từ Claude Code đang tính (xem mục dưới) |
-| `set_work_sync_settings` | `read_write` | `idleGapMinutes?`, `settledAfterMinutes?`, `scanDays?`, `minLogMinutes?` (số nguyên trong `limits`; `null` về mặc định) | `{settings, defaults, limits}` |
+| `get_work_sync_settings` | `read` | (không có) | `{settings, defaults, limits, skipFolders}`: cách script tự ghi giờ từ Claude Code đang tính (xem mục dưới) |
+| `set_work_sync_settings` | `read_write` | `idleGapMinutes?`, `settledAfterMinutes?`, `scanDays?`, `minLogMinutes?` (số nguyên trong `limits`; `null` về mặc định), `skipFolders?` (cả danh sách mới; `null` hay `[]` làm trống) | `{settings, defaults, limits, skipFolders}` |
 | `update_profile` | `read_write` | `displayName`, `headline`, `bio`, `headlineTranslations`, `bioTranslations`, `slug`, `cvPublic` (chỉ nhận `false`: AI tắt được CV, không bật hay duyệt được), `showBio`, `showPositions`, `showAchievements`, `showSkills`, `showCertifications`, `showArt`, `cvTheme` (`paper`/`ink`), `cvIndexable` (đều tuỳ chọn). `headlineTranslations`/`bioTranslations`: object chỉ khoá `en`, `zh-CN` (bản dịch cho CV công khai, [`public-cv.md`](public-cv.md)); chuỗi thì đặt, `null` xoá một ngôn ngữ, ngôn ngữ không nêu giữ nguyên, `null` cả object xoá hết; khoá khác bị từ chối | `{profile}` |
 | `get_plan_progress` | `read` | không | kế hoạch (giờ Việt Nam, như `GET /api/plan`): `today`, `year`, `thisYear[]` (mục tiêu năm nay kèm `progress` 0–1, `achieved`, mốc), `nextYears[]` (mục tiêu các năm sau, năm gần trước, kèm tiến độ và mốc), `upcoming[]` (mốc chưa xong của mọi mục tiêu đến hạn trong 30 ngày), `goalCount`, `achievedCount` |
 | `upsert_goal` | `read_write` | `id?`, `horizon` (1/3/5), `targetYear`, `title`, `kind` + tiêu chí của loại (`income`: `incomeField` `net`/`gross`, `incomeThreshold`; `position`: `positionTitle`; `skill`: `skillName`, `skillLevel`; `other`: không), `description?`, `milestones?` (≤ 20, mỗi mốc `title`, `dueOn`) | thêm hoặc sửa theo `id`, rồi thêm các mốc; `{goal, action}` |
@@ -209,7 +209,7 @@ Prompt: `danh-gia-nang-luc` (tiếng Việt) và `skill-review` (tiếng Anh), t
 - thời gian hoạt động của phiên (bỏ các quãng nghỉ dài, tính theo ngày giờ Việt Nam) được ghi bằng `log_work_time`, chia đều cho các việc phiên đã đụng tới. Chỉ ghi khi phiên đã im một lúc hoặc đã sang ngày khác; phần đã ghi lưu ở `~/.config/hanhtrinh/claude-work-sync.json`, chạy lại chỉ ghi phần mới;
 - việc đang làm hay tạm dừng mà phiên hôm nay đã đụng tới được đặt `focusOn` là hôm nay.
 
-Bốn con số là cài đặt của tài khoản, sửa ở thẻ "Tự ghi giờ từ Claude Code" trên trang Nối AI (`GET`/`PUT /api/work-sync-settings`) hay bằng `set_work_sync_settings`; mọi máy dùng chung, script đọc lại bằng `get_work_sync_settings` mỗi lần chạy. Chỉ phần người dùng đổi được lưu (cột `profiles.work_sync`), phần còn lại theo mặc định:
+Bốn con số và danh sách thư mục không tính là cài đặt của tài khoản, sửa ở thẻ "Tự ghi giờ từ Claude Code" trên trang Nối AI (`GET`/`PUT /api/work-sync-settings`) hay bằng `set_work_sync_settings`; mọi máy dùng chung, script đọc lại bằng `get_work_sync_settings` mỗi lần chạy. Chỉ phần người dùng đổi được lưu (cột `profiles.work_sync`), phần còn lại theo mặc định:
 
 | Cài đặt | Mặc định | Khoảng | Nghĩa |
 |---|---|---|---|
@@ -217,8 +217,9 @@ Bốn con số là cài đặt của tài khoản, sửa ở thẻ "Tự ghi gi�
 | `settledAfterMinutes` | 20 | 5–240 | Phiên im chừng này (hoặc đã sang ngày khác) mới ghi giờ |
 | `scanDays` | 3 | 1–30 | Chỉ đọc transcript sửa trong chừng này ngày; giờ chưa ghi của phiên cũ hơn bị bỏ |
 | `minLogMinutes` | 5 | 1–60 | Phần thời gian nhỏ hơn chờ tới khi đủ |
+| `skipFolders` | trống | tối đa 20 đoạn, mỗi đoạn 200 ký tự | Phiên chạy trong thư mục có chứa một đoạn thì không tính |
 
-Endpoint và token lấy từ `HANHTRINH_MCP_URL` + `HANHTRINH_MCP_TOKEN`, nếu không có thì từ server `hanhtrinh` trong `~/.claude.json`. `HANHTRINH_SYNC_SKIP_CWD` là danh sách đoạn đường dẫn (phân cách bằng dấu phẩy) mà phiên ở đó không bao giờ được tính. Chạy tay: `node scripts/claude-work-sync.ts --dry-run`. Chạy tự động: gắn vào hook `Stop` của Claude Code, cho chạy nền để không làm chậm lượt.
+Endpoint và token lấy từ `HANHTRINH_MCP_URL` + `HANHTRINH_MCP_TOKEN`, nếu không có thì từ server `hanhtrinh` trong `~/.claude.json`. Phiên chạy trong thư mục có chứa một đoạn của `skipFolders` (cài đặt tài khoản) hay của `HANHTRINH_SYNC_SKIP_CWD` (biến trên từng máy, phân cách bằng dấu phẩy) không bao giờ được tính; cả hai cùng có hiệu lực. Chạy tay: `node scripts/claude-work-sync.ts --dry-run`. Chạy tự động: gắn vào hook `Stop` của Claude Code, cho chạy nền để không làm chậm lượt.
 
 ## Ví dụ
 

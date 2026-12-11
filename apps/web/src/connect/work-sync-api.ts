@@ -1,17 +1,20 @@
 /**
  * How time is logged from Claude Code sessions (`/api/work-sync-settings`, docs/mcp.md): what the sync script uses,
- * the defaults and each setting's range. A change sets the values given; null puts one back to its default.
+ * the defaults and each setting's range. A change sets the values given; null puts one back to its default; the
+ * skipped folders are replaced as a whole list.
  */
 import { ApiError, call, jsonInit } from '../api';
 
 export const WORK_SYNC_KEYS = ['idleGapMinutes', 'settledAfterMinutes', 'scanDays', 'minLogMinutes'] as const;
 export type WorkSyncKey = (typeof WORK_SYNC_KEYS)[number];
-export type WorkSyncSettings = Readonly<Record<WorkSyncKey, number>>;
+export type WorkSyncSettings = Readonly<Record<WorkSyncKey, number>> & { readonly skipFolders: readonly string[] };
 
 export interface WorkSyncView {
   readonly settings: WorkSyncSettings;
   readonly defaults: WorkSyncSettings;
   readonly limits: Readonly<Record<WorkSyncKey, readonly [number, number]>>;
+  /** How many skipped folders at most, and how long each may be. */
+  readonly skipFolders: { readonly max: number; readonly textMax: number };
 }
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -26,7 +29,14 @@ function readNumbers(value: unknown, what: string): WorkSyncSettings {
     const n = value[key];
     return typeof n === 'number' ? n : malformed(key);
   };
-  return { idleGapMinutes: read('idleGapMinutes'), settledAfterMinutes: read('settledAfterMinutes'), scanDays: read('scanDays'), minLogMinutes: read('minLogMinutes') };
+  const folders = value.skipFolders;
+  const skipFolders = Array.isArray(folders) && folders.every((f) => typeof f === 'string') ? folders.filter((f): f is string => typeof f === 'string') : malformed('skipFolders');
+  return { idleGapMinutes: read('idleGapMinutes'), settledAfterMinutes: read('settledAfterMinutes'), scanDays: read('scanDays'), minLogMinutes: read('minLogMinutes'), skipFolders };
+}
+
+function readFolderLimits(value: unknown): WorkSyncView['skipFolders'] {
+  if (!isRecord(value) || typeof value.max !== 'number' || typeof value.textMax !== 'number') return malformed('skipFolders');
+  return { max: value.max, textMax: value.textMax };
 }
 
 function readLimits(value: unknown): WorkSyncView['limits'] {
@@ -40,11 +50,13 @@ function readLimits(value: unknown): WorkSyncView['limits'] {
 
 export function readWorkSync(value: unknown): WorkSyncView {
   if (!isRecord(value)) return malformed('work-sync');
-  return { settings: readNumbers(value.settings, 'settings'), defaults: readNumbers(value.defaults, 'defaults'), limits: readLimits(value.limits) };
+  return { settings: readNumbers(value.settings, 'settings'), defaults: readNumbers(value.defaults, 'defaults'), limits: readLimits(value.limits), skipFolders: readFolderLimits(value.skipFolders) };
 }
 
 export const getWorkSync = async (): Promise<WorkSyncView> => readWorkSync(await call('/api/work-sync-settings'));
 
-export async function saveWorkSync(patch: Readonly<Partial<Record<WorkSyncKey, number | null>>>): Promise<WorkSyncView> {
+export type WorkSyncPatch = Partial<Record<WorkSyncKey, number | null>> & { skipFolders?: readonly string[] | null };
+
+export async function saveWorkSync(patch: Readonly<WorkSyncPatch>): Promise<WorkSyncView> {
   return readWorkSync(await call('/api/work-sync-settings', jsonInit('PUT', patch)));
 }

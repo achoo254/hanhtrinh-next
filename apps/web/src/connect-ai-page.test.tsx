@@ -96,22 +96,24 @@ describe('connect AI page', () => {
 });
 
 describe('work sync settings', () => {
-  const DEFAULTS = { idleGapMinutes: 10, settledAfterMinutes: 20, scanDays: 3, minLogMinutes: 5 };
+  const DEFAULTS = { idleGapMinutes: 10, settledAfterMinutes: 20, scanDays: 3, minLogMinutes: 5, skipFolders: [] };
+  const FOLDERS = { max: 20, textMax: 200 };
   const LIMITS = { idleGapMinutes: [1, 120], settledAfterMinutes: [5, 240], scanDays: [1, 30], minLogMinutes: [1, 60] };
 
   it('refuses a value out of range, saves a default as null and shows what was saved', async () => {
     const put: unknown[] = [];
     mockApi({
       'GET /api/tokens': () => ({ body: { items: [] } }),
-      'GET /api/work-sync-settings': () => ({ body: { settings: { ...DEFAULTS, scanDays: 7 }, defaults: DEFAULTS, limits: LIMITS } }),
+      'GET /api/work-sync-settings': () => ({ body: { settings: { ...DEFAULTS, scanDays: 7, skipFolders: ['/personal'] }, defaults: DEFAULTS, limits: LIMITS, skipFolders: FOLDERS } }),
       'PUT /api/work-sync-settings': (body) => {
         put.push(body);
-        return { body: { settings: { ...DEFAULTS, idleGapMinutes: 15 }, defaults: DEFAULTS, limits: LIMITS } };
+        return { body: { settings: { ...DEFAULTS, idleGapMinutes: 15, skipFolders: ['/personal', '-sandbox'] }, defaults: DEFAULTS, limits: LIMITS, skipFolders: FOLDERS } };
       },
     });
     show('/connect-ai', <ConnectAiPage />);
     await findDataId('work-sync-form');
     expect((byDataId('work-sync-form-scanDays') as HTMLInputElement).value).toBe('7');
+    expect((byDataId('work-sync-form-skipFolders') as HTMLTextAreaElement).value).toBe('/personal');
 
     fireEvent.change(byDataId('work-sync-form-idleGapMinutes'), { target: { value: '500' } });
     fireEvent.click(byDataId('work-sync-form-save'));
@@ -120,9 +122,11 @@ describe('work sync settings', () => {
 
     fireEvent.change(byDataId('work-sync-form-idleGapMinutes'), { target: { value: '15' } });
     fireEvent.change(byDataId('work-sync-form-scanDays'), { target: { value: '3' } });
+    fireEvent.change(byDataId('work-sync-form-skipFolders'), { target: { value: ' /personal \n\n-sandbox' } });
     fireEvent.click(byDataId('work-sync-form-save'));
     await findDataId('work-sync-saved');
-    expect(put).toEqual([{ idleGapMinutes: 15, settledAfterMinutes: null, scanDays: null, minLogMinutes: null }]);
+    expect(put).toEqual([{ idleGapMinutes: 15, settledAfterMinutes: null, scanDays: null, minLogMinutes: null, skipFolders: ['/personal', '-sandbox'] }]);
+    expect((byDataId('work-sync-form-skipFolders') as HTMLTextAreaElement).value).toBe('/personal\n-sandbox');
     expect((byDataId('work-sync-form-scanDays') as HTMLInputElement).value).toBe('3');
   });
 });

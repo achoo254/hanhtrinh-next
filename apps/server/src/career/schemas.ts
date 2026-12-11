@@ -5,7 +5,7 @@
  * never resets a field it did not name. Unknown keys are refused, so a typo is an error rather than a silent no-op.
  */
 import { isSealedText } from '@hanhtrinh/crypto';
-import { ACHIEVEMENT_KINDS, CV_THEMES, SALARY_CHANGE_REASONS, SKILL_LEVEL_MAX, SKILL_LEVEL_MIN, WORK_FOLLOW_UP_KINDS, WORK_ITEM_STATUSES, WORK_SYNC_LIMITS, WORK_TIME_MINUTES_MAX } from '@hanhtrinh/db';
+import { ACHIEVEMENT_KINDS, CV_THEMES, SALARY_CHANGE_REASONS, SKILL_LEVEL_MAX, SKILL_LEVEL_MIN, WORK_FOLLOW_UP_KINDS, WORK_ITEM_STATUSES, WORK_SYNC_LIMITS, WORK_SYNC_SKIP_MAX, WORK_SYNC_SKIP_TEXT_MAX, WORK_TIME_MINUTES_MAX } from '@hanhtrinh/db';
 import { z } from 'zod';
 
 export { ACHIEVEMENT_KINDS, SALARY_CHANGE_REASONS, WORK_FOLLOW_UP_KINDS, WORK_ITEM_STATUSES, WORK_TIME_MINUTES_MAX };
@@ -272,6 +272,8 @@ export const WorkSyncUpdate = z
     settledAfterMinutes: workSyncValue('settledAfterMinutes'),
     scanDays: workSyncValue('scanDays'),
     minLogMinutes: workSyncValue('minLogMinutes'),
+    /** Folder fragments whose sessions are never counted; the whole list is replaced, null or [] empties it. */
+    skipFolders: z.array(z.string().trim().min(1).max(WORK_SYNC_SKIP_TEXT_MAX)).max(WORK_SYNC_SKIP_MAX).nullable(),
   })
   .partial();
 export type WorkSyncUpdate = z.infer<typeof WorkSyncUpdate>;

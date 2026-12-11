@@ -9,7 +9,8 @@
  * What was logged is kept in a state file, so running it again only adds what is new. Run by hand or every 15 minutes:
  *   node scripts/claude-work-sync.ts [--dry-run]
  * The MCP endpoint and token come from HANHTRINH_MCP_URL and HANHTRINH_MCP_TOKEN, or else from the `hanhtrinh` server
- * in ~/.claude.json. HANHTRINH_SYNC_SKIP_CWD lists comma-separated folder fragments whose sessions are never counted.
+ * in ~/.claude.json. Sessions in a folder containing one of the account's skip folders, or one of the comma-separated
+ * fragments of HANHTRINH_SYNC_SKIP_CWD on this machine, are never counted.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -41,6 +42,8 @@ export interface SyncSettings {
   readonly settledAfterMinutes: number;
   readonly scanDays: number;
   readonly minLogMinutes: number;
+  /** Folder fragments whose sessions are never counted. */
+  readonly skipFolders: readonly string[];
 }
 
 export const dayOf = (ms: number): string => new Date(ms).toLocaleDateString('en-CA', { timeZone: TIME_ZONE });
@@ -168,12 +171,14 @@ async function callTool(target: Endpoint, name: string, args: Record<string, unk
 /** The settings out of a get_work_sync_settings answer; refuses one that lacks a whole number. */
 export function readSettings(answer: Record<string, unknown>): SyncSettings {
   const settings = isRecord(answer.settings) ? answer.settings : {};
-  const read = (key: keyof SyncSettings): number => {
+  const read = (key: Exclude<keyof SyncSettings, 'skipFolders'>): number => {
     const value = settings[key];
     if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) throw new Error(`get_work_sync_settings: no ${key}`);
     return value;
   };
-  return { idleGapMinutes: read('idleGapMinutes'), settledAfterMinutes: read('settledAfterMinutes'), scanDays: read('scanDays'), minLogMinutes: read('minLogMinutes') };
+  const folders = settings.skipFolders;
+  const skipFolders = Array.isArray(folders) ? folders.filter((folder): folder is string => typeof folder === 'string' && folder !== '') : [];
+  return { idleGapMinutes: read('idleGapMinutes'), settledAfterMinutes: read('settledAfterMinutes'), scanDays: read('scanDays'), minLogMinutes: read('minLogMinutes'), skipFolders };
 }
 
 function recentSessions(skip: readonly string[], now: number, scanDays: number): Session[] {
@@ -205,9 +210,10 @@ async function main(): Promise<void> {
   const now = Date.now();
   const statePath = join(homedir(), '.config', 'hanhtrinh', 'claude-work-sync.json');
   const state: SyncState = existsSync(statePath) ? (JSON.parse(readFileSync(statePath, 'utf8')) as SyncState) : {};
-  const skip = (process.env.HANHTRINH_SYNC_SKIP_CWD ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   const target = endpoint();
   const settings = readSettings(await callTool(target, 'get_work_sync_settings', {}));
+  // The account's folders (web) and this machine's HANHTRINH_SYNC_SKIP_CWD both count.
+  const skip = [...settings.skipFolders, ...(process.env.HANHTRINH_SYNC_SKIP_CWD ?? '').split(',').map((s) => s.trim()).filter(Boolean)];
   const sessions = recentSessions(skip, now, settings.scanDays);
   const save = (): void => {
     mkdirSync(dirname(statePath), { recursive: true });

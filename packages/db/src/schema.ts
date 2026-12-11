@@ -335,17 +335,23 @@ export const WORK_TIME_MINUTES_MAX = 1440;
 /**
  * How time is logged from Claude Code sessions (scripts/claude-work-sync.ts): a pause longer than `idleGapMinutes` is
  * not counted, a session is logged once quiet for `settledAfterMinutes` (or the day is over), transcripts of the last
- * `scanDays` days are read, and a share under `minLogMinutes` waits until it grows.
+ * `scanDays` days are read, a share under `minLogMinutes` waits until it grows, and a session whose folder contains one
+ * of `skipFolders` is never counted.
  */
 export interface WorkSyncSettings {
   readonly idleGapMinutes: number;
   readonly settledAfterMinutes: number;
   readonly scanDays: number;
   readonly minLogMinutes: number;
+  readonly skipFolders: readonly string[];
 }
-export const WORK_SYNC_DEFAULTS: WorkSyncSettings = { idleGapMinutes: 10, settledAfterMinutes: 20, scanDays: 3, minLogMinutes: 5 };
-/** The lowest and highest value each setting takes. */
-export const WORK_SYNC_LIMITS: Readonly<Record<keyof WorkSyncSettings, readonly [number, number]>> = {
+export type WorkSyncNumberKey = Exclude<keyof WorkSyncSettings, 'skipFolders'>;
+export const WORK_SYNC_DEFAULTS: WorkSyncSettings = { idleGapMinutes: 10, settledAfterMinutes: 20, scanDays: 3, minLogMinutes: 5, skipFolders: [] };
+/** How many folder fragments `skipFolders` holds at most, and how long each may be. */
+export const WORK_SYNC_SKIP_MAX = 20;
+export const WORK_SYNC_SKIP_TEXT_MAX = 200;
+/** The lowest and highest value each number setting takes. */
+export const WORK_SYNC_LIMITS: Readonly<Record<WorkSyncNumberKey, readonly [number, number]>> = {
   idleGapMinutes: [1, 120],
   settledAfterMinutes: [5, 240],
   scanDays: [1, 30],

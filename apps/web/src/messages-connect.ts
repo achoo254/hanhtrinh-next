@@ -55,6 +55,9 @@ export const connectVi = {
   'workSync.default': 'Mặc định {value}, từ {min} đến {max}.',
   'workSync.range': 'Nhập số nguyên từ {min} đến {max}.',
   'workSync.useDefaults': 'Về mặc định',
+  'workSync.skipFolders': 'Thư mục không tính',
+  'workSync.skipFolders.hint': 'Mỗi dòng một đoạn đường dẫn, ví dụ "/du-an-ca-nhan" hay "-next": phiên chạy trong thư mục có chứa đoạn đó không bao giờ được ghi giờ.',
+  'workSync.skipFolders.limit': 'Tối đa {max} dòng, mỗi dòng không quá {textMax} ký tự.',
 } as const;
 
 export type ConnectKey = keyof typeof connectVi;
@@ -114,6 +117,9 @@ export const connectEn: Readonly<Record<ConnectKey, string>> = {
   'workSync.default': 'Default {value}, from {min} to {max}.',
   'workSync.range': 'Enter a whole number from {min} to {max}.',
   'workSync.useDefaults': 'Back to defaults',
+  'workSync.skipFolders': 'Folders not counted',
+  'workSync.skipFolders.hint': 'One path fragment per line, e.g. "/personal-projects" or "-next": sessions run in a folder containing it are never logged.',
+  'workSync.skipFolders.limit': 'At most {max} lines, each up to {textMax} characters.',
 };
 
 export const connectZhCN: Readonly<Record<ConnectKey, string>> = {
@@ -170,4 +176,7 @@ export const connectZhCN: Readonly<Record<ConnectKey, string>> = {
   'workSync.default': '默认 {value}，范围 {min} 到 {max}。',
   'workSync.range': '请输入 {min} 到 {max} 之间的整数。',
   'workSync.useDefaults': '恢复默认',
+  'workSync.skipFolders': '不计入的文件夹',
+  'workSync.skipFolders.hint': '每行一个路径片段，例如「/personal-projects」或「-next」：在包含它的文件夹中运行的会话永不记录时间。',
+  'workSync.skipFolders.limit': '最多 {max} 行，每行不超过 {textMax} 个字符。',
 };

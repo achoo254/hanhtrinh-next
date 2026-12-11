@@ -199,13 +199,14 @@ const deleteFollowUp = defineTool({
 
 const SYNC_TEXT =
   'idleGapMinutes: a pause longer than this is not counted as work; settledAfterMinutes: a session is logged once quiet this long (or the day is over); ' +
-  'scanDays: transcripts of this many last days are read; minLogMinutes: a share under this waits until it grows.';
+  'scanDays: transcripts of this many last days are read; minLogMinutes: a share under this waits until it grows; ' +
+  'skipFolders: folder fragments (e.g. "/personal-projects") whose sessions are never counted.';
 
 const getWorkSyncSettingsTool = defineTool({
   name: 'get_work_sync_settings',
   title: 'How time is logged from Claude Code',
   description:
-    'The settings the Claude Code work sync script uses to log the time of sessions that touched a work item: settings (what is used), defaults, and limits (lowest and highest value of each). ' +
+    'The settings the Claude Code work sync script uses to log the time of sessions that touched a work item: settings (what is used), defaults, limits (lowest and highest value of each number) and skipFolders (how many fragments, how long each). ' +
     SYNC_TEXT,
   scope: 'read',
   annotations: READ_ONLY,
@@ -220,7 +221,7 @@ const setWorkSyncSettingsTool = defineTool({
   title: 'Change how time is logged from Claude Code',
   description:
     `Changes the settings of the Claude Code work sync script, only when the person asks to. ${SYNC_TEXT} ` +
-    'Each is a whole number within the limits get_work_sync_settings gives; null puts one back to its default; a setting left out stays. Example: {"idleGapMinutes":15,"scanDays":null}.',
+    'Each number is a whole number within the limits get_work_sync_settings gives; skipFolders is the whole new list (null or [] empties it); null puts a setting back to its default; a setting left out stays. Example: {"idleGapMinutes":15,"scanDays":null,"skipFolders":["/personal-projects"]}.',
   scope: 'read_write',
   annotations: SETS,
   input: WorkSyncUpdate,

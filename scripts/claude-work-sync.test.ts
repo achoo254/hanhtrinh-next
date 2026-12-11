@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { activeMinutesByDay, dayOf, parseSession, pendingTime, readSettings, workedToday, type SyncSettings } from './claude-work-sync';
 
 /** The server's defaults (WORK_SYNC_DEFAULTS). */
-const SETTINGS: SyncSettings = { idleGapMinutes: 10, settledAfterMinutes: 20, scanDays: 3, minLogMinutes: 5 };
+const SETTINGS: SyncSettings = { idleGapMinutes: 10, settledAfterMinutes: 20, scanDays: 3, minLogMinutes: 5, skipFolders: [] };
 const ITEM_A = '11111111-1111-4111-8111-111111111111';
 const ITEM_B = '22222222-2222-4222-8222-222222222222';
 const at = (iso: string): string => new Date(`${iso}+07:00`).toISOString();
@@ -73,6 +73,8 @@ describe('pendingTime and workedToday', () => {
 describe('readSettings', () => {
   it('takes the settings of the tool answer and refuses one that is missing', () => {
     expect(readSettings({ settings: SETTINGS, defaults: SETTINGS })).toEqual(SETTINGS);
+    expect(readSettings({ settings: { ...SETTINGS, skipFolders: ['/personal', 3, ''] } }).skipFolders).toEqual(['/personal']);
+    expect(readSettings({ settings: { ...SETTINGS, skipFolders: undefined } }).skipFolders).toEqual([]);
     expect(() => readSettings({ settings: { ...SETTINGS, scanDays: 'x' } })).toThrow('scanDays');
     expect(() => readSettings({})).toThrow('idleGapMinutes');
   });
