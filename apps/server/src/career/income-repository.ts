@@ -172,7 +172,7 @@ export async function removeIncomeYear(ctx: CareerContext, year: number): Promis
 }
 
 /** A position named in a body must be the account's own: another account's id answers like a missing one. */
-async function checkPosition(ctx: CareerContext, positionId: string | null | undefined): Promise<void> {
+export async function checkPosition(ctx: CareerContext, positionId: string | null | undefined): Promise<void> {
   if (positionId && !(await ownsPosition(ctx, positionId))) throw new HttpError(404, 'position-not-found');
 }
 

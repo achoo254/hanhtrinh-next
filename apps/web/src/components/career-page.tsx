@@ -16,6 +16,7 @@ import { useHere } from '../layout';
 /** The signed-in pages, in navigation order. */
 export const CAREER_ROUTES: readonly { readonly path: string; readonly label: MessageKey; readonly id: string }[] = [
   { path: '/', label: 'nav.dashboard', id: 'dashboard' },
+  { path: '/work', label: 'nav.work', id: 'work' },
   { path: '/positions', label: 'nav.positions', id: 'positions' },
   { path: '/income', label: 'nav.income', id: 'income' },
   { path: '/salary', label: 'nav.salary', id: 'salary' },

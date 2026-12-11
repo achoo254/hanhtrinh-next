@@ -1,6 +1,6 @@
 /**
  * Home for a signed-in person: the reminders due now as banners (shown whatever else loads), the income chart and
- * this year's card on top, the count of new recommendations of the skill assessments (only when there are some), then this year's plan and the milestones due in the next 30 days, the journey timeline
+ * this year's card on top, the count of new recommendations of the skill assessments (only when there are some), the work in progress, then this year's plan and the milestones due in the next 30 days, the journey timeline
  * below. With no data at all yet, the first-run choice instead: fill in the forms, or connect your own AI.
  */
 import { useEffect, useMemo, type ReactNode } from 'react';
@@ -19,6 +19,7 @@ import { ReminderBanners } from '../reminders/reminder-banners';
 import { IncomeChart } from './income-chart';
 import { PlanCards } from './plan-cards';
 import { ThisYearCard } from './this-year-card';
+import { WorkCard } from './work-card';
 import { Timeline } from './timeline';
 import { buildTimeline } from './timeline-model';
 
@@ -115,6 +116,7 @@ export function Dashboard(): ReactNode {
             <ThisYearCard summary={loaded.data.summary} year={year} />
           </div>
           <NewRecommendationsCard />
+          <WorkCard />
           <PlanCards />
           <Timeline years={buildTimeline(loaded.data, year)} art={art} />
         </>

@@ -122,7 +122,7 @@ export interface Collection<T, Input> {
   remove(id: string): Promise<void>;
 }
 
-function collection<T, Input>(path: string, read: (value: unknown) => T): Collection<T, Input> {
+export function collection<T, Input>(path: string, read: (value: unknown) => T): Collection<T, Input> {
   return {
     list: async () => readItems(await call(path), read),
     create: async (input) => read(await call(path, jsonInit('POST', input))),

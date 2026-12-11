@@ -5,6 +5,7 @@ import { connectEn, connectVi, connectZhCN } from './messages-connect';
 import { cvEn, cvVi, cvZhCN } from './messages-cv';
 import { remindersEn, remindersVi, remindersZhCN } from './messages-reminders';
 import { roadmapEn, roadmapVi, roadmapZhCN } from './messages-roadmap';
+import { workEn, workVi, workZhCN } from './messages-work';
 
 /** Every UI string, Vietnamese first (the default), then English and Simplified Chinese, the three languages of the shared shell. `{name}` placeholders are filled by `t`. */
 const vi = {
@@ -36,6 +37,7 @@ const vi = {
   ...cvVi,
   ...remindersVi,
   ...assessmentVi,
+  ...workVi,
 } as const;
 
 export type MessageKey = keyof typeof vi;
@@ -69,6 +71,7 @@ const en: Readonly<Record<MessageKey, string>> = {
   ...cvEn,
   ...remindersEn,
   ...assessmentEn,
+  ...workEn,
 };
 
 const zhCN: Readonly<Record<MessageKey, string>> = {
@@ -100,6 +103,7 @@ const zhCN: Readonly<Record<MessageKey, string>> = {
   ...cvZhCN,
   ...remindersZhCN,
   ...assessmentZhCN,
+  ...workZhCN,
 };
 
 export type Locale = 'vi' | 'en' | 'zh-CN';

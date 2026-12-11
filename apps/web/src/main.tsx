@@ -34,6 +34,7 @@ import { HandleRoute } from './public-cv/handle-route';
 import { CertificationsPage } from './pages/certifications-page';
 import { JournalPage, SkillsPage } from './pages/records-pages';
 import { SalaryPage } from './pages/salary-page';
+import { WorkPage } from './pages/work-page';
 
 /** The assessment page (radar, recommendations) loads on first visit, keeping it out of the main bundle. */
 const AssessmentPage = lazy(async () => ({ default: (await import('./pages/assessment-page')).AssessmentPage }));
@@ -52,6 +53,7 @@ createRoot(container).render(
             <Layout>
               <Routes>
                 <Route path="/" element={<HomePage />} />
+                <Route path="/work" element={<WorkPage />} />
                 <Route path="/positions" element={<PositionsPage />} />
                 <Route path="/income" element={<IncomePage />} />
                 <Route path="/salary" element={<SalaryPage />} />

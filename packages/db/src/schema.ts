@@ -277,6 +277,47 @@ export const journalEntries = pgTable(
   (t) => [index('journal_entries_account_idx').on(t.accountId, t.happenedOn)],
 );
 
+// Work in progress ------------------------------------------------------------------------------------------------------
+
+/** Where a piece of work stands: being done, put aside for now, or finished. */
+export const WORK_ITEM_STATUSES = ['doing', 'paused', 'done'] as const;
+
+/**
+ * A piece of work the person is doing now, so they (and their AI) can see what is on their plate. Title and note are
+ * private text, sealed like the journal and bound to the row, so the id is made before the insert. Never on the
+ * public CV; a finished one can become a project or achievement of its job (`achievementId`).
+ */
+export const workItems = pgTable(
+  'work_items',
+  {
+    id: uuid('id').primaryKey(),
+    accountId: ownerAccountId(),
+    /**
+     * The job it is done in, when known: a position of the same account (composite foreign key below). The item stays
+     * when that job is deleted, only this column becomes null.
+     */
+    positionId: uuid('position_id'),
+    title: text('title').notNull(),
+    note: text('note'),
+    /** One of WORK_ITEM_STATUSES. */
+    status: text('status').notNull(),
+    startedOn: date('started_on', { mode: 'string' }),
+    /** When it was finished; set while `done`. */
+    doneOn: date('done_on', { mode: 'string' }),
+    /** The project or achievement made from it. Not a foreign key: deleting that record leaves this history. */
+    achievementId: uuid('achievement_id'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('work_items_account_idx').on(t.accountId, t.status),
+    // Migration 0019 makes this `ON DELETE SET NULL (position_id)`, as for salary_changes_position_fk.
+    foreignKey({ name: 'work_items_position_fk', columns: [t.accountId, t.positionId], foreignColumns: [positions.accountId, positions.id] }).onDelete('set null'),
+    check('work_items_status_allowed', sql`${t.status} in (${sqlList(WORK_ITEM_STATUSES)})`),
+    check('work_items_dates_in_order', sql`${t.doneOn} is null or ${t.startedOn} is null or ${t.doneOn} >= ${t.startedOn}`),
+  ],
+);
+
 // Roadmap ---------------------------------------------------------------------------------------------------------------
 
 /** How far ahead a goal looks, in years. */

@@ -65,5 +65,6 @@ export function dashboardRoutes(summary: unknown): Record<string, Handler> {
     'GET /api/positions': () => ({ body: { items: [] } }),
     'GET /api/skills': () => ({ body: { items: [] } }),
     'GET /api/journal': () => ({ body: { items: [] } }),
+    'GET /api/work-items': () => ({ body: { items: [] } }),
   };
 }

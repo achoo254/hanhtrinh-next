@@ -143,6 +143,7 @@ describe('the protocol', () => {
       'compare_income_years',
       'search_history',
       'list_records',
+      'list_work_items',
       'get_plan_progress',
       'get_artwork_status',
       'get_public_cv_link',

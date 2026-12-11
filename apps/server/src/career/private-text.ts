@@ -1,5 +1,6 @@
 /**
- * The private text of career records: what a journal entry says and the note of a salary change. It is stored sealed
+ * The private text of career records: what a journal entry says, the note of a salary change, and the title and note
+ * of a work item. It is stored sealed
  * (@hanhtrinh/crypto's TextCipher, bound to its table, column and row). Plain text from before encryption is still
  * read: the start of the server seals it (seal-stored-texts.ts), and the dev database may keep some.
  *
@@ -11,6 +12,8 @@ import { sealedRowId, type CareerContext } from './career-context';
 
 export const journalContentField = (id: string): TextField => ({ table: 'journal_entries', column: 'content', row: sealedRowId(id) });
 export const salaryNoteField = (id: string): TextField => ({ table: 'salary_changes', column: 'note', row: sealedRowId(id) });
+export const workItemTitleField = (id: string): TextField => ({ table: 'work_items', column: 'title', row: sealedRowId(id) });
+export const workItemNoteField = (id: string): TextField => ({ table: 'work_items', column: 'note', row: sealedRowId(id) });
 
 /** The text of a stored value, or `unreadable` when it is sealed and does not open. */
 export type OpenedText = { readonly text: string } | 'unreadable';

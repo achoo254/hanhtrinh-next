@@ -29,10 +29,12 @@ const CHECK_FIELDS: Readonly<Record<string, string>> = {
   goals_criteria_present: 'kind',
   milestones_status_allowed: 'status',
   goal_carry_overs_years_in_order: 'targetYear',
+  work_items_status_allowed: 'status',
+  work_items_dates_in_order: 'doneOn',
 };
 
 /** Foreign keys from a record to a position of the same account. */
-const POSITION_FOREIGN_KEYS = new Set(['position_achievements_position_fk', 'salary_changes_position_fk']);
+const POSITION_FOREIGN_KEYS = new Set(['position_achievements_position_fk', 'salary_changes_position_fk', 'work_items_position_fk']);
 
 export function postgresError(error: unknown): PostgresErrorInfo | null {
   let current = error;

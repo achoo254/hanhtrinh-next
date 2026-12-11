@@ -5,10 +5,10 @@
  * never resets a field it did not name. Unknown keys are refused, so a typo is an error rather than a silent no-op.
  */
 import { isSealedText } from '@hanhtrinh/crypto';
-import { ACHIEVEMENT_KINDS, CV_THEMES, SALARY_CHANGE_REASONS, SKILL_LEVEL_MAX, SKILL_LEVEL_MIN } from '@hanhtrinh/db';
+import { ACHIEVEMENT_KINDS, CV_THEMES, SALARY_CHANGE_REASONS, SKILL_LEVEL_MAX, SKILL_LEVEL_MIN, WORK_ITEM_STATUSES } from '@hanhtrinh/db';
 import { z } from 'zod';
 
-export { ACHIEVEMENT_KINDS, SALARY_CHANGE_REASONS };
+export { ACHIEVEMENT_KINDS, SALARY_CHANGE_REASONS, WORK_ITEM_STATUSES };
 
 /** Whole VND, kept exact by JavaScript numbers. */
 export const moneyAmount = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
@@ -216,3 +216,27 @@ export const JournalCreate = journalFields.partial().required({ happenedOn: true
 export const JournalPatch = journalFields.partial();
 export type JournalCreate = z.infer<typeof JournalCreate>;
 export type JournalPatch = z.infer<typeof JournalPatch>;
+
+// Work in progress -----------------------------------------------------------------------------------------------------
+
+const workItemFields = z.strictObject({
+  title: requiredText(300).refine(notSealed, SEALED_REFUSED),
+  note: optionalText(5000).refine((value) => value === null || notSealed(value), SEALED_REFUSED),
+  status: z.enum(WORK_ITEM_STATUSES),
+  /** The job it is done in; must be one of the account's own positions. */
+  positionId: z.uuid().nullable(),
+  startedOn: isoDate.nullable(),
+  /** When it was finished; filled with today when the status becomes `done` without it, cleared when it leaves `done`. */
+  doneOn: isoDate.nullable(),
+});
+export const WorkItemCreate = workItemFields
+  .partial()
+  .required({ title: true })
+  .refine((w) => w.doneOn == null || w.startedOn == null || w.doneOn >= w.startedOn, { path: ['doneOn'], message: 'done-before-start' });
+export const WorkItemPatch = workItemFields.partial();
+export type WorkItemCreate = z.infer<typeof WorkItemCreate>;
+export type WorkItemPatch = z.infer<typeof WorkItemPatch>;
+
+/** Turns a finished piece of work into a project or achievement of its job. */
+export const WorkItemPromote = z.strictObject({ kind: z.enum(ACHIEVEMENT_KINDS) });
+export type WorkItemPromote = z.infer<typeof WorkItemPromote>;

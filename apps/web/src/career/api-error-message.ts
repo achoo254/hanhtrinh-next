@@ -19,6 +19,9 @@ const CODE_MESSAGES: Readonly<Record<string, MessageKey>> = {
   'cv-changed': 'cvReview.error.changed',
   'cv-blocked': 'cvReview.error.blocked',
   'cv-unconfirmed': 'cvReview.error.unconfirmed',
+  'work-item-not-done': 'work.error.notDone',
+  'work-item-no-position': 'work.error.noPosition',
+  'work-item-promoted': 'work.error.promoted',
   malformed: 'error.malformed',
 };
 

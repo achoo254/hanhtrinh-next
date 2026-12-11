@@ -50,6 +50,8 @@ export const sealedRowId = (id: string): string => id.toLowerCase();
  */
 export const RECORD_CAP = 500;
 export const JOURNAL_RECORD_CAP = 5000;
+/** Work items pile up as they are finished, like the journal. */
+export const WORK_ITEM_RECORD_CAP = 5000;
 
 /**
  * 409 `too-many-records` (with the `limit`) when the account already holds `cap` rows of `table`. Checked before an
