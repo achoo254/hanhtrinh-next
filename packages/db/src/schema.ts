@@ -87,6 +87,8 @@ export const profiles = pgTable('profiles', {
   cvTheme: text('cv_theme').notNull().default('paper'),
   /** Off: the public CV asks search engines not to index it. */
   cvIndexable: boolean('cv_indexable').notNull().default(false),
+  /** The owner's changes to WORK_SYNC_DEFAULTS, for logging time from Claude Code; null or a missing key: the default. */
+  workSync: jsonb('work_sync').$type<Partial<WorkSyncSettings>>(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 }, (t) => [check('profiles_cv_theme_allowed', sql`${t.cvTheme} in (${sqlList(CV_THEMES)})`)]);
@@ -329,6 +331,26 @@ export const workItems = pgTable(
 
 /** Minutes one entry of time may hold: a whole day at most. */
 export const WORK_TIME_MINUTES_MAX = 1440;
+
+/**
+ * How time is logged from Claude Code sessions (scripts/claude-work-sync.ts): a pause longer than `idleGapMinutes` is
+ * not counted, a session is logged once quiet for `settledAfterMinutes` (or the day is over), transcripts of the last
+ * `scanDays` days are read, and a share under `minLogMinutes` waits until it grows.
+ */
+export interface WorkSyncSettings {
+  readonly idleGapMinutes: number;
+  readonly settledAfterMinutes: number;
+  readonly scanDays: number;
+  readonly minLogMinutes: number;
+}
+export const WORK_SYNC_DEFAULTS: WorkSyncSettings = { idleGapMinutes: 10, settledAfterMinutes: 20, scanDays: 3, minLogMinutes: 5 };
+/** The lowest and highest value each setting takes. */
+export const WORK_SYNC_LIMITS: Readonly<Record<keyof WorkSyncSettings, readonly [number, number]>> = {
+  idleGapMinutes: [1, 120],
+  settledAfterMinutes: [5, 240],
+  scanDays: [1, 30],
+  minLogMinutes: [1, 60],
+};
 
 /**
  * Time spent on a work item on one day, so the person sees where their time goes (by job and by project). Removed with

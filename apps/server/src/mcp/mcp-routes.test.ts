@@ -146,6 +146,7 @@ describe('the protocol', () => {
       'list_work_items',
       'list_work_time',
       'list_follow_ups',
+      'get_work_sync_settings',
       'get_plan_progress',
       'get_artwork_status',
       'get_public_cv_link',

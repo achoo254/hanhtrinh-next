@@ -1,7 +1,7 @@
 /**
  * /connect-ai: personal tokens for the person's own AI. Make one (name, read or read and write), see it once with the
  * Claude Code command ready to copy, list the live ones (last four characters, access, last use) and revoke one after
- * an inline confirmation.
+ * an inline confirmation; set how time is logged from Claude Code sessions.
  */
 import { useCallback, useState, type ReactNode } from 'react';
 import { ApiError } from '../api';
@@ -22,6 +22,7 @@ import {
   type TokenLifetime,
   type TokenScope,
 } from '../connect/tokens-api';
+import { WorkSyncSettingsCard } from '../connect/work-sync-settings-card';
 import { useI18n, type Locale, type Translate } from '../i18n';
 import '../styles/connect-ai.css';
 
@@ -263,6 +264,7 @@ export function ConnectAiPage(): ReactNode {
           </ul>
         )}
       </section>
+      <WorkSyncSettingsCard />
       <p className="page-lede">{t('connect.how')}</p>
     </CareerPage>
   );

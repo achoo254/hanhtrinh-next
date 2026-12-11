@@ -1,7 +1,9 @@
 /** Reading Claude Code transcripts into work time and today's focus: what counts as active, who gets the time, and only what is new. */
 import { describe, expect, it } from 'vitest';
-import { activeMinutesByDay, dayOf, parseSession, pendingTime, workedToday } from './claude-work-sync';
+import { activeMinutesByDay, dayOf, parseSession, pendingTime, readSettings, workedToday, type SyncSettings } from './claude-work-sync';
 
+/** The server's defaults (WORK_SYNC_DEFAULTS). */
+const SETTINGS: SyncSettings = { idleGapMinutes: 10, settledAfterMinutes: 20, scanDays: 3, minLogMinutes: 5 };
 const ITEM_A = '11111111-1111-4111-8111-111111111111';
 const ITEM_B = '22222222-2222-4222-8222-222222222222';
 const at = (iso: string): string => new Date(`${iso}+07:00`).toISOString();
@@ -29,7 +31,8 @@ describe('parseSession', () => {
 describe('activeMinutesByDay', () => {
   it('adds up the time between events, leaving out pauses over ten minutes, per Vietnam day', () => {
     const stamps = ['2026-12-10T23:50:00', '2026-12-10T23:58:00', '2026-12-11T00:04:00', '2026-12-11T01:00:00', '2026-12-11T01:05:00'].map((iso) => Date.parse(at(iso)));
-    expect(Object.fromEntries(activeMinutesByDay(stamps))).toEqual({ '2026-12-10': 14, '2026-12-11': 5 });
+    expect(Object.fromEntries(activeMinutesByDay(stamps, 10))).toEqual({ '2026-12-10': 14, '2026-12-11': 5 });
+    expect(Object.fromEntries(activeMinutesByDay(stamps, 60))).toEqual({ '2026-12-10': 14, '2026-12-11': 61 });
     expect(dayOf(Date.parse(at('2026-12-11T00:30:00')))).toBe('2026-12-11');
   });
 });
@@ -40,23 +43,37 @@ describe('pendingTime and workedToday', () => {
 
   it('shares a quiet session’s time between its items and logs only what was not logged before', () => {
     const now = Date.parse(at('2026-12-11T10:00:00'));
-    const entries = pendingTime([session], {}, now);
+    const entries = pendingTime([session], {}, now, SETTINGS);
     expect(entries.map((e) => [e.workItemId, e.spentOn, e.minutes])).toEqual([
       [ITEM_A, '2026-12-11', 31],
       [ITEM_B, '2026-12-11', 31],
     ]);
     const state = Object.fromEntries(entries.map((e) => [e.key, e.minutes]));
-    expect(pendingTime([session], state, now)).toEqual([]);
-    expect(pendingTime([session], { [entries[0]?.key ?? '']: 20 }, now).map((e) => e.minutes)).toEqual([11, 31]);
+    expect(pendingTime([session], state, now, SETTINGS)).toEqual([]);
+    expect(pendingTime([session], { [entries[0]?.key ?? '']: 20 }, now, SETTINGS).map((e) => e.minutes)).toEqual([11, 31]);
   });
 
   it('waits while today’s session is still going, and ignores sessions that touched no item', () => {
-    expect(pendingTime([session], {}, Date.parse(at('2026-12-11T09:10:00')))).toEqual([]);
-    expect(pendingTime([{ ...session, items: [] }], {}, Date.parse(at('2026-12-12T10:00:00')))).toEqual([]);
+    expect(pendingTime([session], {}, Date.parse(at('2026-12-11T09:10:00')), SETTINGS)).toEqual([]);
+    expect(pendingTime([{ ...session, items: [] }], {}, Date.parse(at('2026-12-12T10:00:00')), SETTINGS)).toEqual([]);
+  });
+
+  it('follows the account’s settings: a longer wait, a bigger smallest share', () => {
+    expect(pendingTime([session], {}, Date.parse(at('2026-12-11T09:10:00')), { ...SETTINGS, settledAfterMinutes: 5 })).toHaveLength(2);
+    expect(pendingTime([session], {}, Date.parse(at('2026-12-11T10:00:00')), { ...SETTINGS, settledAfterMinutes: 120 })).toEqual([]);
+    expect(pendingTime([session], {}, Date.parse(at('2026-12-11T10:00:00')), { ...SETTINGS, minLogMinutes: 40 })).toEqual([]);
   });
 
   it('names the items of sessions active today as today’s focus', () => {
     expect(workedToday([session], Date.parse(at('2026-12-11T20:00:00')))).toEqual([ITEM_A, ITEM_B]);
     expect(workedToday([session], Date.parse(at('2026-12-12T08:00:00')))).toEqual([]);
+  });
+});
+
+describe('readSettings', () => {
+  it('takes the settings of the tool answer and refuses one that is missing', () => {
+    expect(readSettings({ settings: SETTINGS, defaults: SETTINGS })).toEqual(SETTINGS);
+    expect(() => readSettings({ settings: { ...SETTINGS, scanDays: 'x' } })).toThrow('scanDays');
+    expect(() => readSettings({})).toThrow('idleGapMinutes');
   });
 });

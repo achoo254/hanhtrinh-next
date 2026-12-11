@@ -5,7 +5,7 @@
  * never resets a field it did not name. Unknown keys are refused, so a typo is an error rather than a silent no-op.
  */
 import { isSealedText } from '@hanhtrinh/crypto';
-import { ACHIEVEMENT_KINDS, CV_THEMES, SALARY_CHANGE_REASONS, SKILL_LEVEL_MAX, SKILL_LEVEL_MIN, WORK_FOLLOW_UP_KINDS, WORK_ITEM_STATUSES, WORK_TIME_MINUTES_MAX } from '@hanhtrinh/db';
+import { ACHIEVEMENT_KINDS, CV_THEMES, SALARY_CHANGE_REASONS, SKILL_LEVEL_MAX, SKILL_LEVEL_MIN, WORK_FOLLOW_UP_KINDS, WORK_ITEM_STATUSES, WORK_SYNC_LIMITS, WORK_TIME_MINUTES_MAX } from '@hanhtrinh/db';
 import { z } from 'zod';
 
 export { ACHIEVEMENT_KINDS, SALARY_CHANGE_REASONS, WORK_FOLLOW_UP_KINDS, WORK_ITEM_STATUSES, WORK_TIME_MINUTES_MAX };
@@ -259,6 +259,22 @@ export const WorkTimeCreate = workTimeFields;
 export const WorkTimePatch = workTimeFields.partial();
 export type WorkTimeCreate = z.infer<typeof WorkTimeCreate>;
 export type WorkTimePatch = z.infer<typeof WorkTimePatch>;
+
+/** One setting of the time logging from Claude Code, a whole number in its WORK_SYNC_LIMITS range; null: the default. */
+const workSyncValue = (key: keyof typeof WORK_SYNC_LIMITS) => {
+  const [min, max] = WORK_SYNC_LIMITS[key];
+  return z.number().int().min(min).max(max).nullable();
+};
+/** A change to the settings: a value given is set, null goes back to the default, a setting left out stays. */
+export const WorkSyncUpdate = z
+  .strictObject({
+    idleGapMinutes: workSyncValue('idleGapMinutes'),
+    settledAfterMinutes: workSyncValue('settledAfterMinutes'),
+    scanDays: workSyncValue('scanDays'),
+    minLogMinutes: workSyncValue('minLogMinutes'),
+  })
+  .partial();
+export type WorkSyncUpdate = z.infer<typeof WorkSyncUpdate>;
 
 /** A decision, meeting or task to follow up; open until `doneOn` is set. */
 const workFollowUpFields = z.strictObject({

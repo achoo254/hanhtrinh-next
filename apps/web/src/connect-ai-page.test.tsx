@@ -94,3 +94,35 @@ describe('connect AI page', () => {
     await waitFor(() => expect(byDataId('token-form-error').textContent).toContain('20 token'));
   });
 });
+
+describe('work sync settings', () => {
+  const DEFAULTS = { idleGapMinutes: 10, settledAfterMinutes: 20, scanDays: 3, minLogMinutes: 5 };
+  const LIMITS = { idleGapMinutes: [1, 120], settledAfterMinutes: [5, 240], scanDays: [1, 30], minLogMinutes: [1, 60] };
+
+  it('refuses a value out of range, saves a default as null and shows what was saved', async () => {
+    const put: unknown[] = [];
+    mockApi({
+      'GET /api/tokens': () => ({ body: { items: [] } }),
+      'GET /api/work-sync-settings': () => ({ body: { settings: { ...DEFAULTS, scanDays: 7 }, defaults: DEFAULTS, limits: LIMITS } }),
+      'PUT /api/work-sync-settings': (body) => {
+        put.push(body);
+        return { body: { settings: { ...DEFAULTS, idleGapMinutes: 15 }, defaults: DEFAULTS, limits: LIMITS } };
+      },
+    });
+    show('/connect-ai', <ConnectAiPage />);
+    await findDataId('work-sync-form');
+    expect((byDataId('work-sync-form-scanDays') as HTMLInputElement).value).toBe('7');
+
+    fireEvent.change(byDataId('work-sync-form-idleGapMinutes'), { target: { value: '500' } });
+    fireEvent.click(byDataId('work-sync-form-save'));
+    expect(byDataId('work-sync-form-idleGapMinutes-error').textContent).toContain('1 đến 120');
+    expect(put).toEqual([]);
+
+    fireEvent.change(byDataId('work-sync-form-idleGapMinutes'), { target: { value: '15' } });
+    fireEvent.change(byDataId('work-sync-form-scanDays'), { target: { value: '3' } });
+    fireEvent.click(byDataId('work-sync-form-save'));
+    await findDataId('work-sync-saved');
+    expect(put).toEqual([{ idleGapMinutes: 15, settledAfterMinutes: null, scanDays: null, minLogMinutes: null }]);
+    expect((byDataId('work-sync-form-scanDays') as HTMLInputElement).value).toBe('3');
+  });
+});

@@ -1,9 +1,11 @@
 /**
  * Keeps the work overview filled from Claude Code without anyone typing: reads the local Claude Code transcripts, finds
  * which work items each session touched through the Hành Trình MCP tools (add_work_item, update_work_item), and then
- *  - logs the session's active time to those items (gaps over ten minutes do not count; a session's time is shared
- *    evenly between the items it touched), once the session has been quiet for twenty minutes or the day is over;
+ *  - logs the session's active time to those items (long pauses do not count; a session's time is shared evenly
+ *    between the items it touched), once the session has been quiet for a while or the day is over;
  *  - marks the items worked on today as today's focus.
+ * How long a pause, how long quiet, how many days of transcripts and the smallest share logged are the account's work
+ * sync settings (web: Connect AI page), read through the MCP tool get_work_sync_settings on every run.
  * What was logged is kept in a state file, so running it again only adds what is new. Run by hand or every 15 minutes:
  *   node scripts/claude-work-sync.ts [--dry-run]
  * The MCP endpoint and token come from HANHTRINH_MCP_URL and HANHTRINH_MCP_TOKEN, or else from the `hanhtrinh` server
@@ -14,10 +16,6 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const IDLE_GAP_MS = 10 * 60_000;
-export const SETTLED_AFTER_MS = 20 * 60_000;
-const SCAN_DAYS = 3;
-const MIN_LOG_MINUTES = 5;
 const TIME_ZONE = 'Asia/Ho_Chi_Minh';
 const TOUCH_TOOL = /hanhtrinh__(add_work_item|update_work_item|promote_work_item)$/;
 
@@ -36,6 +34,14 @@ export interface TimeEntry {
 }
 
 export type SyncState = Record<string, number>;
+
+/** The account's work sync settings, as get_work_sync_settings answers them. */
+export interface SyncSettings {
+  readonly idleGapMinutes: number;
+  readonly settledAfterMinutes: number;
+  readonly scanDays: number;
+  readonly minLogMinutes: number;
+}
 
 export const dayOf = (ms: number): string => new Date(ms).toLocaleDateString('en-CA', { timeZone: TIME_ZONE });
 
@@ -86,32 +92,32 @@ export function parseSession(id: string, lines: readonly string[]): Session {
   return { id, cwd, stamps, items: [...items] };
 }
 
-/** Active minutes per day: time between consecutive events, leaving out gaps longer than IDLE_GAP_MS. */
-export function activeMinutesByDay(stamps: readonly number[]): Map<string, number> {
+/** Active minutes per day: time between consecutive events, leaving out pauses longer than `idleGapMinutes`. */
+export function activeMinutesByDay(stamps: readonly number[], idleGapMinutes: number): Map<string, number> {
   const byDay = new Map<string, number>();
   for (let i = 1; i < stamps.length; i += 1) {
     const from = stamps[i - 1] ?? 0;
     const gap = (stamps[i] ?? 0) - from;
-    if (gap > IDLE_GAP_MS) continue;
+    if (gap > idleGapMinutes * 60_000) continue;
     byDay.set(dayOf(from), (byDay.get(dayOf(from)) ?? 0) + gap / 60_000);
   }
   return byDay;
 }
 
 /** The time still to log: per session, day and item, what the share is now minus what was logged before. */
-export function pendingTime(sessions: readonly Session[], state: SyncState, now: number): TimeEntry[] {
+export function pendingTime(sessions: readonly Session[], state: SyncState, now: number, settings: SyncSettings): TimeEntry[] {
   const today = dayOf(now);
   const entries: TimeEntry[] = [];
   for (const session of sessions) {
     if (session.items.length === 0) continue;
     const last = session.stamps.at(-1) ?? 0;
-    for (const [day, minutes] of activeMinutesByDay(session.stamps)) {
-      if (day === today && now - last < SETTLED_AFTER_MS) continue;
+    for (const [day, minutes] of activeMinutesByDay(session.stamps, settings.idleGapMinutes)) {
+      if (day === today && now - last < settings.settledAfterMinutes * 60_000) continue;
       const share = Math.round(minutes / session.items.length);
       for (const workItemId of session.items) {
         const key = `${session.id}|${day}|${workItemId}`;
         const delta = share - (state[key] ?? 0);
-        if (delta >= MIN_LOG_MINUTES) entries.push({ key, workItemId, spentOn: day, minutes: Math.min(delta, 1440) });
+        if (delta >= settings.minLogMinutes) entries.push({ key, workItemId, spentOn: day, minutes: Math.min(delta, 1440) });
       }
     }
   }
@@ -159,7 +165,18 @@ async function callTool(target: Endpoint, name: string, args: Record<string, unk
   return isRecord(parsed) ? parsed : {};
 }
 
-function recentSessions(skip: readonly string[], now: number): Session[] {
+/** The settings out of a get_work_sync_settings answer; refuses one that lacks a whole number. */
+export function readSettings(answer: Record<string, unknown>): SyncSettings {
+  const settings = isRecord(answer.settings) ? answer.settings : {};
+  const read = (key: keyof SyncSettings): number => {
+    const value = settings[key];
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) throw new Error(`get_work_sync_settings: no ${key}`);
+    return value;
+  };
+  return { idleGapMinutes: read('idleGapMinutes'), settledAfterMinutes: read('settledAfterMinutes'), scanDays: read('scanDays'), minLogMinutes: read('minLogMinutes') };
+}
+
+function recentSessions(skip: readonly string[], now: number, scanDays: number): Session[] {
   const root = join(homedir(), '.claude', 'projects');
   const sessions: Session[] = [];
   for (const project of existsSync(root) ? readdirSync(root) : []) {
@@ -172,7 +189,7 @@ function recentSessions(skip: readonly string[], now: number): Session[] {
     for (const name of names) {
       const file = join(root, project, name);
       try {
-        if (now - statSync(file).mtimeMs > SCAN_DAYS * 86_400_000) continue;
+        if (now - statSync(file).mtimeMs > scanDays * 86_400_000) continue;
         const session = parseSession(name.replace(/\.jsonl$/, ''), readFileSync(file, 'utf8').split('\n'));
         if (session.items.length > 0 && !skip.some((part) => session.cwd?.includes(part))) sessions.push(session);
       } catch {
@@ -189,14 +206,15 @@ async function main(): Promise<void> {
   const statePath = join(homedir(), '.config', 'hanhtrinh', 'claude-work-sync.json');
   const state: SyncState = existsSync(statePath) ? (JSON.parse(readFileSync(statePath, 'utf8')) as SyncState) : {};
   const skip = (process.env.HANHTRINH_SYNC_SKIP_CWD ?? '').split(',').map((s) => s.trim()).filter(Boolean);
-  const sessions = recentSessions(skip, now);
   const target = endpoint();
+  const settings = readSettings(await callTool(target, 'get_work_sync_settings', {}));
+  const sessions = recentSessions(skip, now, settings.scanDays);
   const save = (): void => {
     mkdirSync(dirname(statePath), { recursive: true });
     writeFileSync(statePath, JSON.stringify(state, null, 1));
   };
 
-  for (const entry of pendingTime(sessions, state, now)) {
+  for (const entry of pendingTime(sessions, state, now, settings)) {
     console.log(`time ${entry.spentOn} ${entry.minutes}m -> ${entry.workItemId}`);
     if (dryRun) continue;
     try {

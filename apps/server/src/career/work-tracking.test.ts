@@ -114,3 +114,27 @@ describe('work tracking over MCP', () => {
     expect(await openIds()).not.toContain(followUpId);
   });
 });
+
+describe('work sync settings', () => {
+  it('start at the defaults, keep only what is changed, go back to a default with null, and stay per account', async () => {
+    const start = await api('GET', '/api/work-sync-settings');
+    expect(start.status).toBe(200);
+    expect(start.body).toMatchObject({ settings: { idleGapMinutes: 10, settledAfterMinutes: 20, scanDays: 3, minLogMinutes: 5 }, limits: { scanDays: [1, 30] } });
+
+    const changed = await api('PUT', '/api/work-sync-settings', { idleGapMinutes: 15, scanDays: 7 });
+    expect(changed.body).toMatchObject({ settings: { idleGapMinutes: 15, settledAfterMinutes: 20, scanDays: 7, minLogMinutes: 5 } });
+    const reset = await api('PUT', '/api/work-sync-settings', { scanDays: null });
+    expect(reset.body).toMatchObject({ settings: { idleGapMinutes: 15, scanDays: 3 } });
+    expect((await apiRequest(app, other.cookie, 'GET', '/api/work-sync-settings')).body).toMatchObject({ settings: { idleGapMinutes: 10 } });
+
+    for (const body of [{ scanDays: 0 }, { idleGapMinutes: 1.5 }, { settledAfterMinutes: 241 }, { nope: 1 }]) {
+      expect((await api('PUT', '/api/work-sync-settings', body)).status, JSON.stringify(body)).toBe(400);
+    }
+  });
+
+  it('are read and changed over MCP the same way', async () => {
+    const token = await mcp.token(owner.accountId, 'read_write');
+    await mcp.ok(token, 'set_work_sync_settings', { minLogMinutes: 2, idleGapMinutes: null });
+    expect(await mcp.ok(token, 'get_work_sync_settings', {})).toMatchObject({ settings: { idleGapMinutes: 10, minLogMinutes: 2 }, defaults: { minLogMinutes: 5 } });
+  });
+});

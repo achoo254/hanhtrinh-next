@@ -5,8 +5,9 @@
  * /api/work-time and /api/work-follow-ups routes.
  */
 import { z } from 'zod';
-import { WORK_ITEM_STATUSES, WorkFollowUpCreate, WorkFollowUpPatch, WorkItemCreate, WorkItemPatch, WorkItemPromote, WorkTimeCreate } from '../career/schemas';
+import { WORK_ITEM_STATUSES, WorkFollowUpCreate, WorkSyncUpdate, WorkFollowUpPatch, WorkItemCreate, WorkItemPatch, WorkItemPromote, WorkTimeCreate } from '../career/schemas';
 import { promoteWorkItem, workItemsRepository } from '../career/work-items-repository';
+import { getWorkSyncSettings, updateWorkSyncSettings } from '../career/work-sync-settings';
 import { workFollowUpsRepository, workTimeRepository } from '../career/work-tracking-repository';
 import { DATE_RULES, DELETE_RULES, DELETES, defineTool, READ_ONLY, SETS, ToolError, WRITES, type McpTool } from './tool-kit';
 
@@ -196,6 +197,38 @@ const deleteFollowUp = defineTool({
   },
 });
 
+const SYNC_TEXT =
+  'idleGapMinutes: a pause longer than this is not counted as work; settledAfterMinutes: a session is logged once quiet this long (or the day is over); ' +
+  'scanDays: transcripts of this many last days are read; minLogMinutes: a share under this waits until it grows.';
+
+const getWorkSyncSettingsTool = defineTool({
+  name: 'get_work_sync_settings',
+  title: 'How time is logged from Claude Code',
+  description:
+    'The settings the Claude Code work sync script uses to log the time of sessions that touched a work item: settings (what is used), defaults, and limits (lowest and highest value of each). ' +
+    SYNC_TEXT,
+  scope: 'read',
+  annotations: READ_ONLY,
+  input: z.strictObject({}),
+  async run({ career }) {
+    return { ...(await getWorkSyncSettings(career)) };
+  },
+});
+
+const setWorkSyncSettingsTool = defineTool({
+  name: 'set_work_sync_settings',
+  title: 'Change how time is logged from Claude Code',
+  description:
+    `Changes the settings of the Claude Code work sync script, only when the person asks to. ${SYNC_TEXT} ` +
+    'Each is a whole number within the limits get_work_sync_settings gives; null puts one back to its default; a setting left out stays. Example: {"idleGapMinutes":15,"scanDays":null}.',
+  scope: 'read_write',
+  annotations: SETS,
+  input: WorkSyncUpdate,
+  async run({ career }, patch) {
+    return { ...(await updateWorkSyncSettings(career, patch)) };
+  },
+});
+
 export const WORK_ITEM_TOOLS: readonly McpTool[] = [
   listWorkItems,
   addWorkItem,
@@ -209,4 +242,6 @@ export const WORK_ITEM_TOOLS: readonly McpTool[] = [
   addFollowUp,
   updateFollowUp,
   deleteFollowUp,
+  getWorkSyncSettingsTool,
+  setWorkSyncSettingsTool,
 ];

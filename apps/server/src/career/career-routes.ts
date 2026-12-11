@@ -19,6 +19,7 @@
  *   POST             /api/work-items/:id/promote            (a finished item becomes a project or achievement of its job)
  *   GET|POST         /api/work-time                         GET|PATCH|DELETE /api/work-time/:id   (time spent; GET: the last year)
  *   GET|POST         /api/work-follow-ups                   GET|PATCH|DELETE /api/work-follow-ups/:id
+ *   GET|PUT          /api/work-sync-settings                (how time is logged from Claude Code sessions)
  *   GET              /api/summary
  * The roadmap (/api/goals, /api/plan) is in goals-routes.ts, mounted on the same router.
  */
@@ -37,6 +38,7 @@ import { createAchievement, listAchievements, positionsRepository, removeAchieve
 import { getOrCreateProfile, updateProfile } from './profile-repository';
 import { certificationsRepository, journalRepository, skillsRepository } from './records-repository';
 import { promoteWorkItem, workItemsRepository } from './work-items-repository';
+import { getWorkSyncSettings, updateWorkSyncSettings } from './work-sync-settings';
 import { workFollowUpsRepository, workTimeRepository } from './work-tracking-repository';
 import {
   AchievementCreate,
@@ -59,6 +61,7 @@ import {
   WorkItemCreate,
   WorkItemPatch,
   WorkItemPromote,
+  WorkSyncUpdate,
   WorkTimeCreate,
   WorkTimePatch,
 } from './schemas';
@@ -75,6 +78,7 @@ export const CAREER_PATHS = [
   '/api/work-items',
   '/api/work-time',
   '/api/work-follow-ups',
+  '/api/work-sync-settings',
   '/api/summary',
   '/api/goals',
   '/api/plan',
@@ -234,6 +238,13 @@ export function careerRoutes(config: ServerConfig, db: Db, ciphers: CareerCipher
   });
   collectionRoutes(router, '/api/work-time', { create: WorkTimeCreate, patch: WorkTimePatch }, workTimeRepository, contextOf);
   collectionRoutes(router, '/api/work-follow-ups', { create: WorkFollowUpCreate, patch: WorkFollowUpPatch }, workFollowUpsRepository, contextOf);
+  router.get('/api/work-sync-settings', async (_req, res) => {
+    res.json(await getWorkSyncSettings(contextOf(res)));
+  });
+  router.put('/api/work-sync-settings', async (req, res) => {
+    const patch = parseBody(WorkSyncUpdate, req.body);
+    res.json(await updateWorkSyncSettings(contextOf(res), patch));
+  });
 
   router.get('/api/summary', async (_req, res) => {
     res.json(await careerSummary(contextOf(res)));
