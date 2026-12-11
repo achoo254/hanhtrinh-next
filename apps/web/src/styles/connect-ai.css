@@ -35,3 +35,8 @@
 	overflow-wrap: anywhere;
 	user-select: all;
 }
+
+/* The folders not counted by the time sync: a list of paths, so it spans the whole card. */
+[data-id='work-sync-form-skipFolders-field'] {
+	grid-column: 1 / -1;
+}
