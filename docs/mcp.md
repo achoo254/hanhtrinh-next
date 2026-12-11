@@ -219,7 +219,7 @@ Bốn con số và danh sách thư mục không tính là cài đặt của tài
 | `minLogMinutes` | 5 | 1–60 | Phần thời gian nhỏ hơn chờ tới khi đủ |
 | `skipFolders` | trống | tối đa 20 đoạn, mỗi đoạn 200 ký tự | Phiên chạy trong thư mục có chứa một đoạn thì không tính |
 
-Endpoint và token lấy từ `HANHTRINH_MCP_URL` + `HANHTRINH_MCP_TOKEN`, nếu không có thì từ server `hanhtrinh` trong `~/.claude.json`. Phiên chạy trong thư mục có chứa một đoạn của `skipFolders` (cài đặt tài khoản) hay của `HANHTRINH_SYNC_SKIP_CWD` (biến trên từng máy, phân cách bằng dấu phẩy) không bao giờ được tính; cả hai cùng có hiệu lực. Chạy tay: `node scripts/claude-work-sync.ts --dry-run`. Chạy tự động: gắn vào hook `Stop` của Claude Code, cho chạy nền để không làm chậm lượt.
+Endpoint và token lấy từ `HANHTRINH_MCP_URL` + `HANHTRINH_MCP_TOKEN`, nếu không có thì từ server `hanhtrinh` trong `~/.claude.json`. Phiên chạy trong thư mục có chứa một đoạn của `skipFolders` (cài đặt tài khoản) hay của `HANHTRINH_SYNC_SKIP_CWD` (biến trên từng máy, phân cách bằng dấu phẩy) không bao giờ được tính; cả hai cùng có hiệu lực. Chạy tay: `node scripts/claude-work-sync.ts --dry-run`. Chạy tự động: gắn vào hook `Stop` của Claude Code, cho chạy nền để không làm chậm lượt. Trên macOS/Linux dùng `nohup … &` trong lệnh hook; trên Windows cho hook gọi một tệp Node nhỏ chạy `spawn(process.execPath, [script], { detached: true, stdio: ['ignore', log, log] }).unref()` rồi thoát. Đường dẫn Windows được so với `skipFolders` sau khi đổi `\` thành `/`, nên `/hoandat-app` khớp cả `D:\…\hoandat-app`.
 
 ## Ví dụ
 
