@@ -75,7 +75,7 @@ describe('pendingTime and workedToday', () => {
 
   it('waits while today’s session is still going, and ignores sessions that touched no item', () => {
     expect(pendingTime([session], {}, Date.parse(at('2026-12-11T09:10:00')), SETTINGS)).toEqual([]);
-    expect(pendingTime([{ ...session, items: [] }], {}, Date.parse(at('2026-12-12T10:00:00')), SETTINGS)).toEqual([]);
+    expect(pendingTime([{ ...session, items: [], itemsByDay: {} }], {}, Date.parse(at('2026-12-12T10:00:00')), SETTINGS)).toEqual([]);
   });
 
   it('follows the account’s settings: a longer wait, a bigger smallest share', () => {
@@ -88,8 +88,26 @@ describe('pendingTime and workedToday', () => {
     const settles = Date.parse(at('2026-12-11T09:21:00'));
     expect(nextSettleAt([session], Date.parse(at('2026-12-11T09:10:00')), SETTINGS)).toBe(settles);
     expect(nextSettleAt([session], Date.parse(at('2026-12-11T09:21:00')), SETTINGS)).toBeNull();
-    expect(nextSettleAt([{ ...session, items: [] }], Date.parse(at('2026-12-11T09:10:00')), SETTINGS)).toBeNull();
+    expect(nextSettleAt([{ ...session, items: [], itemsByDay: {} }], Date.parse(at('2026-12-11T09:10:00')), SETTINGS)).toBeNull();
     expect(nextSettleAt([session], Date.parse(at('2026-12-12T00:05:00')), SETTINGS)).toBeNull();
+  });
+
+  it('gives each day of a session that runs past midnight to the items touched that day, or carried on from before', () => {
+    const long = parseSession('s9', [
+      touch(ITEM_A, '2026-12-11T20:00:00'),
+      ...minutes('2026-12-11T20:00:00', 6),
+      ...minutes('2026-12-12T08:00:00', 6),
+      touch(ITEM_B, '2026-12-12T08:30:00'),
+      ...minutes('2026-12-13T08:00:00', 6),
+    ]);
+    expect(long.items).toEqual([ITEM_A, ITEM_B]);
+    const entries = pendingTime([long], {}, Date.parse(at('2026-12-14T10:00:00')), SETTINGS);
+    expect(entries.map((e) => [e.workItemId, e.spentOn, e.minutes])).toEqual([
+      [ITEM_A, '2026-12-11', 30],
+      [ITEM_B, '2026-12-12', 30],
+      [ITEM_B, '2026-12-13', 30],
+    ]);
+    expect(workedToday([long], Date.parse(at('2026-12-12T09:00:00')))).toEqual([ITEM_B]);
   });
 
   it('names the items of sessions active today as today’s focus', () => {

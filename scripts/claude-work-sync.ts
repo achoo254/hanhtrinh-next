@@ -2,7 +2,7 @@
  * Keeps the work overview filled from Claude Code without anyone typing: reads the local Claude Code transcripts, finds
  * which work items each session touched through the Hành Trình MCP tools (add_work_item, update_work_item), and then
  *  - logs the session's active time to those items (long pauses do not count; a session's time is shared evenly
- *    between the items it touched), once the session has been quiet for a while or the day is over;
+ *    between the items it touched that day), once the session has been quiet for a while or the day is over;
  *  - marks the items worked on today as today's focus.
  * How long a pause, how long quiet, how many days of transcripts and the smallest share logged are the account's work
  * sync settings (web: Connect AI page), read through the MCP tool get_work_sync_settings on every run.
@@ -27,7 +27,10 @@ export interface Session {
   readonly id: string;
   readonly cwd: string | null;
   readonly stamps: readonly number[];
+  /** Every item the session touched. */
   readonly items: readonly string[];
+  /** The items it touched on each day (Vietnam time) it touched any. */
+  readonly itemsByDay: Readonly<Record<string, readonly string[]>>;
 }
 
 export interface TimeEntry {
@@ -64,10 +67,11 @@ function resultItemId(content: unknown): string | null {
 export function parseSession(id: string, lines: readonly string[]): Session {
   const stamps: number[] = [];
   // In call order: an item and the call that named it (null when read back from an add's result).
-  const touched: { use: string | null; id: string }[] = [];
+  const touched: { use: string | null; id: string; day: string }[] = [];
   const failed = new Set<string>();
   const pendingAdds = new Set<string>();
   let cwd: string | null = null;
+  let day = '';
   for (const line of lines) {
     let record: unknown;
     try {
@@ -79,7 +83,10 @@ export function parseSession(id: string, lines: readonly string[]): Session {
     if (cwd === null && typeof record.cwd === 'string') cwd = record.cwd;
     if (typeof record.timestamp === 'string') {
       const ms = Date.parse(record.timestamp);
-      if (!Number.isNaN(ms)) stamps.push(ms);
+      if (!Number.isNaN(ms)) {
+        stamps.push(ms);
+        day = dayOf(ms);
+      }
     }
     const message = record.message;
     if (!isRecord(message) || !Array.isArray(message.content)) continue;
@@ -89,7 +96,7 @@ export function parseSession(id: string, lines: readonly string[]): Session {
         const input = isRecord(part.input) ? part.input : {};
         const use = typeof part.id === 'string' ? part.id : null;
         if (typeof input.id === 'string') {
-          if (ITEM_ID.test(input.id)) touched.push({ use, id: input.id });
+          if (ITEM_ID.test(input.id)) touched.push({ use, id: input.id, day });
         } else if (use) pendingAdds.add(use);
       }
       if (part.type !== 'tool_result' || typeof part.tool_use_id !== 'string') continue;
@@ -97,13 +104,28 @@ export function parseSession(id: string, lines: readonly string[]): Session {
       if (part.is_error === true) failed.add(part.tool_use_id);
       else if (pendingAdds.has(part.tool_use_id)) {
         const added = resultItemId(part.content);
-        if (added) touched.push({ use: null, id: added });
+        if (added) touched.push({ use: null, id: added, day });
       }
     }
   }
   stamps.sort((a, b) => a - b);
-  const items = new Set(touched.filter((t) => t.use === null || !failed.has(t.use)).map((t) => t.id));
-  return { id, cwd, stamps, items: [...items] };
+  const kept = touched.filter((t) => t.use === null || !failed.has(t.use));
+  const itemsByDay: Record<string, string[]> = {};
+  for (const t of kept) {
+    const ids = (itemsByDay[t.day] ??= []);
+    if (!ids.includes(t.id)) ids.push(t.id);
+  }
+  return { id, cwd, stamps, items: [...new Set(kept.map((t) => t.id))], itemsByDay };
+}
+
+/**
+ * Who gets a day's time in a session: the items it touched that day. A day it touched none goes on with the items of
+ * the last day before that it did (the same work carried on), or, before its first touch, the items of that first day.
+ */
+export function itemsOn(session: Session, day: string): readonly string[] {
+  const days = Object.keys(session.itemsByDay).sort();
+  const pick = days.includes(day) ? day : (days.filter((d) => d < day).at(-1) ?? days[0]);
+  return pick === undefined ? [] : (session.itemsByDay[pick] ?? []);
 }
 
 /** Active minutes per day: time between consecutive events, leaving out pauses longer than `idleGapMinutes`. */
@@ -127,8 +149,10 @@ export function pendingTime(sessions: readonly Session[], state: SyncState, now:
     const last = session.stamps.at(-1) ?? 0;
     for (const [day, minutes] of activeMinutesByDay(session.stamps, settings.idleGapMinutes)) {
       if (day === today && now - last < settings.settledAfterMinutes * 60_000) continue;
-      const share = Math.round(minutes / session.items.length);
-      for (const workItemId of session.items) {
+      const items = itemsOn(session, day);
+      if (items.length === 0) continue;
+      const share = Math.round(minutes / items.length);
+      for (const workItemId of items) {
         const key = `${session.id}|${day}|${workItemId}`;
         const delta = share - (state[key] ?? 0);
         if (delta >= settings.minLogMinutes) entries.push({ key, workItemId, spentOn: day, minutes: Math.min(delta, 1440) });
@@ -138,10 +162,10 @@ export function pendingTime(sessions: readonly Session[], state: SyncState, now:
   return entries;
 }
 
-/** Items touched by a session that was active today. */
+/** The items today's time goes to, in sessions active today. */
 export function workedToday(sessions: readonly Session[], now: number): string[] {
   const today = dayOf(now);
-  return [...new Set(sessions.filter((s) => s.stamps.some((ms) => dayOf(ms) === today)).flatMap((s) => s.items))];
+  return [...new Set(sessions.filter((s) => s.stamps.some((ms) => dayOf(ms) === today)).flatMap((s) => itemsOn(s, today)))];
 }
 
 /**
