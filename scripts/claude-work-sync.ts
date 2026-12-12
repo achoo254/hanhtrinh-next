@@ -19,6 +19,7 @@ import { pathToFileURL } from 'node:url';
 
 const TIME_ZONE = 'Asia/Ho_Chi_Minh';
 const TOUCH_TOOL = /hanhtrinh__(add_work_item|update_work_item|promote_work_item)$/;
+const ITEM_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface Session {
   readonly id: string;
@@ -60,7 +61,9 @@ function resultItemId(content: unknown): string | null {
 /** One transcript (JSON lines) as a session: when it was active and which work items it touched. */
 export function parseSession(id: string, lines: readonly string[]): Session {
   const stamps: number[] = [];
-  const items = new Set<string>();
+  // In call order: an item and the call that named it (null when read back from an add's result).
+  const touched: { use: string | null; id: string }[] = [];
+  const failed = new Set<string>();
   const pendingAdds = new Set<string>();
   let cwd: string | null = null;
   for (const line of lines) {
@@ -82,16 +85,22 @@ export function parseSession(id: string, lines: readonly string[]): Session {
       if (!isRecord(part)) continue;
       if (part.type === 'tool_use' && typeof part.name === 'string' && TOUCH_TOOL.test(part.name)) {
         const input = isRecord(part.input) ? part.input : {};
-        if (typeof input.id === 'string') items.add(input.id);
-        else if (typeof part.id === 'string') pendingAdds.add(part.id);
+        const use = typeof part.id === 'string' ? part.id : null;
+        if (typeof input.id === 'string') {
+          if (ITEM_ID.test(input.id)) touched.push({ use, id: input.id });
+        } else if (use) pendingAdds.add(use);
       }
-      if (part.type === 'tool_result' && typeof part.tool_use_id === 'string' && pendingAdds.has(part.tool_use_id)) {
+      if (part.type !== 'tool_result' || typeof part.tool_use_id !== 'string') continue;
+      // A call Hành Trình refused (an item id it does not know, say) did not touch that item.
+      if (part.is_error === true) failed.add(part.tool_use_id);
+      else if (pendingAdds.has(part.tool_use_id)) {
         const added = resultItemId(part.content);
-        if (added) items.add(added);
+        if (added) touched.push({ use: null, id: added });
       }
     }
   }
   stamps.sort((a, b) => a - b);
+  const items = new Set(touched.filter((t) => t.use === null || !failed.has(t.use)).map((t) => t.id));
   return { id, cwd, stamps, items: [...items] };
 }
 
@@ -235,8 +244,9 @@ async function main(): Promise<void> {
       state[entry.key] = (state[entry.key] ?? 0) + entry.minutes;
       save();
     } catch (error) {
-      // A deleted item answers work-item-not-found: remember it as logged so it is not retried forever.
-      if (String(error).includes('work-item-not-found')) {
+      // A deleted item (work-item-not-found) or an entry the server refuses outright (invalid_arguments) never
+      // goes through: remember it as logged so it is not retried forever and does not hold up the rest.
+      if (/work-item-not-found|invalid_arguments/.test(String(error))) {
         state[entry.key] = (state[entry.key] ?? 0) + entry.minutes;
         save();
       } else throw error;

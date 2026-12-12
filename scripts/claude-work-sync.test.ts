@@ -26,6 +26,26 @@ describe('parseSession', () => {
     expect(session.items).toEqual([ITEM_A, ITEM_B]);
     expect(session.stamps).toHaveLength(4);
   });
+
+  it('leaves out an item named only by calls Hành Trình refused, or by an id that is not a work item id', () => {
+    const session = parseSession('s2', [
+      event('2026-12-11T09:00:00', [{ type: 'tool_use', id: 'u1', name: 'mcp__hanhtrinh__update_work_item', input: { id: ITEM_A } }]),
+      event('2026-12-11T09:00:05', [{ type: 'tool_result', tool_use_id: 'u1', content: '{"workItem":{}}' }]),
+      event('2026-12-11T09:01:00', [{ type: 'tool_use', id: 'u2', name: 'mcp__hanhtrinh__update_work_item', input: { id: ITEM_B } }]),
+      event('2026-12-11T09:01:05', [{ type: 'tool_result', tool_use_id: 'u2', is_error: true, content: '{"error":{"code":"work-item-not-found"}}' }]),
+      event('2026-12-11T09:02:00', [{ type: 'tool_use', id: 'u3', name: 'mcp__hanhtrinh__update_work_item', input: { id: 'c52b7a7d' } }]),
+    ]);
+    expect(session.items).toEqual([ITEM_A]);
+  });
+
+  it('keeps an item when one call naming it was refused and another went through', () => {
+    const session = parseSession('s3', [
+      event('2026-12-11T09:00:00', [{ type: 'tool_use', id: 'u1', name: 'mcp__hanhtrinh__update_work_item', input: { id: ITEM_B } }]),
+      event('2026-12-11T09:00:05', [{ type: 'tool_result', tool_use_id: 'u1', is_error: true, content: 'refused' }]),
+      event('2026-12-11T09:01:00', [{ type: 'tool_use', id: 'u2', name: 'mcp__hanhtrinh__update_work_item', input: { id: ITEM_B } }]),
+    ]);
+    expect(session.items).toEqual([ITEM_B]);
+  });
 });
 
 describe('activeMinutesByDay', () => {
