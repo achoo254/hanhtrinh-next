@@ -73,6 +73,20 @@ describe('pendingTime and workedToday', () => {
     expect(pendingTime([session], { [entries[0]?.key ?? '']: 20 }, now, SETTINGS).map((e) => e.minutes)).toEqual([11, 31]);
   });
 
+  it('redoes a share that shrank or went away, by deleting the entries it logged, but leaves older bare numbers alone', () => {
+    const now = Date.parse(at('2026-12-11T10:00:00'));
+    const keyA = `s1|2026-12-11|${ITEM_A}`;
+    const keyB = `s1|2026-12-11|${ITEM_B}`;
+    const keyGone = 's1|2026-12-11|33333333-3333-4333-8333-333333333333';
+    const state = { [keyA]: { minutes: 62, entries: ['e1', 'e2'] }, [keyB]: 62, [keyGone]: { minutes: 20, entries: ['e3'] } };
+    expect(pendingTime([session], state, now, SETTINGS).map((e) => [e.key, e.minutes, e.remove])).toEqual([
+      [keyA, 31, ['e1', 'e2']],
+      [keyGone, 0, ['e3']],
+    ]);
+    expect(pendingTime([session], { [keyA]: { minutes: 34, entries: ['e1'] }, [keyB]: 31 }, now, SETTINGS)).toEqual([]);
+    expect(pendingTime([session], { [keyGone]: { minutes: 20, entries: ['e3'] } }, Date.parse(at('2026-12-11T09:10:00')), SETTINGS)).toEqual([]);
+  });
+
   it('waits while today’s session is still going, and ignores sessions that touched no item', () => {
     expect(pendingTime([session], {}, Date.parse(at('2026-12-11T09:10:00')), SETTINGS)).toEqual([]);
     expect(pendingTime([{ ...session, items: [], itemsByDay: {} }], {}, Date.parse(at('2026-12-12T10:00:00')), SETTINGS)).toEqual([]);

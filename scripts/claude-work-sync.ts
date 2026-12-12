@@ -33,14 +33,26 @@ export interface Session {
   readonly itemsByDay: Readonly<Record<string, readonly string[]>>;
 }
 
+/** What to do for one session, day and item: delete these entries first (the share went down), then log minutes. */
 export interface TimeEntry {
   readonly key: string;
   readonly workItemId: string;
   readonly spentOn: string;
   readonly minutes: number;
+  readonly remove: readonly string[];
 }
 
-export type SyncState = Record<string, number>;
+/** What was logged for one session, day and item, and the ids of the entries that hold it. */
+export interface Logged {
+  readonly minutes: number;
+  readonly entries: readonly string[];
+}
+
+/** Per session, day and item; a bare number is what older runs kept, without the entry ids. */
+export type SyncState = Record<string, Logged | number>;
+
+export const loggedOf = (value: Logged | number | undefined): Logged =>
+  typeof value === 'number' ? { minutes: value, entries: [] } : (value ?? { minutes: 0, entries: [] });
 
 /** The account's work sync settings, as get_work_sync_settings answers them. */
 export interface SyncSettings {
@@ -140,22 +152,37 @@ export function activeMinutesByDay(stamps: readonly number[], idleGapMinutes: nu
   return byDay;
 }
 
-/** The time still to log: per session, day and item, what the share is now minus what was logged before. */
+/**
+ * The time still to log, per session, day and item. A share that grew logs what is new. A share that shrank (the
+ * session touched another item later that day, say) or went away deletes the entries this script logged for it and
+ * logs the share again; what older runs logged without keeping entry ids is left as it is.
+ */
 export function pendingTime(sessions: readonly Session[], state: SyncState, now: number, settings: SyncSettings): TimeEntry[] {
   const today = dayOf(now);
   const entries: TimeEntry[] = [];
   for (const session of sessions) {
     if (session.items.length === 0) continue;
     const last = session.stamps.at(-1) ?? 0;
+    const shares = new Map<string, { workItemId: string; day: string; share: number }>();
+    const settledDays = new Set<string>();
     for (const [day, minutes] of activeMinutesByDay(session.stamps, settings.idleGapMinutes)) {
       if (day === today && now - last < settings.settledAfterMinutes * 60_000) continue;
+      settledDays.add(day);
       const items = itemsOn(session, day);
-      if (items.length === 0) continue;
-      const share = Math.round(minutes / items.length);
-      for (const workItemId of items) {
-        const key = `${session.id}|${day}|${workItemId}`;
-        const delta = share - (state[key] ?? 0);
-        if (delta >= settings.minLogMinutes) entries.push({ key, workItemId, spentOn: day, minutes: Math.min(delta, 1440) });
+      for (const workItemId of items) shares.set(`${session.id}|${day}|${workItemId}`, { workItemId, day, share: Math.min(Math.round(minutes / items.length), 1440) });
+    }
+    // Shares logged before that no longer exist: the item does not get that day's time any more.
+    for (const key of Object.keys(state)) {
+      const [id, day, workItemId] = key.split('|');
+      if (id === session.id && day && workItemId && settledDays.has(day) && !shares.has(key)) shares.set(key, { workItemId, day, share: 0 });
+    }
+    for (const [key, { workItemId, day, share }] of shares) {
+      const logged = loggedOf(state[key]);
+      const delta = share - logged.minutes;
+      if (delta >= settings.minLogMinutes) entries.push({ key, workItemId, spentOn: day, minutes: delta, remove: [] });
+      // A bare number (older runs) does not say which entries hold it, so it cannot be redone.
+      else if (-delta >= settings.minLogMinutes && typeof state[key] === 'object') {
+        entries.push({ key, workItemId, spentOn: day, minutes: share, remove: logged.entries });
       }
     }
   }
@@ -283,17 +310,35 @@ async function syncOnce(dryRun: boolean): Promise<number | null> {
   };
 
   for (const entry of pendingTime(sessions, state, now, settings)) {
-    console.log(`time ${entry.spentOn} ${entry.minutes}m -> ${entry.workItemId}`);
+    if (entry.remove.length > 0) console.log(`redo ${entry.spentOn} ${loggedOf(state[entry.key]).minutes}m -> ${entry.minutes}m ${entry.workItemId}`);
+    else console.log(`time ${entry.spentOn} ${entry.minutes}m -> ${entry.workItemId}`);
     if (dryRun) continue;
+    if (entry.remove.length > 0) {
+      for (const id of entry.remove) {
+        try {
+          await callTool(target, 'delete_work_time', { id });
+        } catch (error) {
+          // Deleted by hand already: nothing left to take back.
+          if (!/not_found|not-found/.test(String(error))) throw error;
+        }
+      }
+      state[entry.key] = { minutes: 0, entries: [] };
+      save();
+      if (entry.minutes === 0) continue;
+    }
+    const before = state[entry.key];
     try {
-      await callTool(target, 'log_work_time', { workItemId: entry.workItemId, spentOn: entry.spentOn, minutes: entry.minutes });
-      state[entry.key] = (state[entry.key] ?? 0) + entry.minutes;
+      const logged = await callTool(target, 'log_work_time', { workItemId: entry.workItemId, spentOn: entry.spentOn, minutes: entry.minutes });
+      const id = isRecord(logged.entry) && typeof logged.entry.id === 'string' ? logged.entry.id : null;
+      // A share older runs kept as a bare number stays one: its first entries are not known.
+      if (typeof before === 'number' || id === null) state[entry.key] = loggedOf(before).minutes + entry.minutes;
+      else state[entry.key] = { minutes: loggedOf(before).minutes + entry.minutes, entries: [...loggedOf(before).entries, id] };
       save();
     } catch (error) {
       // A deleted item (work-item-not-found) or an entry the server refuses outright (invalid_arguments) never
       // goes through: remember it as logged so it is not retried forever and does not hold up the rest.
       if (/work-item-not-found|invalid_arguments/.test(String(error))) {
-        state[entry.key] = (state[entry.key] ?? 0) + entry.minutes;
+        state[entry.key] = loggedOf(before).minutes + entry.minutes;
         save();
       } else throw error;
     }
