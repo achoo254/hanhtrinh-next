@@ -6,7 +6,9 @@
  *  - marks the items worked on today as today's focus.
  * How long a pause, how long quiet, how many days of transcripts and the smallest share logged are the account's work
  * sync settings (web: Connect AI page), read through the MCP tool get_work_sync_settings on every run.
- * What was logged is kept in a state file, so running it again only adds what is new. Run by hand or every 15 minutes:
+ * What was logged is kept in a state file, so running it again only adds what is new. While a session that touched an
+ * item is not yet quiet long enough, the run waits until it is and runs again (a later run takes over the waiting), so
+ * the Claude Code Stop hook alone logs every session's last turn. Run by hand or from that hook:
  *   node scripts/claude-work-sync.ts [--dry-run]
  * The MCP endpoint and token come from HANHTRINH_MCP_URL and HANHTRINH_MCP_TOKEN, or else from the `hanhtrinh` server
  * in ~/.claude.json. Sessions in a folder containing one of the account's skip folders, or one of the comma-separated
@@ -142,6 +144,22 @@ export function workedToday(sessions: readonly Session[], now: number): string[]
   return [...new Set(sessions.filter((s) => s.stamps.some((ms) => dayOf(ms) === today)).flatMap((s) => s.items))];
 }
 
+/**
+ * When the next session with time still to log will have been quiet long enough: the earliest moment a session that
+ * touched an item and was active today, but not yet settled, settles. Null when no session is waiting.
+ */
+export function nextSettleAt(sessions: readonly Session[], now: number, settings: SyncSettings): number | null {
+  const today = dayOf(now);
+  const settleMs = settings.settledAfterMinutes * 60_000;
+  let next: number | null = null;
+  for (const session of sessions) {
+    const last = session.stamps.at(-1);
+    if (session.items.length === 0 || last === undefined || dayOf(last) !== today || now - last >= settleMs) continue;
+    if (next === null || last + settleMs < next) next = last + settleMs;
+  }
+  return next;
+}
+
 interface Endpoint {
   readonly url: string;
   readonly headers: Record<string, string>;
@@ -221,10 +239,14 @@ function recentSessions(skip: readonly string[], now: number, scanDays: number):
   return sessions;
 }
 
-async function main(): Promise<void> {
-  const dryRun = process.argv.includes('--dry-run');
+const STATE_DIR = join(homedir(), '.config', 'hanhtrinh');
+/** The run that waits for a quiet session; a later run writes its own id here and the earlier one gives way. */
+const WAITER_PATH = join(STATE_DIR, 'claude-work-sync.waiter');
+
+/** One pass: logs what is due and sets today's focus; answers when a session still waiting will settle. */
+async function syncOnce(dryRun: boolean): Promise<number | null> {
   const now = Date.now();
-  const statePath = join(homedir(), '.config', 'hanhtrinh', 'claude-work-sync.json');
+  const statePath = join(STATE_DIR, 'claude-work-sync.json');
   const state: SyncState = existsSync(statePath) ? (JSON.parse(readFileSync(statePath, 'utf8')) as SyncState) : {};
   const target = endpoint();
   const settings = readSettings(await callTool(target, 'get_work_sync_settings', {}));
@@ -254,14 +276,40 @@ async function main(): Promise<void> {
   }
 
   const today = dayOf(now);
+  const settleAt = nextSettleAt(sessions, now, settings);
   const touched = new Set(workedToday(sessions, now));
-  if (touched.size === 0) return;
+  if (touched.size === 0) return settleAt;
   const listed = await callTool(target, 'list_work_items', { status: ['doing', 'paused'] });
   const items = Array.isArray(listed.items) ? listed.items.filter(isRecord) : [];
   for (const item of items) {
     if (typeof item.id !== 'string' || !touched.has(item.id) || item.focusOn === today) continue;
     console.log(`focus ${today} -> ${item.id}`);
     if (!dryRun) await callTool(target, 'update_work_item', { id: item.id, focusOn: today });
+  }
+  return settleAt;
+}
+
+/**
+ * Runs a pass; while a session is still waiting to settle, sleeps until it has and runs again, so a session's last
+ * turn is logged without another turn ending later. A later run (the next turn's hook) takes over the waiting.
+ */
+async function main(): Promise<void> {
+  const dryRun = process.argv.includes('--dry-run');
+  const me = `${process.pid}-${Date.now()}`;
+  if (!dryRun) {
+    mkdirSync(STATE_DIR, { recursive: true });
+    writeFileSync(WAITER_PATH, me);
+  }
+  // Checked every half minute, so a run that was taken over ends at once instead of sleeping on.
+  const stillMine = (): boolean => existsSync(WAITER_PATH) && readFileSync(WAITER_PATH, 'utf8') === me;
+  let settleAt = await syncOnce(dryRun);
+  while (!dryRun && settleAt !== null) {
+    const wakeAt = settleAt + 30_000;
+    while (Date.now() < wakeAt) {
+      await new Promise((resolve) => setTimeout(resolve, Math.min(wakeAt - Date.now(), 30_000)));
+      if (!stillMine()) return;
+    }
+    settleAt = await syncOnce(false);
   }
 }
 

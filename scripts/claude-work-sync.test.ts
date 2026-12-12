@@ -1,6 +1,6 @@
 /** Reading Claude Code transcripts into work time and today's focus: what counts as active, who gets the time, and only what is new. */
 import { describe, expect, it } from 'vitest';
-import { activeMinutesByDay, dayOf, isSkipped, parseSession, pendingTime, readSettings, workedToday, type SyncSettings } from './claude-work-sync';
+import { activeMinutesByDay, dayOf, isSkipped, nextSettleAt, parseSession, pendingTime, readSettings, workedToday, type SyncSettings } from './claude-work-sync';
 
 /** The server's defaults (WORK_SYNC_DEFAULTS). */
 const SETTINGS: SyncSettings = { idleGapMinutes: 10, settledAfterMinutes: 20, scanDays: 3, minLogMinutes: 5, skipFolders: [] };
@@ -82,6 +82,14 @@ describe('pendingTime and workedToday', () => {
     expect(pendingTime([session], {}, Date.parse(at('2026-12-11T09:10:00')), { ...SETTINGS, settledAfterMinutes: 5 })).toHaveLength(2);
     expect(pendingTime([session], {}, Date.parse(at('2026-12-11T10:00:00')), { ...SETTINGS, settledAfterMinutes: 120 })).toEqual([]);
     expect(pendingTime([session], {}, Date.parse(at('2026-12-11T10:00:00')), { ...SETTINGS, minLogMinutes: 40 })).toEqual([]);
+  });
+
+  it('says when today’s session still going will have been quiet long enough, and nothing once it has', () => {
+    const settles = Date.parse(at('2026-12-11T09:21:00'));
+    expect(nextSettleAt([session], Date.parse(at('2026-12-11T09:10:00')), SETTINGS)).toBe(settles);
+    expect(nextSettleAt([session], Date.parse(at('2026-12-11T09:21:00')), SETTINGS)).toBeNull();
+    expect(nextSettleAt([{ ...session, items: [] }], Date.parse(at('2026-12-11T09:10:00')), SETTINGS)).toBeNull();
+    expect(nextSettleAt([session], Date.parse(at('2026-12-12T00:05:00')), SETTINGS)).toBeNull();
   });
 
   it('names the items of sessions active today as today’s focus', () => {
