@@ -48,7 +48,8 @@ export function formatAgo(timestamp: string, now: number, locale: Locale, t: Tra
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return relative.format(-hours, 'hour');
   const days = Math.floor(hours / 24);
-  if (days < 7) return relative.format(-days, 'day');
+  // Lower-cased: Vietnamese names some days with a capital ("Hôm qua"), and this reads inside a sentence.
+  if (days < 7) return relative.format(-days, 'day').toLocaleLowerCase(locale);
   return formatDate(timestamp.slice(0, 10), locale);
 }
 
