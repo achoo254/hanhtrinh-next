@@ -204,6 +204,15 @@
 	background: var(--c-surface);
 }
 
+.work-project[data-active] {
+	border-color: color-mix(in srgb, var(--c-success) 45%, var(--c-border-subtle));
+}
+
+.badge-live {
+	background: color-mix(in srgb, var(--c-success) 14%, var(--c-surface));
+	color: var(--c-success);
+}
+
 .work-project-name {
 	margin: 0;
 	font-weight: 700;

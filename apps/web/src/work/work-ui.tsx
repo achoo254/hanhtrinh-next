@@ -5,7 +5,7 @@
 import type { ReactNode } from 'react';
 import { NavLink } from 'react-router';
 import { formatDate } from '../career/format-date';
-import { useI18n, type MessageKey, type Translate } from '../i18n';
+import { useI18n, type Locale, type MessageKey, type Translate } from '../i18n';
 import type { WorkItem } from './work-items-api';
 import { hoursAndMinutes } from './work-overview';
 
@@ -37,6 +37,19 @@ export function formatDuration(totalMinutes: number, t: Translate): string {
   const { hours, minutes } = hoursAndMinutes(totalMinutes);
   const parts = [hours > 0 ? t('work.hours', { count: hours }) : null, minutes > 0 || hours === 0 ? t('work.minutes', { count: minutes }) : null];
   return parts.filter((part): part is string => part !== null).join(' ');
+}
+
+/** How long ago an ISO timestamp was: "vừa xong", "5 phút trước", "2 giờ trước", "hôm qua", then the date after a week. */
+export function formatAgo(timestamp: string, now: number, locale: Locale, t: Translate): string {
+  const minutes = Math.floor((now - Date.parse(timestamp)) / 60_000);
+  if (minutes < 1) return t('work.ov.justNow');
+  const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+  if (minutes < 60) return relative.format(-minutes, 'minute');
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return relative.format(-hours, 'hour');
+  const days = Math.floor(hours / 24);
+  if (days < 7) return relative.format(-days, 'day');
+  return formatDate(timestamp.slice(0, 10), locale);
 }
 
 /** Focus, blocked and late badges of an unfinished item. */

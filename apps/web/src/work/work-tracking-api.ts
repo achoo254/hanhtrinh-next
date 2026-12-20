@@ -11,6 +11,8 @@ export interface WorkTimeEntry {
   readonly workItemId: string;
   readonly spentOn: string;
   readonly minutes: number;
+  /** When it was last logged or changed (ISO timestamp); null when the answer leaves it out. */
+  readonly updatedAt: string | null;
 }
 
 export interface WorkTimeInput {
@@ -21,7 +23,7 @@ export interface WorkTimeInput {
 
 export function readWorkTimeEntry(value: unknown): WorkTimeEntry {
   const o = record(value, 'time entry');
-  return { id: str(o, 'id'), workItemId: str(o, 'workItemId'), spentOn: str(o, 'spentOn'), minutes: int(o, 'minutes') };
+  return { id: str(o, 'id'), workItemId: str(o, 'workItemId'), spentOn: str(o, 'spentOn'), minutes: int(o, 'minutes'), updatedAt: strOrNull(o, 'updatedAt') };
 }
 
 /** The list holds the entries of the last year. */

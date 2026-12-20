@@ -13,6 +13,8 @@ export const STALLED_DAYS = 14;
 export const DUE_SOON_DAYS = 3;
 /** The periods the time breakdown can cover, in days. */
 export const TIME_RANGES = [7, 30, 90] as const;
+/** A project whose work changed or got time logged within this many minutes counts as active right now. */
+export const ACTIVE_MINUTES = 30;
 export type TimeRange = (typeof TIME_RANGES)[number];
 
 export type RiskReason = 'blocked' | 'late' | 'stalled';
@@ -26,6 +28,11 @@ export interface ProjectSummary {
   readonly atRisk: number;
   readonly doneInRange: number;
   readonly minutes: number;
+  readonly minutesToday: number;
+  /** The latest change to its work or its logged time (ISO timestamp); null when none is known. */
+  readonly lastActiveAt: string | null;
+  /** Touched within ACTIVE_MINUTES. */
+  readonly active: boolean;
 }
 
 export interface RiskItem {
@@ -81,6 +88,8 @@ export interface OverviewInput {
   readonly positions: readonly Position[];
   /** YYYY-MM-DD in the person's time zone. */
   readonly today: string;
+  /** The current time (epoch milliseconds), for how recently a project was active. */
+  readonly now: number;
   readonly range: TimeRange;
 }
 
@@ -135,7 +144,14 @@ function add(map: Map<string | null, number>, key: string | null, minutes: numbe
   map.set(key, (map.get(key) ?? 0) + minutes);
 }
 
-export function workOverview({ items, time, followUps, positions, today, range }: OverviewInput): WorkOverview {
+/** The latest of the given ISO timestamps, or null when there is none. */
+function latest(timestamps: readonly (string | null)[]): string | null {
+  let best: string | null = null;
+  for (const stamp of timestamps) if (stamp !== null && (best === null || Date.parse(stamp) > Date.parse(best))) best = stamp;
+  return best;
+}
+
+export function workOverview({ items, time, followUps, positions, today, now, range }: OverviewInput): WorkOverview {
   const rangeStart = addDays(today, -(range - 1));
   const itemById = new Map(items.map((item) => [item.id, item]));
   const inRange = time.filter((entry) => entry.spentOn >= rangeStart && entry.spentOn <= today);
@@ -154,6 +170,9 @@ export function workOverview({ items, time, followUps, positions, today, range }
   const projects = [...projectNames]
     .map((name): ProjectSummary => {
       const own = items.filter((item) => item.project === name);
+      const ownIds = new Set(own.map((item) => item.id));
+      const ownTime = time.filter((entry) => ownIds.has(entry.workItemId));
+      const lastActiveAt = latest([...own.map((item) => item.updatedAt), ...ownTime.map((entry) => entry.updatedAt)]);
       return {
         name,
         doing: own.filter((item) => item.status === 'doing').length,
@@ -161,9 +180,18 @@ export function workOverview({ items, time, followUps, positions, today, range }
         atRisk: own.filter((item) => isLate(item, today) || isBlocked(item)).length,
         doneInRange: own.filter((item) => item.doneOn !== null && item.doneOn >= rangeStart).length,
         minutes: byProject.get(name) ?? 0,
+        minutesToday: ownTime.filter((entry) => entry.spentOn === today).reduce((sum, entry) => sum + entry.minutes, 0),
+        lastActiveAt,
+        active: lastActiveAt !== null && now - Date.parse(lastActiveAt) < ACTIVE_MINUTES * 60_000,
       };
     })
-    .sort((a, b) => (a.name === null ? 1 : 0) - (b.name === null ? 1 : 0) || b.doing + b.paused - (a.doing + a.paused) || b.minutes - a.minutes);
+    .sort(
+      (a, b) =>
+        (a.name === null ? 1 : 0) - (b.name === null ? 1 : 0) ||
+        Number(b.active) - Number(a.active) ||
+        b.doing + b.paused - (a.doing + a.paused) ||
+        b.minutes - a.minutes,
+    );
 
   const inProgress = items.filter((item) => item.status === 'doing').sort(byDue);
   const focus = items.filter((item) => isOpen(item) && item.focusOn === today).sort(byDue);

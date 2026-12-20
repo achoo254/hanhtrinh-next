@@ -166,6 +166,27 @@ it('the overview answers what is on the plate: focus, projects, late or blocked 
   expect(followUps).not.toContain('Closed decision');
 });
 
+it('project cards show today’s time and recent activity, and the overview fetches again when the tab comes back', async () => {
+  const listed = vi.fn();
+  const base = overviewRoutes(PROJECT_ITEMS);
+  mockApi({
+    ...base,
+    'GET /api/work-items': () => {
+      listed();
+      return { body: { items: PROJECT_ITEMS } };
+    },
+  });
+  show('/work', <WorkOverviewPage />);
+  const card = (await findDataId('work-projects')).querySelector('[data-id="work-project"]');
+  expect(card?.textContent).toContain('OneDash');
+  expect(card?.textContent).toContain('Vừa hoạt động');
+  expect(card?.textContent).toContain('Hôm nay 2 giờ');
+  expect(card?.textContent).toContain('Cập nhật vừa xong');
+  expect(listed).toHaveBeenCalledTimes(1);
+  document.dispatchEvent(new Event('visibilitychange'));
+  await waitFor(() => expect(listed).toHaveBeenCalledTimes(2));
+});
+
 it('picks today’s focus in one click from the work under way', async () => {
   const patched = vi.fn();
   mockApi(

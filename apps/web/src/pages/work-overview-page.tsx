@@ -3,7 +3,7 @@
  * the projects they carry, the work under way) and what to watch (late or blocked work, where the time went, what
  * needs following up). The same figures export as a self-contained HTML report.
  */
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { errorMessage } from '../career/api-error-message';
 import { positionsApi } from '../career/career-api';
@@ -17,10 +17,12 @@ import { workItemsApi, type WorkItem } from '../work/work-items-api';
 import { STALLED_DAYS, TIME_RANGES, workOverview, type RiskItem, type TimeRange, type TimeShare, type WorkOverview } from '../work/work-overview';
 import { downloadHtml, workReportHtml } from '../work/work-report';
 import { followUpsApi, workTimeApi, type FollowUp, type WorkTimeEntry } from '../work/work-tracking-api';
-import { formatDuration, WorkBadges, WorkTabs } from '../work/work-ui';
+import { formatAgo, formatDuration, WorkBadges, WorkTabs } from '../work/work-ui';
 
 /** Rows a list shows before it only counts the rest. */
 const SHOWN = 6;
+/** How often an open, visible overview fetches again, so work the AI records shows up without a reload. */
+const REFRESH_MS = 60_000;
 
 interface WorkData {
   readonly items: WorkItem[];
@@ -190,8 +192,8 @@ function FocusSection({ data, overview, reload }: { readonly data: WorkData; rea
   );
 }
 
-function ProjectsSection({ overview }: { readonly overview: WorkOverview }): ReactNode {
-  const { t } = useI18n();
+function ProjectsSection({ overview, now }: { readonly overview: WorkOverview; readonly now: number }): ReactNode {
+  const { t, locale } = useI18n();
   return (
     <section className="shell-card work-section" data-id="work-projects" aria-labelledby="work-projects-title">
       <h2 className="card-title" id="work-projects-title">
@@ -202,8 +204,17 @@ function ProjectsSection({ overview }: { readonly overview: WorkOverview }): Rea
       ) : (
         <ul className="work-projects">
           {overview.projects.map((project) => (
-            <li key={project.name ?? ''} className="work-project" data-id="work-project">
-              <p className="work-project-name">{project.name ?? t('work.ov.noProject')}</p>
+            <li key={project.name ?? ''} className="work-project" data-id="work-project" data-active={project.active ? 'true' : undefined}>
+              <p className="work-project-name">
+                {project.name ?? t('work.ov.noProject')}
+                {project.active ? (
+                  <span className="work-badges">
+                    <span className="badge badge-live" data-id="work-project-active">
+                      {t('work.ov.projectActive')}
+                    </span>
+                  </span>
+                ) : null}
+              </p>
               <p className="work-row-meta">{t('work.ov.projectCounts', { doing: project.doing, paused: project.paused })}</p>
               {project.atRisk > 0 ? (
                 <p className="work-row-meta">
@@ -218,6 +229,16 @@ function ProjectsSection({ overview }: { readonly overview: WorkOverview }): Rea
                   .filter((part): part is string => part !== null)
                   .join(' · ')}
               </p>
+              {project.minutesToday > 0 || project.lastActiveAt !== null ? (
+                <p className="work-row-meta" data-id="work-project-recent">
+                  {[
+                    project.minutesToday > 0 ? t('work.ov.projectToday', { duration: formatDuration(project.minutesToday, t) }) : null,
+                    project.lastActiveAt !== null ? t('work.ov.projectUpdated', { ago: formatAgo(project.lastActiveAt, now, locale, t) }) : null,
+                  ]
+                    .filter((part): part is string => part !== null)
+                    .join(' · ')}
+                </p>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -368,7 +389,22 @@ export function WorkOverviewPage(): ReactNode {
   const [range, setRange] = useState<TimeRange>(30);
   const [exported, setExported] = useState(false);
   const today = todayIso();
-  const overview = loaded.state === 'ready' ? workOverview({ ...loaded.data, today, range }) : null;
+  const [now, setNow] = useState(() => Date.now());
+  const overview = loaded.state === 'ready' ? workOverview({ ...loaded.data, today, now, range }) : null;
+  // Fetch again every minute while the tab is visible, and as soon as it becomes visible again.
+  useEffect(() => {
+    const refresh = (): void => {
+      if (document.visibilityState !== 'visible') return;
+      setNow(Date.now());
+      reload();
+    };
+    const timer = setInterval(refresh, REFRESH_MS);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [reload]);
 
   const exportReport = (): void => {
     if (loaded.state !== 'ready' || overview === null) return;
@@ -401,7 +437,7 @@ export function WorkOverviewPage(): ReactNode {
           <div className="work-grid">
             <div className="work-col">
               <FocusSection data={loaded.data} overview={overview} reload={reload} />
-              <ProjectsSection overview={overview} />
+              <ProjectsSection overview={overview} now={now} />
               <section className="shell-card work-section" data-id="work-in-progress" aria-labelledby="work-in-progress-title">
                 <h2 className="card-title" id="work-in-progress-title">
                   {t('work.ov.inProgress')}

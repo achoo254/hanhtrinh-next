@@ -2,10 +2,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Position } from '../career/career-types';
 import type { WorkItem } from './work-items-api';
-import { addDays, STALLED_DAYS, workOverview } from './work-overview';
+import { ACTIVE_MINUTES, addDays, STALLED_DAYS, workOverview } from './work-overview';
 import type { FollowUp, WorkTimeEntry } from './work-tracking-api';
 
 const TODAY = '2026-12-11';
+const NOW = Date.parse(`${TODAY}T10:00:00`);
 const item = (id: string, extra: Partial<WorkItem> = {}): WorkItem => ({
   id,
   title: id,
@@ -23,10 +24,16 @@ const item = (id: string, extra: Partial<WorkItem> = {}): WorkItem => ({
   unreadable: false,
   ...extra,
 });
-const time = (workItemId: string, spentOn: string, minutes: number): WorkTimeEntry => ({ id: `${workItemId}-${spentOn}`, workItemId, spentOn, minutes });
+const time = (workItemId: string, spentOn: string, minutes: number, updatedAt: string | null = null): WorkTimeEntry => ({
+  id: `${workItemId}-${spentOn}`,
+  workItemId,
+  spentOn,
+  minutes,
+  updatedAt,
+});
 const positions = [{ id: 'p1', title: 'Platform' }] as unknown as Position[];
 const overview = (items: WorkItem[], entries: WorkTimeEntry[] = [], followUps: FollowUp[] = [], range: 7 | 30 | 90 = 7) =>
-  workOverview({ items, time: entries, followUps, positions, today: TODAY, range });
+  workOverview({ items, time: entries, followUps, positions, today: TODAY, now: NOW, range });
 
 describe('workOverview', () => {
   it('flags late, blocked and stalled work, but never finished work', () => {
@@ -77,6 +84,24 @@ describe('workOverview', () => {
       ['OneDash', 1, 1],
       [null, 1, 0],
     ]);
+  });
+
+  it('gives each project its time today and its latest activity, and puts the projects active right now first', () => {
+    const minutesAgo = (minutes: number): string => new Date(NOW - minutes * 60_000).toISOString();
+    const result = overview(
+      [
+        item('busy', { project: 'Busy', updatedAt: minutesAgo(600) }),
+        item('busy2', { project: 'Busy', status: 'paused', updatedAt: minutesAgo(600) }),
+        item('live', { project: 'Live', updatedAt: minutesAgo(600) }),
+      ],
+      [time('live', TODAY, 25, minutesAgo(ACTIVE_MINUTES - 5)), time('live', addDays(TODAY, -1), 40, minutesAgo(1500)), time('busy', addDays(TODAY, -2), 60, null)],
+    );
+    expect(result.projects.map((p) => [p.name, p.active, p.minutesToday, p.minutes])).toEqual([
+      ['Live', true, 25, 65],
+      ['Busy', false, 0, 60],
+    ]);
+    expect(result.projects[0]?.lastActiveAt).toBe(minutesAgo(ACTIVE_MINUTES - 5));
+    expect(result.projects[1]?.lastActiveAt).toBe(minutesAgo(600));
   });
 
   it('keeps only open follow-ups and marks the overdue ones with their task', () => {
