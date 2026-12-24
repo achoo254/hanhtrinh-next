@@ -14,7 +14,7 @@ chủ vào đây; dùng placeholder `<SERVER_65_IP>`, `<SSH_PORT>`. Quy tắc ch
 | Server API | systemd `hanhtrinh-server`, user `hanhtrinh`, Node 22 ở `/opt/node22`, loopback `127.0.0.1:4880`, `MemoryMax=384M` |
 | Database | Postgres đang chạy trên `.65`, database `hanhtrinh`, role `hanhtrinh` (không dựng instance mới). Migration (`packages/db/drizzle`) tự chạy khi `hanhtrinh-server` khởi động; cần Postgres ≥ 15 (migration 0002 dùng `ON DELETE SET NULL (position_id)`) |
 | Backup DB | `hanhtrinh-db-backup.timer` 02:55 giờ Việt Nam chạy `infra/backup-hanhtrinh-db.sh` bằng user `hanhtrinh`: `pg_dump --format=custom` vào `/var/www/hanhtrinh/backups/hanhtrinh-<UTC>.dump` (640), giữ tối đa 14 bản mới nhất và không bản nào quá 14 ngày (xoá theo tuổi chạy cả khi `pg_dump` lỗi). Thư mục `backups/` 700. Không mã hoá thêm file dump: khi có dữ liệu thu nhập, các trường tiền được server mã hoá trước khi lưu nên trong dump chỉ là ciphertext |
-| Env | `/etc/hanhtrinh/production.env` (640 `root:hanhtrinh`), nguồn ở thư mục env iCloud `ENV production/hanhtrinh-next/` |
+| Env | `/etc/hanhtrinh/production.env` (640 `root:hanhtrinh`), nguồn ở thư mục env trên ổ mã hoá `/Volumes/ENV-PROD/hanhtrinh-next/` |
 | nginx | `/etc/nginx/conf.d/hanhtrinh.hoandat.com.conf` (từ `infra/nginx/`), chỉ `deploy.sh setup` cài, `nginx -t` trước khi reload |
 | User deploy | `hanhtrinh-deploy`: khoá ed25519 `restrict`, chỉ ghi `/var/www/hanhtrinh/ci-incoming`, sudo đúng một lệnh `/usr/local/sbin/hanhtrinh-activate-incoming` |
 
@@ -43,7 +43,7 @@ ART_PC_ACCOUNT_IDS=<id tài khoản của chủ sở hữu (bảng accounts), nh
 
 | Biến | Dạng | Ghi chú |
 |---|---|---|
-| `AGENT_TOKEN` | ≥ 32 ký tự, ví dụ `openssl rand -base64 36` | Token của agent PC vẽ ảnh ([`art-queue.md`](art-queue.md)). Bỏ trống thì `/api/agent/*` trả 503 và job ảnh nằm chờ. Bản gốc ở iCloud `ENV production/hanhtrinh-next/`, agent đọc cùng giá trị từ `C:\AI\hanhtrinh-agent.env` |
+| `AGENT_TOKEN` | ≥ 32 ký tự, ví dụ `openssl rand -base64 36` | Token của agent PC vẽ ảnh ([`art-queue.md`](art-queue.md)). Bỏ trống thì `/api/agent/*` trả 503 và job ảnh nằm chờ. Bản gốc trên ổ mã hoá `/Volumes/ENV-PROD/hanhtrinh-next/`, agent đọc cùng giá trị từ `C:\AI\hanhtrinh-agent.env` |
 | `ART_PC_ACCOUNT_IDS` | uuid tài khoản (`accounts.id`) cách nhau dấu phẩy, không bí mật | Tài khoản được vẽ trên PC của chủ sở hữu ([`art-queue.md`](art-queue.md)). Thiếu hoặc rỗng thì **không ai** dùng PC: mọi người vẽ bằng khoá OpenAI/Gemini của mình hoặc tự tải ảnh, và job `pc` còn chờ của tài khoản ngoài danh sách bị bỏ (`pc-not-allowed`) ở lần agent claim kế tiếp. Có mục không phải uuid thì server dừng. Khoá AI của người dùng mã hoá bằng `MONEY_KEYS`: mất `MONEY_KEYS` thì người dùng phải nhập lại khoá |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET` | token BotFather; tên bot không `@`; 32–256 ký tự `[A-Za-z0-9_-]` | Bot nhắc nhở ([`reminders.md`](reminders.md)). Ba biến đi cùng nhau, thiếu một thì server dừng; không đặt thì chỉ có banner. Đổi token thì đặt lại webhook |
 | `ART_DIR` | đường dẫn | Ảnh chân dung, ảnh nhân vật và ảnh, clip đã vẽ, mỗi tài khoản một thư mục. Unit đặt `/var/lib/hanhtrinh/art` (`StateDirectory=hanhtrinh`, 0750), nằm ngoài thư mục app nên đổi bản phát hành không đụng tới. Không có trong backup DB |

@@ -38,9 +38,9 @@ trường cùng tên đè lên file:
 | Biến | Nghĩa |
 |---|---|
 | `HANHTRINH_URL` | Địa chỉ server, `https://…` |
-| `HANHTRINH_AGENT_TOKEN` | Token agent (≥ 32 ký tự), bản gốc ở iCloud `ENV production/hanhtrinh-next/` |
+| `HANHTRINH_AGENT_TOKEN` | Token agent (≥ 32 ký tự), bản gốc trên ổ mã hoá `/Volumes/ENV-PROD/hanhtrinh-next/` |
 | `TIEUDE_URL` | Tuỳ chọn: server Tiểu Đệ (`https://tieude.hoandat.com`), có cùng API agent; ảnh bài đăng của Tiểu Đệ (tieu-de-next `docs/pc-art-queue.md`) |
-| `TIEUDE_AGENT_TOKEN` | Token agent của Tiểu Đệ (≥ 32 ký tự, `PC_AGENT_TOKEN` của server đó), bản gốc ở iCloud `ENV production/tieu-de/`. Đặt một trong hai biến `TIEUDE_*` thì phải đặt đủ cả hai |
+| `TIEUDE_AGENT_TOKEN` | Token agent của Tiểu Đệ (≥ 32 ký tự, `PC_AGENT_TOKEN` của server đó), bản gốc trên ổ mã hoá `/Volumes/ENV-PROD/tieu-de/`. Đặt một trong hai biến `TIEUDE_*` thì phải đặt đủ cả hai |
 | `COMFY_URL` | ComfyUI, mặc định `http://127.0.0.1:8188` |
 | `COMFY_OUTPUT_DIR` | Chỉ để test hay máy khác: thư mục `output\artgen` của ComfyUI cần dọn. Chỉ đọc từ biến môi trường, lúc khởi động |
 | `COMFY_INPUT_DIR` | Như trên, cho thư mục `input` |

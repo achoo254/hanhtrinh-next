@@ -39,8 +39,8 @@ Bot chỉ trả lời chat riêng; tin trong nhóm bị bỏ qua.
 
 ## Cài bot
 
-Chủ sở hữu tạo bot bằng BotFather, rồi đặt vào `/etc/hanhtrinh/production.env` (bản gốc ở iCloud `ENV
-production/hanhtrinh-next/`):
+Chủ sở hữu tạo bot bằng BotFather, rồi đặt vào `/etc/hanhtrinh/production.env` (bản gốc trên ổ mã hoá
+`/Volumes/ENV-PROD/hanhtrinh-next/`):
 
 ```
 TELEGRAM_BOT_TOKEN=<token BotFather đưa>

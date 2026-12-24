@@ -177,8 +177,8 @@ lần. 409 `lease-lost`.
 ## Agent PC
 
 Chạy như service thứ ba của `tools/ai-tray` trong workspace `hoandat-app`. Cấu hình ở `C:\AI\hanhtrinh-agent.env`
-(`HANHTRINH_URL`, `HANHTRINH_AGENT_TOKEN`, `COMFY_URL` mặc định `http://127.0.0.1:8188`); bản gốc của token ở iCloud
-`ENV production/hanhtrinh-next/`. Agent:
+(`HANHTRINH_URL`, `HANHTRINH_AGENT_TOKEN`, `COMFY_URL` mặc định `http://127.0.0.1:8188`); bản gốc của token trên ổ mã hoá
+`/Volumes/ENV-PROD/hanhtrinh-next/`. Agent:
 
 - cứ 30 giây kiểm ComfyUI (`/system_stats` có GPU CUDA, `/queue` trống) rồi mới claim; ComfyUI tắt, không có GPU hay
   đang bận việc khác thì không claim, job nằm chờ;
